@@ -421,8 +421,7 @@ describe("ContainerView", () => {
         expect(cards.map(card => card.attributes('data-container'))).toEqual(['alpha-task-a', 'alpha-task-b'])
         expect(cards[0]!.get('a[aria-label="task-a"]').attributes('href')).toBe('/containers/alpha-task-a')
         expect(cards[0]!.find('button[aria-label="Actions for task-a"]').exists()).toBe(true)
-        expect(cards[0]!.text()).toContain('State: working · Runner: codex/opus')
-        expect(cards[1]!.text()).toContain('State: done')
+        expect(wrapper.findAll('.children .child').map(child => child.get('.child-facts').text())).toEqual(['State: working · Runner: codex/opus', 'State: done'])
         dashboard.state.view = {...orchestrationView(), repos: [{prefix: "alpha", containers: []}]}
         await flushPromises()
         expect(wrapper.findAll(".children a")).toHaveLength(0)
@@ -577,7 +576,7 @@ async function openContainerMenu(wrapper: ReturnType<typeof mount>) {
 async function openCardAction(wrapper: ReturnType<typeof mount>, labels: string[]) {
     const card = wrapper.get<HTMLElement>('[role="dialog"] [data-container="alpha-1"]').element
     const user = userEvent.setup()
-    await user.click(getByRole(card, 'button', {name: 'one'}))
+    await user.click(getByRole(card, 'button', {name: '1'}))
     for (const label of labels) await user.click(getByRole(wrapper.element, 'button', {name: label}))
     await flushPromises()
 }

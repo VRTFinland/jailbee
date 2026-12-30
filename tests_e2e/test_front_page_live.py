@@ -451,12 +451,13 @@ def test_title_row_stays_on_one_line_with_a_long_name_cut_short(
     if card_width:
         row.evaluate("(el, w) => { el.style.width = w + 'px' }", card_width)
     label = row.locator(".name")
-    expect(label).to_have_attribute("title", f"work-{name}")
+    link = row.get_by_role("link", name=name, exact=True)
+    assert (link.get_attribute("aria-description") or "").startswith(f"work-{name}\n")
     front = label.locator("span").first
     assert front.evaluate("el => el.scrollWidth > el.clientWidth > 0"), "the name is cut short"
     expect(front).to_have_css("text-overflow", "ellipsis")
     expect(label.locator("span").last).to_have_text(name[-7:])
-    title = row.locator(".list-row-title").bounding_box()
+    title = link.bounding_box()
     menu = row.get_by_role("button", name=re.compile("^Actions for")).bounding_box()
     pill = row.locator(".session-pill").first.bounding_box()
     box = row.bounding_box()
@@ -468,7 +469,7 @@ def test_title_row_stays_on_one_line_with_a_long_name_cut_short(
     assert menu["x"] + menu["width"] <= box["x"] + box["width"]
     assert pill["x"] > title["x"]
     # The name keeps at least half the row's width for itself.
-    trailing = row.locator(".list-row-trailing").bounding_box()
+    trailing = row.locator(".header-end").bounding_box()
     assert trailing and trailing["width"] <= box["width"] / 2
     heights = row.locator(".session-pill").evaluate_all(
         "els => els.map(el => el.getBoundingClientRect().height)"
@@ -523,9 +524,8 @@ def test_row_phases_have_distinct_icons_and_labels_in_the_eink_theme(
     )
     expect(running).to_be_visible()
     # A running card's only chip is the icon-only one that opens its lifecycle actions.
-    expect(running.locator(".status-chip:not([data-plain]):not([data-status-menu])")).to_have_count(
-        0
-    )
+    expect(running.locator(".status-chip")).to_have_count(1)
+    expect(running.locator("[data-status-menu] .status-chip")).to_be_visible()
     icons: set[str] = set()
     # The phase's distinct vector and accessible name identify it without colour.
     for name, label in (

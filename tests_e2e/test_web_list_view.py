@@ -472,7 +472,7 @@ def test_details_card_is_capped(server: E2EServer, logged_in: Page, side: str, w
     card = pane.locator('[data-container="work-main"]')
     expect(card).to_be_visible()
     box = card.bounding_box()
-    assert box is not None and box["width"] <= 417
+    assert box is not None and box["width"] <= 420
     assert card.get_by_role("link", name="main", exact=True).is_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if side == "bottom" and width > 600:
@@ -957,7 +957,7 @@ def test_ctrl_click_on_pr_link_opens_a_tab_and_does_not_select(
     page.evaluate("localStorage.setItem('jailbee.containerLayout', 'cards')")
     page.reload()
     card = page.locator('[data-container="work-main"]')
-    link = card.locator("a.pr")
+    link = card.get_by_role("link", name=re.compile("^Pull request"))
     expect(link).to_be_visible()
     with page.context.expect_page() as opened:
         link.click(modifiers=["Control"])

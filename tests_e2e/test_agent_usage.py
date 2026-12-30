@@ -62,12 +62,12 @@ def test_timeline_is_a_details_field_and_not_on_the_card(
         panel.get_by_text("Agent timeline samples").click()
         expect(panel.get_by_role("table", name="Agent timeline history")).to_contain_text("Waiting")
         page.goto(f"{server.url}/#/")
-        # Strict egress leaves the attention slot empty; its dash still opens the view.
-        network_box = card.locator('[data-slot="attention"]').bounding_box()
-        assert network_box
+        # Nothing fills the footer here; the empty space still opens the view.
+        footer_box = card.get_by_role("group", name="Card indicators").bounding_box()
+        assert footer_box
         x, y = (
-            network_box["x"] + network_box["width"] / 2,
-            network_box["y"] + network_box["height"] / 2,
+            footer_box["x"] + footer_box["width"] / 2,
+            footer_box["y"] + footer_box["height"] / 2,
         )
         page.touchscreen.tap(x, y) if touch else page.mouse.click(x, y)
         expect(page).to_have_url(f"{server.url}/#/containers/work-main")
@@ -218,7 +218,7 @@ def test_optimization_and_pressure_look_different_on_a_1m_window(
         page.add_init_script(f"localStorage.setItem('jailbee.theme', '{theme}')")
         log_in_with_pin(page, server.url, server.pin.current)
         show_container_cards(page)
-        metric = page.locator('[data-container="work-main"] .metric.context')
+        metric = page.locator('[data-container="work-main"] .fixed-context')
         expect(metric).to_have_text(re.compile(rf"{tokens // 1000}k {percent}%\s*{word}"))
         expect(metric.get_by_text(word, exact=True)).to_be_visible()
         # A narrow card moves the word below the figure as a whole; neither one breaks.

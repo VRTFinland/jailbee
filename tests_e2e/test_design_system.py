@@ -306,7 +306,7 @@ def test_card_warning_uses_the_caution_colour(logged_in: Page) -> None:
     _open_gallery(page)
     for theme in ("Light", "Dark"):
         panel = page.get_by_role("region", name=f"JailBee palette, {theme} theme, normal profile")
-        reading = panel.locator('.metric.context[data-level="warning"]').first
+        reading = panel.locator('.fixed-context[data-level="warning"]').first
         look = reading.evaluate(_CONTEXT_LOOK, "--md-indicator-caution")
         assert look["color"] == look["expected"], (theme, look)
 
@@ -359,7 +359,7 @@ def test_eink_card_context_and_timeline_marks(logged_in: Page) -> None:
             panel.locator('.context[data-level="warning"]').first.get_by_text("Warn")
         ).to_be_visible()
         # Black ink needs its own light backing on a dark card.
-        reading = panel.locator('.metric.context[data-level="warning"]').first
+        reading = panel.locator('.fixed-context[data-level="warning"]').first
         expect(reading).to_have_css("color", "rgb(0, 0, 0)")
         expect(reading).to_have_css("background-color", "rgb(255, 255, 255)")
         timeline = panel.locator('figure:has(rect[data-state="shell"])').last
@@ -517,7 +517,7 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
                 .filter(el => getComputedStyle(el.querySelector('path')).fill === 'rgb(0, 0, 0)')
                 .map(el => {
                     const allowed = !!el.closest(
-                        '.metric[data-load], .exception.loose, .exceptions-trigger, '
+                        '[data-load], .exception.loose, [data-exceptions], '
                         + '.metric.pr, button:disabled, [data-merge-warning], '
                         + '[data-group="list-cells"] .pr, '
                         + '[data-group="table-headers"] .name-warning');
@@ -650,7 +650,11 @@ def test_card_indicator_colours_follow_gallery_theme_and_profile(logged_in: Page
                 # A pull request takes its state's colour (#200): draft is muted.
                 ("Pull request 42: draft", "--md-on-surface-variant"),
             ):
-                element = card.get_by_label(re.compile(f"^{re.escape(label)}(?:\\.|$)"))
+                cell = card.get_by_label(re.compile(f"^{re.escape(label)}(?:\\.|$)"))
+                # A reading's ink is on the figure in its cell.
+                element = cell.locator("[data-load], .pr").or_(
+                    cell.and_(card.locator("[data-exceptions]"))
+                )
                 color = element.evaluate("el => getComputedStyle(el).color")
                 expected = element.evaluate(
                     "(el, token) => { const p = document.createElement('span'); "
@@ -677,7 +681,7 @@ def test_card_indicator_colours_follow_gallery_theme_and_profile(logged_in: Page
                 if theme == "E-ink":
                     assert color == "rgb(0, 0, 0)"
             if theme == "E-ink" or profile == "e-ink":
-                expect(card.get_by_text("normal load", exact=True)).to_be_visible()
+                expect(card.get_by_text("OK", exact=True)).to_be_visible()
 
 
 def test_transitions_stay_brief_and_stop_under_reduced_motion_and_eink(logged_in: Page) -> None:
@@ -883,7 +887,9 @@ def test_primitives_draw_material_states_from_tokens(logged_in: Page) -> None:
         )
         page.wait_for_function(
             """panel => {
-                const chips = panel.querySelectorAll('.status-chip');
+                const chips = panel.querySelectorAll(
+                    // A card's phase is a bare glyph in its cell, not a chip.
+                    '.status-chip:not([data-phase-target] *)');
                 return chips.length > 0 && [...chips].every(chip => {
                     const {borderTopColor, color, backgroundColor} = getComputedStyle(chip);
                     return borderTopColor === 'rgb(0, 0, 0)' && color === 'rgb(0, 0, 0)' &&

@@ -116,9 +116,9 @@ def test_title_bar_menu_dismisses_by_escape_and_outside_click(logged_in: Page) -
     panel = page.get_by_role(
         "region", name="JailBee palette, E-ink theme, normal profile", exact=True
     )
-    trigger = panel.get_by_role("button", name="Container actions for waiting", exact=True)
+    trigger = panel.get_by_role("button", name="Container actions for dev-plan-2", exact=True)
     trigger.evaluate("el => el.scrollIntoView({block: 'center'})")
-    menu = page.get_by_role("menu", name="Actions for waiting", exact=True)
+    menu = page.get_by_role("menu", name="Actions for dev-plan-2", exact=True)
     trigger.click()
     expect(menu).to_be_visible()
     page.keyboard.press("Escape")

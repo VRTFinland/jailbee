@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import replace
 from typing import cast
 
@@ -12,7 +13,10 @@ from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.git_status import GitStatus
 from jailbee.orchestration.view import ChildView, GrantView
 from tests.web_fakes import container, repo_group, snapshot_of
-from tests_e2e.flows import show_container_cards
+from tests_e2e.flows import (
+    show_container_cards,
+    tab_to,
+)
 from tests_e2e.server import E2EServer
 
 
@@ -126,8 +130,7 @@ def test_narrow_scaled_pr_and_conflict_do_not_overlap(server: E2EServer, logged_
         """el => {
             const r = el.getBoundingClientRect(), p = el.parentElement.getBoundingClientRect();
             const hit = document.elementFromPoint(r.x + r.width/2, r.y + r.height/2);
-            const link = el.closest('[data-container]').querySelector('.list-row-link');
-            return r.left >= p.left && r.right <= p.right && hit === link;
+            return r.left >= p.left && r.right <= p.right && el.contains(hit);
         }"""
     )
     assert pr.evaluate(
@@ -204,7 +207,8 @@ def test_large_warning_icons_are_separate(
         assert indicator.evaluate("""el => {
             const r = el.getBoundingClientRect();
             const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-            return hit === el.closest('[data-container]').querySelector('.list-row-link');
+            return !!hit?.closest('[data-card-target]') &&
+                hit.closest('[data-card-target]') === el.closest('[data-card-target]');
         }""")
     expect(conflict).to_be_visible()
     expect(failure).to_be_visible()
@@ -276,8 +280,8 @@ def test_large_warning_icons_are_separate(
             return {pill: [r.left, r.right], slot: [p.left, p.right],
                 ink: [...range.getClientRects()].map(x => [x.left, x.right]),
                 hits: [1, r.width / 2, r.width - 1].map(x =>
-                    document.elementFromPoint(r.left + x, r.top + r.height / 2) ===
-                    el.closest('[data-container]').querySelector('.list-row-link'))};
+                    el.closest('[data-card-target]').contains(
+                        document.elementFromPoint(r.left + x, r.top + r.height / 2)))};
         }""")
         assert metrics["pill"][0] >= metrics["slot"][0] - 0.1, metrics
         assert metrics["pill"][1] <= metrics["slot"][1] + 0.1, metrics
@@ -459,12 +463,8 @@ def test_context_reading_stays_available_beside_tokens_at_large_text(
         "aria-label",
         "Context 910k, 91 percent, Pressure: reached the 90% limit; the window is nearly full",
     )
-    expect(target).to_have_attribute(
-        "title",
-        "Context 910k, 91 percent, Pressure: reached the 90% limit; the window is nearly full"
-        " · 910001 / 1000000 tokens",
-    )
-    target.focus()
+    expect(target).to_have_accessible_description(re.compile("^910001 / 1000000 tokens"))
+    tab_to(target)
     tooltip = page.get_by_role("tooltip")
     expect(tooltip).to_contain_text("910001 / 1000000 tokens")
     target.hover()
@@ -796,8 +796,7 @@ def test_child_count_fits_single_row_footer(server: E2EServer, logged_in: Page, 
                 })),
                 hits: items.map(x => {const a=x.getBoundingClientRect();
                     const hit=document.elementFromPoint(a.x+a.width/2,a.y+a.height/2);
-                    return x.tagName === 'A' ? x.contains(hit) :
-                        hit === el.closest('[data-container]').querySelector('.list-row-link');}),
+                    return x.contains(hit);}),
                 boxes: items.map(box)};
         }""")
         assert result["rows"] == (2 if width == 226 else 1), result

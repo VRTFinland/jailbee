@@ -126,7 +126,7 @@ def test_card_descendant_enter_activates_only_its_focused_control(
     expect(menu).to_have_count(0)
     # The portal can detach before the dropdown has restored keyboard focus.
     expect(trigger).to_be_focused()
-    link = card.locator("a.list-row-link")
+    link = card.get_by_role("link", name="one", exact=True)
     link.focus()
     page.keyboard.press("Enter")
     expect(page).to_have_url(f"{server.url}/#/containers/alpha-one")
@@ -367,7 +367,9 @@ def test_reader_context_chord_opens_quick_settings_and_session_ancestors(
     breadcrumb.get_by_role("button", name="1", exact=True).click()
     container_popup = page.get_by_role("dialog", name="1", exact=True)
     card = container_popup.locator('[data-container="work-1"]')
-    pr = card.locator("a.pr")
+    card.get_by_role("button", name="1", exact=True).click()
+    pinned = container_popup.locator(".ui-menu-card-header")
+    pr = pinned.get_by_role("link", name="Pull request 42: open", exact=True)
     expect(pr).to_have_attribute("href", "https://github.com/acme/widgets/pull/42")
     original_url = page.url
     page.context.route(

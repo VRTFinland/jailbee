@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 from playwright.sync_api import Page, expect
 
@@ -9,7 +11,11 @@ from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.orchestration.view import ChildView, GrantView
 from jailbee.state_service.protocol import ActionEntry
 from tests.web_fakes import START, container, repo_group, snapshot_of, wait_until
-from tests_e2e.flows import long_press_card, show_container_cards
+from tests_e2e.flows import (
+    card_body,
+    long_press_card,
+    show_container_cards,
+)
 from tests_e2e.server import E2EServer
 
 
@@ -26,7 +32,9 @@ def test_orchestrator_card_shows_child_activity(server: E2EServer, logged_in: Pa
     server.push(snapshot_of(repo_group("work", parent, active, done)))
     chip = logged_in.locator('[data-container="work-parent"] [data-child-count]')
     expect(chip).to_have_text("⎈ 1/2")
-    expect(chip).to_have_attribute("title", "1 active · 1 working · 1 done")
+    parts = logged_in.locator('[data-container="work-parent"]')
+    children = parts.get_by_role("img", name="1 of 2 children active", exact=True)
+    expect(children).to_have_accessible_description(re.compile("1 working\\s1 done"))
 
 
 def test_container_page_children_are_live_compact_cards_with_menus(
@@ -60,9 +68,9 @@ def test_container_page_children_are_live_compact_cards_with_menus(
     live = children.locator('[data-container="work-child"]')
     stopped = children.locator('[data-container="work-child-b"]')
     expect(live.get_by_role("img", name="claude: working", exact=False)).to_be_visible()
-    expect(stopped.get_by_text("stopped", exact=True)).to_be_visible()
-    expect(live.get_by_text("State: working · Runner: codex/opus", exact=True)).to_be_visible()
-    expect(stopped.get_by_text("State: working", exact=True)).to_be_visible()
+    expect(stopped.get_by_role("img", name="stopped", exact=True).first).to_be_visible()
+    expect(children.get_by_text("State: working · Runner: codex/opus", exact=True)).to_be_visible()
+    expect(children.get_by_text("State: working", exact=True)).to_be_visible()
     for card, name, action, argv in (
         (live, "child", "Stop", ["stop", "work-child"]),
         (stopped, "child-b", "Start", ["start", "work-child-b"]),
@@ -298,7 +306,7 @@ def test_selection_marks_orchestrator_and_child_inside_family(
     long_press_card(logged_in, "work-parent")
     expect(parent.locator('[data-selection-mark="checked"]')).to_be_visible()
     expect(child.locator('[data-selection-mark="empty"]')).to_be_visible()
-    child.locator(".list-row-link").click()
+    child.click(position=card_body(child))
     expect(child.locator('[data-selection-mark="checked"]')).to_be_visible()
     expect(other.locator('[data-selection-mark="empty"]')).to_be_visible()
     selected_background = parent.evaluate("el => getComputedStyle(el).backgroundColor")

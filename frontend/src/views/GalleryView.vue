@@ -90,6 +90,8 @@ import NotificationSettingsTable from "../components/NotificationSettingsTable.v
 import {defaultNotificationSettings} from "../browserNotifications"
 import ListRow from "../components/ui/ListRow.vue"
 import ContainerCard from "../components/ui/ContainerCard.vue"
+import ResourceSparkline from "../components/ui/ResourceSparkline.vue"
+import CardTarget from "../components/ui/CardTarget.vue"
 import ListCell from "../components/ui/ListCell.vue"
 import SessionPill from "../components/ui/SessionPill.vue"
 import SessionPillPlaceholder from "../components/ui/SessionPillPlaceholder.vue"
@@ -277,7 +279,7 @@ const LIST_CELLS = [
 /** The other context readings as the server words them; LIST_CELLS holds Pressure. */
 const LIST_CONTEXTS = [['normal', '62%'], ['warning', '71% Warn'], ['optimize', '30% Optimize']] as const
 
-const BREADCRUMB_CONTAINER: ContainerRow = {...CARD_SAMPLES[0]!, name: "sample-reader", new_session: {effective: 'claude', agents: ['claude-jb'], resumable: []}, cells: ["dev-plan-2"], card: {...CARD_SAMPLES[0]!.card!, sessions: [
+const BREADCRUMB_CONTAINER: ContainerRow = {...CARD_SAMPLES[0]!, name: "sample-reader", new_session: {effective: 'claude', agents: ['claude-jb'], resumable: []}, short_name: "dev-plan-2", cells: ["dev-plan-2"], card: {...CARD_SAMPLES[0]!.card!, sessions: [
     {agent: "claude", state: "busy", activity_age_seconds: 180, session_id: "current", title: "UI grilling"},
     {agent: "claude", state: "idle", activity_age_seconds: 7200, session_id: "earlier", title: "Spec batch A"},
 ]}}
@@ -744,16 +746,31 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         <div style="background: color-mix(in srgb, var(--md-primary-container) 35%, transparent); padding: var(--md-space-8); border-radius: var(--md-shape-medium)">
                             <ul class="rows"><ContainerCard :row="{...CARD_SAMPLES[0]!, name: 'sample-selected-parent', short_name: 'selected-parent', cells: ['selected-parent'], orchestrator: true}" selecting selected /><ContainerCard :row="{...CARD_SAMPLES[1]!, name: 'sample-selected-child', short_name: 'selected-child', cells: ['selected-child'], orchestrator: false}" selecting selected /><ContainerCard :row="{...CARD_SAMPLES[2]!, name: 'sample-unselected-child', short_name: 'unselected-child', cells: ['unselected-child'], orchestrator: false}" selecting /></ul>
                         </div>
-                        <h4 class="sample-title">Compact card</h4>
-                        <ul class="rows"><ContainerCard :row="{...CARD_SAMPLES[0]!, child: {orchestrator: null, orchestrator_short_name: 'orch', state: 'working', runner: 'codex/opus'}}" prefix="sample" runner="codex/opus" compact /></ul>
+                        <h4 class="sample-title">Menu row</h4>
+                        <ul class="rows"><ContainerCard :row="{...CARD_SAMPLES[0]!, child: {orchestrator: null, orchestrator_short_name: 'orch', state: 'working', runner: 'codex/opus'}}" prefix="sample" breadcrumb /></ul>
                     </div>
 
                     <div class="group" data-group="container-card-fixed">
                         <h3 class="group-title">Fixed container cards</h3>
                         <p>Busy data, a running operation, and a child awaiting readings.</p>
                         <GalleryDashboard :view="GALLERY_VIEW" :menus="{'fixed-access': [{id: 'mounts', label: 'Mounts', section: '', danger: false, view: 'mounts'}]}" :sections="CONTEXT_MENU_SECTIONS" :settings="GALLERY_VIEW_SETTINGS">
-                            <ul class="rows"><ContainerCard v-for="sample in FIXED_CARD_SAMPLES" :key="sample.name" :row="sample" prefix="sample" :child-marker="!!sample.child" fixed /></ul>
+                            <ul class="rows"><ContainerCard v-for="sample in FIXED_CARD_SAMPLES" :key="sample.name" :row="sample" prefix="sample" :child-marker="!!sample.child" /></ul>
                         </GalleryDashboard>
+                    </div>
+
+                    <div class="group" data-group="card-targets">
+                        <h3 class="group-title">Card targets</h3>
+                        <p>Every cell is one target. Hover, focus or long-press a cell to inspect it.</p>
+                        <ul class="rows"><li class="card-target-sample ui-card-targets">
+                            <CardTarget to="/ui" label="Open billing-session-refresh-api" underline><span>billing…api</span></CardTarget>
+                            <CardTarget action label="Conversation" :hint="'Claude · waiting for 14 min\nOpen the transcript'">◆ 14m</CardTarget>
+                            <Menu label="Mount actions" :items="[{value: 'extend', label: 'Extend docker'}, {value: 'detach', label: 'Detach docker'}]">
+                                <template #trigger><CardTarget action label="Mounts" hint="docker, 14 min left">D 14m</CardTarget></template>
+                            </Menu>
+                            <CardTarget label="Children" hint="2 active of 5">2/5</CardTarget>
+                            <CardTarget action label="CPU" hint="1.35 of 2 cores">1.35/2<template #preview><ResourceSparkline label="CPU" unit="%" :value="40" :limit="200" :samples="[{at: '2026-12-01T10:00:00Z', value: 10}, {at: '2026-12-01T10:00:30Z', value: 60}, {at: '2026-12-01T10:01:00Z', value: 40}]" /></template></CardTarget>
+                            <CardTarget action disabled label="Network" hint="Changing the network is disabled for remote use">Strict</CardTarget>
+                        </li></ul>
                     </div>
 
                     <div class="group" data-group="card-part-hover">
@@ -1267,11 +1284,21 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
     margin: 0;
     padding: 0;
     display: grid;
+    /* A card's preferred width must not grow the sample's track. */
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--md-space-4);
 }
-/* Do not let the fixed card's preferred width grow the sample's grid track. */
+.card-target-sample {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-rows: var(--md-target-min);
+    border: 1px solid var(--md-hairline);
+    border-radius: var(--md-shape-large);
+    overflow: hidden;
+    background: var(--md-surface-container-lowest);
+}
+.card-target-sample .card-target { justify-content: center; }
 [data-group="container-card-fixed"] .rows {
-    grid-template-columns: minmax(0, 1fr);
     /* Round gallery tracks, not the cards, so subsequent groups stay pixel-aligned. */
     grid-auto-rows: round(up, calc(var(--md-container-card-header) + 2 * var(--md-container-card-data-row) + var(--md-container-card-footer) + 2 * var(--md-container-card-inset) + 2px), 1px);
 }

@@ -4,11 +4,13 @@ import type {CardGit, SyncTargetKind} from '../../protocol'
 import type {IconName} from './material-symbols/paths'
 import Icon from './Icon.vue'
 import {compactNumber} from './context'
+import {syncLabel} from './sync'
 
+/** `fixed` fills a card's Git cell, whose own target names and explains it. */
 const props = defineProps<{git: CardGit; fixed?: boolean}>()
 const icons: Record<SyncTargetKind, IconName> = {host: 'call-split', orchestrator: 'hub', pr: 'merge'}
 const sync = computed(() => ({kind: props.git.target ?? null, fallback: !!props.git.fallback, ahead: props.git.ahead, behind: props.git.behind, diff: props.git.diff ?? null, ref: props.git.ref_label ?? null}))
-const label = computed(() => `Git${sync.value.ref ? ` ${sync.value.ref}` : ''}: ahead ${sync.value.ahead ?? 'unavailable'}, behind ${sync.value.behind ?? 'unavailable'}${sync.value.diff ? `, diff ${sync.value.diff}` : ''}`)
+const label = computed(() => syncLabel(props.git))
 const figure = (count: number | null) => count === null ? '?' : compactNumber(count)
 function compactDelta(digits: string) {
     const value = Number(digits)
@@ -23,7 +25,7 @@ const delta = computed(() => {
 </script>
 
 <template>
-    <span v-if="fixed" class="fixed-sync" :data-sync="sync.kind ?? undefined" :data-fallback="sync.fallback || undefined" :title="label" :aria-label="label">
+    <span v-if="fixed" class="fixed-sync" :data-sync="sync.kind ?? undefined" :data-fallback="sync.fallback || undefined" aria-hidden="true">
         <span class="fixed-sync-line"><Icon v-if="sync.kind" :name="icons[sync.kind]" size="extra-small" /><span v-if="sync.fallback" class="sync-fallback">?</span><span class="git-ahead">↑{{ figure(sync.ahead) }}</span><span class="git-behind">↓{{ figure(sync.behind) }}</span></span>
         <span class="fixed-sync-line fixed-delta"><span>Δ</span><span v-if="delta" class="signed-delta"><span>{{ delta[0] }}</span><span>{{ delta[1] }}</span></span><span v-else class="git-diff">{{ sync.diff ?? '?' }}</span></span>
     </span>

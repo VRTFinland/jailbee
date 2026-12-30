@@ -391,10 +391,10 @@ onBeforeUnmount(() => {
                         <li v-if="group.children.length" class="family" :data-family="group.row.name">
                             <div class="family-heading"><span class="family-badge">orchestrator</span><strong :title="group.row.short_name">{{ group.row.short_name }}</strong><span>· {{ group.row.child_count }} {{ group.row.child_count === 1 ? 'child' : 'children' }}</span></div>
                             <ul class="family-rows">
-                                <ContainerCard fixed v-for="c in [group.row, ...group.children]" :key="c.name" :row="c" :prefix="repo.prefix" :context="context.has(c.name)" :selection-enabled="dashboard?.state.actionsDisabled === false" :selecting="selecting" :selected="shownSelected.includes(c.name)" :ineligible="ineligible.has(c.name)" @select="selectRow(c.name, $event)" />
+                                <ContainerCard v-for="c in [group.row, ...group.children]" :key="c.name" :row="c" :prefix="repo.prefix" :context="context.has(c.name)" :selection-enabled="dashboard?.state.actionsDisabled === false" :selecting="selecting" :selected="shownSelected.includes(c.name)" :ineligible="ineligible.has(c.name)" @select="selectRow(c.name, $event)" />
                             </ul>
                         </li>
-                        <ContainerCard v-else fixed :row="group.row" :prefix="repo.prefix" :context="context.has(group.row.name)" :child-marker="!!group.row.child && !listed.has(group.row.child.orchestrator ?? '')" :selection-enabled="dashboard?.state.actionsDisabled === false" :selecting="selecting" :selected="shownSelected.includes(group.row.name)" :ineligible="ineligible.has(group.row.name)" @select="selectRow(group.row.name, $event)" />
+                        <ContainerCard v-else :row="group.row" :prefix="repo.prefix" :context="context.has(group.row.name)" :child-marker="!!group.row.child && !listed.has(group.row.child.orchestrator ?? '')" :selection-enabled="dashboard?.state.actionsDisabled === false" :selecting="selecting" :selected="shownSelected.includes(group.row.name)" :ineligible="ineligible.has(group.row.name)" @select="selectRow(group.row.name, $event)" />
                     </template>
                 </ul>
                 <Button v-if="!showHeadings && selection && quiet[repo.prefix]?.count" variant="text" :aria-expanded="!!expanded[repo.prefix]" @click="expanded[repo.prefix] = !expanded[repo.prefix]">

@@ -135,7 +135,7 @@ function select(id: string, depth = 0, origin?: HTMLElement) {
                     <template v-for="selectedRepo in [repository(entry)]" :key="entry.repoPrefix">
                         <template v-if="selectedRepo">
                             <MenuRow :to="{name: 'repo', params: {prefix: selectedRepo.prefix}}" @click="close">Open repository view</MenuRow>
-                            <ContainerCard v-for="container in menuContainers(dashboard?.state.view, selectedRepo, settings.menuOrder)" :key="container.name" :row="container" :prefix="selectedRepo.prefix" compact breadcrumb :expanded="path[depth]?.value.containerName === container.name" :current="row?.name === container.name" @open="event => enterContainer(container, event)" @navigate="close" />
+                            <ContainerCard v-for="container in menuContainers(dashboard?.state.view, selectedRepo, settings.menuOrder)" :key="container.name" :row="container" :prefix="selectedRepo.prefix" breadcrumb :expanded="path[depth]?.value.containerName === container.name" :current="row?.name === container.name" @open="event => enterContainer(container, event)" @navigate="close" />
                             <MenuRowList :rows="newContainerRows(selectedRepo)" @select="id => selectNewContainer(selectedRepo!, id)" />
                         </template>
                     </template>
@@ -143,7 +143,7 @@ function select(id: string, depth = 0, origin?: HTMLElement) {
                 <template v-else-if="entry?.childContainers">
                     <template v-for="name in entry.childContainers" :key="name">
                         <template v-for="childRepo in repos.filter(repo => repo.containers.some(container => container.name === name))" :key="childRepo.prefix">
-                            <ContainerCard v-for="child in childRepo.containers.filter(container => container.name === name)" :key="child.name" :row="child" :prefix="childRepo.prefix" compact breadcrumb :expanded="path[depth]?.value.containerName === child.name" :current="row?.name === child.name" @open="event => enterContainer(child, event)" @navigate="close" />
+                            <ContainerCard v-for="child in childRepo.containers.filter(container => container.name === name)" :key="child.name" :row="child" :prefix="childRepo.prefix" breadcrumb :expanded="path[depth]?.value.containerName === child.name" :current="row?.name === child.name" @open="event => enterContainer(child, event)" @navigate="close" />
                         </template>
                     </template>
                 </template>
@@ -159,7 +159,7 @@ function select(id: string, depth = 0, origin?: HTMLElement) {
                     <MenuRow v-if="level === 'global'" :to="{name: 'front'}" icon="home" :current="route.name === 'front'" @click="close">Dashboard</MenuRow>
                     <MenuRow v-if="level === 'repository' && repo" :to="{name: 'repo', params: {prefix: repo.prefix}}" @click="close">Open repository view</MenuRow>
                     <MenuRow v-if="level === 'container' && row" :to="{name: 'container', params: {name: row.name}}" @click="close">Open container view</MenuRow>
-                    <ContainerCard v-if="level === 'container' && row" :row="row" :prefix="repo?.prefix" compact breadcrumb :expanded="path[depth]?.value.containerName === row.name" :current="true" @open="event => enterContainer(row!, event)" @navigate="close" />
+                    <ContainerCard v-if="level === 'container' && row" :row="row" :prefix="repo?.prefix" breadcrumb :expanded="path[depth]?.value.containerName === row.name" :current="true" @open="event => enterContainer(row!, event)" @navigate="close" />
                     <MenuRowList v-if="level !== 'container'" :rows="rootRows" :leading-divider="level === 'global'" :expanded="path[0]?.label" :item-attrs="sessionItemAttrs" @select="(id, origin) => select(id, 0, origin)" @open="(entry, origin) => enter(entry, entry.label, origin)" />
                     <template v-if="listsRepos">
                         <MenuRow heading section-start>Repositories</MenuRow>
@@ -169,12 +169,12 @@ function select(id: string, depth = 0, origin?: HTMLElement) {
                     </template>
                     <template v-else-if="level === 'container'">
                         <MenuRow v-if="parent" heading section-start>Orchestrator</MenuRow>
-                        <ContainerCard v-if="parent" :row="parent" :prefix="repo?.prefix" compact breadcrumb :expanded="path[depth]?.value.containerName === parent.name" @open="event => enterContainer(parent!, event)" @navigate="close" />
+                        <ContainerCard v-if="parent" :row="parent" :prefix="repo?.prefix" breadcrumb :expanded="path[depth]?.value.containerName === parent.name" @open="event => enterContainer(parent!, event)" @navigate="close" />
                         <MenuRow v-if="children.length" heading section-start>Child containers</MenuRow>
-                        <ContainerCard v-for="child in children" :key="child.name" :row="child" :prefix="repo?.prefix" compact breadcrumb :expanded="path[depth]?.value.containerName === child.name" @open="event => enterContainer(child, event)" @navigate="close" />
+                        <ContainerCard v-for="child in children" :key="child.name" :row="child" :prefix="repo?.prefix" breadcrumb :expanded="path[depth]?.value.containerName === child.name" @open="event => enterContainer(child, event)" @navigate="close" />
                         <MenuRow v-if="otherContainers.length" heading section-start>Other containers</MenuRow>
                         <ContainerCard v-for="sibling in otherContainers" :key="sibling.name"
-                            :row="sibling" :prefix="repo?.prefix" compact breadcrumb :expanded="path[depth]?.value.containerName === sibling.name" @open="event => enterContainer(sibling, event)" @navigate="close" />
+                            :row="sibling" :prefix="repo?.prefix" breadcrumb :expanded="path[depth]?.value.containerName === sibling.name" @open="event => enterContainer(sibling, event)" @navigate="close" />
                     </template>
                     <template v-else-if="level === 'session'">
                         <template v-if="newSession">

@@ -621,8 +621,8 @@ def test_gallery_snapshot(
     for group_name, trigger_name, menu_name, slug in (
         (
             "title-bar",
-            "Container actions for waiting",
-            "Actions for waiting",
+            "Container actions for dev-plan-2",
+            "Actions for dev-plan-2",
             "open-title-bar-container-actions",
         ),
         ("table-headers", "MEM column menu", "MEM column menu", "open-table-hidden-columns"),
@@ -682,7 +682,7 @@ def test_gallery_snapshot(
             card = overlay.locator("[data-container]").first
             card.get_by_role("button").first.click()
             submenu = overlay.locator("[data-submenu-level]").last
-            expect(submenu.locator(".ui-menu-card-header .list-row-link")).to_be_visible()
+            expect(submenu.locator(".ui-menu-card-header [data-card-name]")).to_be_visible()
             slug = f"open-breadcrumb-{name.lower()}-card-menu"
             reference = references / f"{stem}-{slug}.png"
             expected.add(reference)

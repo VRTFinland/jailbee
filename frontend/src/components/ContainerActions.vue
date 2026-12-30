@@ -54,7 +54,7 @@ function select(id: string, childName?: string) {
             <ContainerCard v-if="summary" class="ui-menu-summary-card" :row="summary.row" :prefix="summary.prefix" compact hide-actions @navigate="close" />
         </template>
         <template #children="{names, close, enter}">
-            <ContainerCard v-for="child in children(names)" :key="child.row.name" :row="child.row" :prefix="child.prefix" compact breadcrumb @open="event => enter(childEntry(child.row), event.currentTarget as HTMLElement)" @navigate="close" />
+            <ContainerCard v-for="child in children(names)" :key="child.row.name" :row="child.row" :prefix="child.prefix" breadcrumb @open="event => enter(childEntry(child.row), event.currentTarget as HTMLElement)" @navigate="close" />
         </template>
         <template #container="{childName, close, enter, scope}">
             <div v-for="child in children([childName])" :key="child.row.name" class="ui-menu-card-header"><ContainerCard :row="child.row" :prefix="child.prefix" @navigate="close" /></div>

@@ -6,7 +6,10 @@ from playwright.sync_api import Locator, Page, expect
 
 from jailbee.agent_status import AgentSummary, SessionMark
 from tests.web_fakes import START, container, repo_group, snapshot_of
-from tests_e2e.flows import show_container_cards
+from tests_e2e.flows import (
+    show_container_cards,
+    tab_to,
+)
 from tests_e2e.server import E2EServer
 
 STATES = ("busy", "idle", "waiting", "shell")
@@ -56,7 +59,7 @@ def _resize(page: Page, width: int) -> None:
 
 
 def _shown(card: Locator) -> Locator:
-    return card.locator(".session-pill:not([data-folded])")
+    return card.locator(".session-target:not([data-folded]) .session-pill")
 
 
 def test_four_sessions_on_a_300px_card_fold_within_half_the_row(
@@ -75,8 +78,8 @@ def test_four_sessions_on_a_300px_card_fold_within_half_the_row(
     name = {"width": card.locator(".name").evaluate("el => el.offsetWidth")}
     assert row["width"] == 300
     # The pills, chip and menu together stay within half of the content box
-    # (300 - 2 x 16 padding - 2 border), so the title keeps the rest.
-    assert card.locator(".statuses").evaluate("el => el.offsetWidth") <= (300 - 34) / 2
+    # (300 - 2 x 8 padding - 2 border), so the title keeps the rest.
+    assert card.locator(".header-end").evaluate("el => el.offsetWidth") <= (300 - 18) / 2
     assert name["width"] >= 60
 
 
@@ -109,12 +112,13 @@ def test_the_chip_is_focusable_and_its_tooltip_lists_every_session(
 ) -> None:
     card = _card_at(logged_in, server, 4, 300)
     more = card.locator("[data-pill-more]")
-    more.focus()
-    expect(more).to_be_focused()
-    title = more.get_attribute("title") or ""
-    assert len(title.splitlines()) == 4
+    tab_to(more)
+    description = more.get_attribute("aria-description") or ""
+    assert len(description.splitlines()) == 4
+    tooltip = logged_in.get_by_role("tooltip")
     for word in ("waiting for you", "working", "shell", "idle"):
-        assert word in title
+        assert word in description
+        expect(tooltip).to_contain_text(word)
 
 
 def test_status_strip_scrolls_at_narrow_width(server: E2EServer, logged_in: Page) -> None:

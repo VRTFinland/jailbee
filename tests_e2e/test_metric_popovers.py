@@ -13,7 +13,12 @@ from playwright.sync_api import Browser, Page, WebSocketRoute, expect
 
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from tests.web_fakes import START, container, repo_group, snapshot_of
-from tests_e2e.flows import log_in_with_pin, show_container_cards, wait_for_browser_event
+from tests_e2e.flows import (
+    log_in_with_pin,
+    show_container_cards,
+    tab_to,
+    wait_for_browser_event,
+)
 from tests_e2e.server import E2EServer
 
 
@@ -40,7 +45,7 @@ def _card(page: Page):  # type: ignore[no-untyped-def]
 
 
 @pytest.mark.parametrize("mode", ["expanded", "compact"])
-def test_card_metrics_preview_only_with_shift_and_activate_directly(
+def test_card_metrics_preview_on_plain_hover_and_focus_and_activate_directly(
     server: E2EServer, logged_in: Page, mode: str
 ) -> None:
     page = logged_in
@@ -54,29 +59,15 @@ def test_card_metrics_preview_only_with_shift_and_activate_directly(
     memory = card.get_by_role("link", name="Memory", exact=False)
     preview = page.locator("[data-metric-popover]")
     cpu.hover()
-    expect(page.get_by_role("tooltip")).to_have_text("Open resource history")
-    expect(preview).to_have_count(0)
-
-    memory.focus()
-    page.keyboard.down("Shift")
-    try:
-        # The pointer's CPU preview takes precedence over the focused memory link.
-        expect(preview).to_have_attribute("data-metric-popover", "cpu")
-        memory.hover()
-        expect(preview).to_have_attribute("data-metric-popover", "memory")
-        expect(page.get_by_role("tooltip")).to_have_count(1)
-        page.mouse.move(1, 1)
-        expect(preview).to_have_count(0)
-        cpu.hover()
-        expect(preview).to_have_attribute("data-metric-popover", "cpu")
-    finally:
-        page.keyboard.up("Shift")
-    expect(preview).to_have_count(0)
-
+    expect(preview).to_have_attribute("data-metric-popover", "cpu")
+    # The pointer moves straight on to the neighbour: its preview replaces the first one.
+    memory.hover()
+    expect(preview).to_have_attribute("data-metric-popover", "memory")
+    expect(page.get_by_role("tooltip")).to_have_count(1)
     page.mouse.move(1, 1)
-    memory.focus()
     expect(preview).to_have_count(0)
-    page.keyboard.press("Shift")
+
+    tab_to(memory)
     expect(preview).to_have_attribute("data-metric-popover", "memory")
     page.keyboard.press("Escape")
     expect(preview).to_have_count(0)
@@ -105,14 +96,10 @@ def test_escape_dismisses_hover_preview_before_card_selection(
     cpu = card.get_by_role("link", name="CPU", exact=False)
     cpu.hover()
     preview = page.locator('[data-metric-popover="cpu"]')
-    page.keyboard.down("Shift")
-    try:
-        expect(preview).to_be_visible()
-        page.keyboard.press("Escape")
-        expect(preview).to_have_count(0)
-        expect(selection).to_be_visible()
-    finally:
-        page.keyboard.up("Shift")
+    expect(preview).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(preview).to_have_count(0)
+    expect(selection).to_be_visible()
     page.keyboard.press("Escape")
     expect(selection).to_have_count(0)
 
@@ -124,7 +111,7 @@ def test_tap_navigates_without_opening_a_preview(server: E2EServer, browser: Bro
         page.add_init_script("localStorage.setItem('jailbee.interfaceScale', '100')")
         log_in_with_pin(page, server.url, server.pin.current)
         _push_history(server)
-        trigger = _card(page).locator("[data-metric-trigger]").first
+        trigger = _card(page).locator('[data-resource-action="cpu"]')
         expect(trigger).to_be_visible()
         box = trigger.bounding_box()
         assert box
@@ -156,7 +143,7 @@ def test_status_long_press_shows_label_without_opening_card(
         if commands == "full":
             trigger = card.get_by_role("button", name="stopped, lifecycle of main", exact=True)
         else:
-            trigger = card.get_by_role("img", name="stopped", exact=True)
+            trigger = card.locator("[data-phase-target]")
         # Even with commands disabled, the separate card menu arrives later
         # and moves the chip. Measure only after its layout is stable.
         expect(card.get_by_role("button", name="Actions for main", exact=True)).to_be_visible()
@@ -167,9 +154,9 @@ def test_status_long_press_shows_label_without_opening_card(
         point = {"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2}
         cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
         tooltip = page.get_by_role("tooltip", include_hidden=True)
-        expect(tooltip).to_have_text("stopped")
+        expect(tooltip).to_contain_text("stopped")
         expect(tooltip).to_be_visible()
-        assert tooltip.evaluate("el => el.parentElement === document.body")
+        assert not tooltip.evaluate("el => !!el.closest('[data-container]')")
         url = page.url
         cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
         page.wait_for_timeout(
@@ -182,7 +169,7 @@ def test_status_long_press_shows_label_without_opening_card(
         context.close()
 
 
-def test_status_long_press_survives_action_menus_arriving(
+def test_status_long_press_opens_nothing_when_action_menus_arrive_under_it(
     server: E2EServer, browser: Browser
 ) -> None:
     context = browser.new_context(has_touch=True, viewport={"width": 390, "height": 844})
@@ -207,7 +194,7 @@ def test_status_long_press_survives_action_menus_arriving(
             snapshot_of(repo_group("work", container("work-main", "work", state="Stopped")))
         )
         log_in_with_pin(page, server.url, server.pin.current)
-        chip = _card(page).get_by_role("img", name="stopped", exact=True)
+        chip = _card(page).locator("[data-phase-target]")
         expect(chip).to_be_visible()
         wait_for_browser_event(page, lambda: bool(held), "action menus")
         assert held, "the action menus never arrived"
@@ -219,10 +206,10 @@ def test_status_long_press_survives_action_menus_arriving(
         cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
         for route, message in held:
             route.send(message)
+        # The label became the lifecycle button; the press belongs to neither.
         expect(page.get_by_role("button", name="Actions for main", exact=True)).to_be_visible()
-        tooltip = page.get_by_role("tooltip", include_hidden=True)
-        expect(tooltip).to_have_text("stopped")
-        expect(tooltip).to_be_visible()
+        expect(chip).to_have_attribute("data-status-menu", "")
+        expect(page.get_by_role("tooltip", include_hidden=True)).to_have_count(0)
         cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
         expect(page.get_by_role("menu")).to_have_count(0)
         expect(page.get_by_role("toolbar", name="Selected containers")).to_have_count(0)
@@ -244,7 +231,7 @@ def test_plain_status_keeps_card_click_and_mouse_context_menu(
     log_in_with_pin(page, server.url, server.pin.current)
     expect(page.get_by_role("button", name="Actions for main", exact=True)).to_be_visible()
     show_container_cards(page)
-    chip = _card(page).locator("[data-status-gesture]")
+    chip = _card(page).locator("[data-phase-target]")
     chip.click(button="right")
     expect(page.get_by_role("menu", name="Actions for main", exact=True)).to_be_visible()
     page.keyboard.press("Escape")

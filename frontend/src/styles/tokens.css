@@ -205,6 +205,10 @@
     --md-outline: #7a7466;
     --md-outline-variant: #d8cfbd;
     --md-hairline: var(--md-outline-variant);
+    --md-card-outline-active: color-mix(in srgb, var(--md-primary) 58%, transparent);
+    --md-card-target-active: var(--md-primary-container);
+    --md-on-card-target-active: var(--md-on-primary-container);
+    --md-card-target-edge: var(--md-card-target-active);
     --md-panel-bg: #ebe5d9;
     --md-keycap-shadow: 0 1px 0 var(--md-outline-variant);
     --md-scrim: rgb(0 0 0 / 32%);
@@ -283,6 +287,10 @@
     --md-outline: #8e9099;
     --md-outline-variant: #3b414b;
     --md-hairline: var(--md-outline-variant);
+    --md-card-outline-active: color-mix(in srgb, var(--md-primary) 58%, transparent);
+    --md-card-target-active: var(--md-primary-container);
+    --md-on-card-target-active: var(--md-on-primary-container);
+    --md-card-target-edge: var(--md-card-target-active);
     --md-panel-bg: #1d2128;
     --md-keycap-shadow: 0 1px 0 var(--md-outline-variant);
     --md-scrim: rgb(0 0 0 / 32%);
@@ -355,6 +363,10 @@
     --md-on-surface-variant: #000000;
     --md-outline: #000000;
     --md-outline-variant: #000000;
+    --md-card-outline-active: var(--md-on-surface);
+    --md-card-target-active: #ffffff;
+    --md-on-card-target-active: var(--md-on-surface);
+    --md-card-target-edge: var(--md-on-surface);
     --md-hairline: #000000;
     --md-panel-bg: #ffffff;
     --md-keycap-shadow: none;

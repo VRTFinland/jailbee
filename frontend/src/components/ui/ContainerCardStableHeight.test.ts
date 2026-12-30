@@ -12,6 +12,7 @@ const bare: ContainerRow = {
     cells: ["alpha"], depth: 0, orchestrator: false, child_count: 0, child: null,
 }
 const card: ContainerCardData = {
+    exceptions: {loose: false, loose_seconds_left: null, egress: [], mounts: []},
     sessions: [], cpu: {percent: 12, limit_cores: 2, load_level: "ok"},
     memory: {used_bytes: 1024, limit_bytes: 4096, load_level: "ok"}, git: {ahead: 0, behind: 0},
 }
@@ -30,18 +31,17 @@ function router() {
         {path: "/containers/:name", name: "container", component: stub},
     ]})
 }
-/** The card's rows: the body's direct children. */
+/** The card's rows, without the empty anchors of closed dialogs. */
 async function rows(value: ContainerRow, props: Record<string, unknown> = {}) {
     const r = router()
     await r.push("/")
     const wrapper = mount(ContainerCard, {props: {row: value, ...props}, attachTo: document.body,
         global: {plugins: [r]}})
     await flushPromises()
-    const body = wrapper.get(".list-row-body").element
-    const set = [...body.children].map(el => `${el.tagName.toLowerCase()}.${[...el.classList].filter(c => !c.startsWith("data-v")).sort().join(".")}`)
-    const slots = wrapper.findAll(".metrics [data-slot]").map(slot => slot.attributes("data-slot"))
+    const body = wrapper.get(".card").element
+    const set = [...body.children].filter(el => el.childElementCount || el.textContent).map(el => `${el.tagName.toLowerCase()}.${[...el.classList].filter(c => !c.startsWith("data-v")).sort().join(".")}`)
     wrapper.unmount()
-    return {set, slots}
+    return set
 }
 
 afterEach(() => { document.body.innerHTML = "" })
@@ -49,24 +49,10 @@ afterEach(() => { document.body.innerHTML = "" })
 describe("Stable card height", () => {
     it.each([false, true])("draws the same rows with and without PR, exceptions, card data and timeline samples (compact %s)", async compact => {
         const none = await rows(bare, {compact})
-        const plain = await rows({...bare, card}, {compact})
-        const rich = await rows({...bare, card: full}, {compact, runner: "claude"})
-        expect(none).toEqual(plain)
-        expect(rich).toEqual(plain)
-        expect(plain.set.some(row => row.includes(".runner"))).toBe(true)
-        expect(plain.set.some(row => row.includes(".metrics"))).toBe(true)
-        expect(plain.set.some(row => row.includes(".exceptions"))).toBe(false)
-        expect(plain.slots).toEqual(["context", "tokens", "resources", "sync", "attention"])
-    })
-
-    it("fills empty slots and an empty runner line with a dash when there is no card data", async () => {
-        const r = router()
-        await r.push("/")
-        const wrapper = mount(ContainerCard, {props: {row: bare}, global: {plugins: [r]}})
-        await flushPromises()
-        expect(wrapper.get(".runner").text()).toBe("—")
-        expect(wrapper.findAll(".metrics [data-slot]").map(slot => slot.text())).toEqual(["—", "—", "—", "—", "—"])
-        wrapper.unmount()
+        expect(none).toEqual(["div.card-header.fixed-header", "div.card-fields", "div.card-footer"])
+        expect(await rows({...bare, card}, {compact})).toEqual(none)
+        expect(await rows({...bare, create_phase: "cloning", card: full,
+            child: {orchestrator: "orch", orchestrator_short_name: "orch", state: "working", runner: "claude"}}, {compact, childMarker: true})).toEqual(none)
     })
 })
 
@@ -75,7 +61,7 @@ describe("Fixed layout", () => {
         const r = router()
         await r.push('/')
         const shortName = 'feature-very-long-container-name-tailend'
-        const wrapper = mount(ContainerCard, {props: {fixed: true, row: {...bare, name: `work-${shortName}`, short_name: shortName, create_phase: 'cloning', card: {
+        const wrapper = mount(ContainerCard, {props: {row: {...bare, name: `work-${shortName}`, short_name: shortName, create_phase: 'cloning', card: {
             ...full, context: {context_tokens: 910000, context_window: 1000000, context_percent: 91,
                 context_urgency: 'pressure', context_label: 'Pressure', context_reason: null},
             git: {ahead: 0, behind: 0, diff: '+124780 -8427'},
@@ -88,7 +74,7 @@ describe("Fixed layout", () => {
         expect(usage.text()).toMatch(/910k.*91%.*Pressure/)
         const git = wrapper.get('[role="group"][aria-label="Git"]')
         expect(git.text()).toMatch(/\+125k.*−8\.4k/)
-        expect(git.get('[title]').attributes('title')).toContain('+124780 -8427')
+        expect(git.get('[data-card-target]').attributes('aria-label')).toContain('+124780 -8427')
         await wrapper.setProps({row: {...bare, card: {...full, git: {ahead: 0, behind: 0, diff: 'clean'}}}})
         expect(git.text()).toMatch(/\+0.*−0/)
         wrapper.unmount()
@@ -97,7 +83,7 @@ describe("Fixed layout", () => {
     it("keeps named columns and footer slots in place as readings arrive", async () => {
         const r = router()
         await r.push('/')
-        const wrapper = mount(ContainerCard, {props: {row: bare, fixed: true},
+        const wrapper = mount(ContainerCard, {props: {row: bare},
             global: {plugins: [r]}})
         const region = (name: string) => wrapper.get(`[role="group"][aria-label="${name}"]`)
         const groups = ['Access', 'Git', 'Usage', 'Card indicators']
@@ -107,7 +93,7 @@ describe("Fixed layout", () => {
         await wrapper.setProps({row: {...bare, card: {...full, cpu: {...full.cpu, percent: 0}}}})
         expect(groups.map(name => region(name).element)).toEqual(before)
         expect(region('Usage').text()).toContain('0%')
-        await region('Usage').get('[role="link"][aria-label^="CPU 0%:"]').trigger('click')
+        await region('Usage').get('a[aria-label^="CPU 0%:"]').trigger('click')
         await flushPromises()
         expect(r.currentRoute.value.fullPath).toBe('/containers/alpha?section=activity')
         expect(wrapper.emitted('navigate')).toHaveLength(1)
@@ -118,7 +104,7 @@ describe("Fixed layout", () => {
     })
 })
 
-describe("Exceptions in the attention slot", () => {
+describe("Exceptions in the Access column", () => {
     async function render(data: ContainerCardData) {
         const r = router()
         await r.push("/")
@@ -129,19 +115,17 @@ describe("Exceptions in the attention slot", () => {
     }
     it("shows an icon with the count of exceptions, named in its tooltip", async () => {
         const {wrapper} = await render(full)
-        const trigger = wrapper.get('[data-slot="attention"] [data-exceptions]')
+        const trigger = wrapper.get('[data-exceptions]')
         expect(trigger.text()).toBe("3")
         expect(trigger.find("svg").exists()).toBe(true)
         expect(trigger.attributes("aria-label")).toBe("3 exceptions: network loose, 10 min left; mounts attached: docs; extra egress: pypi.org")
-        await trigger.trigger("mouseenter")
-        await flushPromises()
-        expect(document.body.querySelector('[role="tooltip"]')?.textContent).toBe("Show exceptions")
+        expect(trigger.attributes("aria-description")).toBe("Show exceptions")
         wrapper.unmount()
     })
     it("opens the exception links in a popover on click, without opening the card", async () => {
         const {wrapper, r} = await render(full)
         expect(document.body.querySelector('[data-exception="loose"]')).toBeNull()
-        await wrapper.get('[data-slot="attention"] [data-exceptions]').trigger("click")
+        await wrapper.get('[data-exceptions]').trigger("click")
         await flushPromises()
         const popover = document.body.querySelector('[role="dialog"]')
         expect(popover?.querySelector('[data-exception="loose"]')?.textContent).toBe("10m")
@@ -151,10 +135,10 @@ describe("Exceptions in the attention slot", () => {
         expect(wrapper.emitted("navigate")).toBeUndefined()
         wrapper.unmount()
     })
-    it("has no exception icon at the baseline, leaving the slot's dash", async () => {
+    it("has no exception icon at the baseline, leaving a dash", async () => {
         const {wrapper} = await render(card)
         expect(wrapper.find("[data-exceptions]").exists()).toBe(false)
-        expect(wrapper.get('[data-slot="attention"]').text()).toBe("—")
+        expect(wrapper.get('[aria-label="No mount exceptions"]').text()).toBe("—")
         wrapper.unmount()
     })
 })
