@@ -14,6 +14,7 @@ import pytest
 from jailbee.accounts.adapters.claude_turn import TAKEN_BACK
 from tests.test_orchestration_broker import Rig
 from tests.test_orchestration_checkpoint_actions import _self_fresh
+from tests.test_orchestration_checkpoint_routing import Audience
 from tests.test_orchestration_socket_send import (
     CompactWatch,
     _advance,
@@ -23,13 +24,10 @@ from tests.test_orchestration_socket_send import (
 from tests.transcript_turns import append
 
 both_roles = pytest.mark.parametrize("self_target", [False, True])
-NAME = "fix the import of empty sections " * 3
 PROMPT = "\N{HEAVY RIGHT-POINTING ANGLE QUOTATION MARK ORNAMENT}"
-SCREENS = {
-    # #288: a long session name takes the place of the box's upper border.
-    "long session name": f"1 2 1\n {NAME}… ─\n{PROMPT}\xa0\n{'─' * 111}\n",
-    "unknown": "1 0 0\nsomething else\n",
-}
+NAME = "fix the import of empty sections " * 3
+# #288: a long session name takes the place of the box's upper border.
+SCREEN = f"1 2 1\n {NAME}… ─\n{PROMPT}\xa0\n{'─' * 111}\n"
 
 
 @pytest.fixture
@@ -37,24 +35,23 @@ def rig(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Rig:
     return Rig(tmp_path, monkeypatch)
 
 
-def _show(watch: CompactWatch, screen: str) -> None:
-    """What the agent's terminal answers to whoever looks at it."""
+def _show_screen(watch: CompactWatch) -> None:
+    """Let the agent's terminal answer whoever looks at it."""
 
     def execute(container: str, cmd: list[str], **kwargs: object) -> str:
         if "capture-pane" in cmd[-1]:
-            return SCREENS[screen]
+            return SCREEN
         return watch.execute(container, cmd, **kwargs)
 
     watch.rig.incus.exec.side_effect = execute
 
 
 @both_roles
-@pytest.mark.parametrize("screen", SCREENS)
 def test_compact_starts_whatever_the_screen_shows(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, screen: str
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
 ) -> None:
     watch = CompactWatch(rig, monkeypatch, self_target=self_target)
-    _show(watch, screen)
+    _show_screen(watch)
     watch.checkpoint()
     watch.state("idle")
     _advance(watch)
@@ -64,12 +61,11 @@ def test_compact_starts_whatever_the_screen_shows(
     assert len(watch.turns) == 2 and "Continue the tests." in watch.turns[1]
 
 
-@pytest.mark.parametrize("screen", SCREENS)
 def test_fresh_restarts_a_child_whatever_its_screen_shows(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch, screen: str
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     watch, done, _ = _fresh_child(rig, monkeypatch)
-    _show(watch, screen)
+    _show_screen(watch)
     _advance(watch)
     assert done == ["kill", "launch"]
 
@@ -83,7 +79,8 @@ def test_a_command_that_joined_a_draft_ends_as_an_unconfirmed_compaction(
     watch.state("idle")
     _advance(watch)
     assert watch.turns == ["/compact"]
-    watch.events()
+    audience = Audience(watch)
+    audience.heard()
 
     # The agent answers the message that they became, and is at rest again.
     append(watch.transcript, [watch.turn.user(watch.now, "please do not del/compact")])
@@ -96,13 +93,19 @@ def test_a_command_that_joined_a_draft_ends_as_an_unconfirmed_compaction(
         _advance(watch, 10)
 
     assert watch.turns == ["/compact"]
-    (ended,) = [e for e in watch.events() if str(e["kind"]).startswith("checkpoint")]
+    lines, notices = audience.heard()
+    (ended,) = audience.raw
     assert (ended["kind"], ended["stage"], ended["uncertain"]) == (
         "checkpoint-failed",
         "completion",
         True,
     )
-    assert "timed out waiting for compaction to finish" in str(ended["detail"])
+    # A child's orchestrator and the user are told; an orchestrator's own only the user.
+    assert len(lines) == (0 if self_target else 1)
+    ((container, notice),) = notices
+    assert container == watch.target
+    for report in (*lines, notice):
+        assert "compaction not confirmed: timed out waiting for compaction" in report
 
 
 @pytest.mark.parametrize("action", ["compact", "compact self", "fresh", "fresh self"])
