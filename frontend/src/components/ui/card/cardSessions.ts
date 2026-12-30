@@ -1,5 +1,5 @@
 import type {RouteLocationRaw} from "vue-router"
-import type {CardSession, ContainerCardData} from "../../../protocol"
+import type {CardSession} from "../../../protocol"
 import {sessionLabel} from "../sessionLabel"
 
 export type {CardSession} from "../../../protocol"
@@ -48,18 +48,4 @@ export function cardDestination(sessions: readonly CardSession[], prefix: string
 /** "claude: working, 2m": the time is how long the state has lasted. */
 export function stateLabel(session: CardSession): string {
     return sessionLabel({agent: session.agent, state: session.state, activity_age_seconds: session.state_age_seconds ?? null})
-}
-
-/** The session behind the card's context reading, when exactly one has the same figures. */
-export function contextSession(card: ContainerCardData | undefined): CardSession | undefined {
-    const context = card?.context
-    const matches = context ? card.sessions.filter(({context: own}) => own
-        && own.context_tokens === context.context_tokens && own.context_window === context.context_window) : []
-    return matches.length === 1 ? matches[0] : undefined
-}
-
-/** The session behind the card's token total, which sums every Claude session: known only when there is one. */
-export function tokenSession(card: ContainerCardData | undefined): CardSession | undefined {
-    const sessions = card?.sessions.filter(session => session.agent === "claude") ?? []
-    return sessions.length === 1 ? sessions[0] : undefined
 }

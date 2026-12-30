@@ -115,9 +115,10 @@ provideCard(() => props.row, {
     quick,
     openQuick(key) {
         const item = quick(key)
-        if (!item || item.disabled) return
+        if (!item) return
+        // Refused with its reason; the card led nowhere.
         partActions.select(item, props.row.name)
-        emit("navigate")
+        if (!item.disabled) emit("navigate")
     },
     navigated: () => emit("navigate"),
 })

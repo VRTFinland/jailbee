@@ -4,6 +4,7 @@ import {getAllByRole, getByRole, queryByRole} from "@testing-library/dom"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 import type {CardExceptions, CardMount, ContainerRow} from "../../../protocol"
 import {PROTOCOL_VERSION} from "../../../protocol"
+import {repoGroup, snapshotOf} from "../../../test-builders"
 import samples from "../../../test-data/protocol-samples.json"
 
 import {cardRow, mountCard, quickAction} from "./test-card"
@@ -161,6 +162,27 @@ describe("Mount shortcuts", () => {
         await flushPromises()
         expect(openMounts).toHaveBeenCalledExactlyOnceWith("alpha-one")
         expect(queryByRole(document.body, "dialog", {name: "Mount shortcuts for one"})).toBeNull()
+    })
+    it.each([["attach", "switch", "Mount aws"], ["extend", "button", "Extend docs"], ["detach", "switch", "Mount docs"]] as const)("does not %s in a container that has just stopped", async (_, role, name) => {
+        const mounts = [on("docs", 3600, "hours"), mount("aws")]
+        const {requests, dashboard} = await opened(row({mounts}))
+        const control = getByRole<HTMLButtonElement>(popover(), role, {name})
+        // The control is still drawn when the click arrives.
+        dashboard.state.view = snapshotOf([repoGroup("alpha", {...row({mounts}), state: "Stopped"})]).view
+        control.click()
+        await flushPromises()
+        expect(requests()).toEqual([])
+        expect(popover().textContent).toContain("Container is not running.")
+    })
+    it("says why the full details closed to it, and stays on the card", async () => {
+        const {card, openMounts, dashboard} = await opened()
+        const details = getByRole(popover(), "button", {name: "All mount details"})
+        dashboard.state.cardActions = {"alpha-one": [quickAction("mounts", {view: "mounts", disabled: true, reason: "Not allowed here"})]}
+        details.click()
+        await flushPromises()
+        expect(openMounts).not.toHaveBeenCalled()
+        expect(card.emitted("navigate")).toBeUndefined()
+        expect(dashboard.state.actionNotice).toBe("Not allowed here")
     })
     it("closes the shortcuts when the server withdraws them", async () => {
         const {dashboard} = await opened()
