@@ -1,6 +1,6 @@
 import {afterEach, describe, expect, it, vi} from "vitest"
 import {flushPromises, mount} from "@vue/test-utils"
-import {defineComponent} from "vue"
+import {defineComponent, nextTick} from "vue"
 import {getAllByRole, getByRole} from "@testing-library/dom"
 import userEvent from "@testing-library/user-event"
 import Menu from "./Menu.vue"
@@ -52,6 +52,27 @@ describe("Menu", () => {
         expect(row("Files").firstElementChild?.tagName.toLowerCase()).toBe("svg")
         expect(iconPath(row("Destroy"))).toBe(ICON_PATHS.delete)
         expect(row("No icon").querySelector("svg")).toBeNull()
+    })
+
+    it('leaves focus where a key moved it while the menu was closing', async () => {
+        await open(ENTRIES)
+        const elsewhere = document.createElement('button')
+        document.body.append(elsewhere)
+        row('Files').focus()
+        row('Files').dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}))
+        await nextTick()
+        // The next key arrives before the closed menu has given focus back in a timer.
+        elsewhere.focus()
+        await new Promise(resolve => setTimeout(resolve, 20))
+        expect(document.activeElement).toBe(elsewhere)
+        expect(document.querySelector('[role="menu"]')).toBeNull()
+    })
+
+    it('returns focus to its trigger after Escape', async () => {
+        await open(ENTRIES)
+        row('Files').focus()
+        await userEvent.setup().keyboard('{Escape}')
+        await vi.waitFor(() => expect(document.activeElement).toBe(getByRole(document.body, 'button', {name: 'Open'})))
     })
 
     it('shows an action description without preventing keyboard selection', async () => {

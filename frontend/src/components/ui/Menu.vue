@@ -45,11 +45,26 @@ function escape(event: KeyboardEvent) {
     if (!event.defaultPrevented) shortcutDismissed = true
 }
 function closeAutoFocus(event: Event) {
-    const origin = shortcutOrigin
+    const origin = shortcutDismissed ? shortcutOrigin : undefined
     shortcutOrigin = undefined
-    if (!origin || !shortcutDismissed || event.defaultPrevented) return
+    if (event.defaultPrevented) return
+    // The menu left the page a moment ago, and Reka would give focus back later still.
+    // A key pressed meanwhile may have moved it: that element keeps it.
     event.preventDefault()
-    void nextTick(() => restoreShortcutMenuOrigin(origin, anchor.value?.querySelector('button')))
+    const byContextMenu = outsideContextMenu
+    outsideContextMenu = false
+    const focused = document.activeElement
+    const idle = !focused || focused === document.body || (event.target as Element | null)?.contains(focused)
+    if (byContextMenu || !idle) return
+    const trigger = () => anchor.value?.querySelector<HTMLElement>('[aria-haspopup="menu"]')
+    if (origin) void nextTick(() => restoreShortcutMenuOrigin(origin, trigger()))
+    else trigger()?.focus()
+}
+/** A right click outside opens something of its own there. */
+let outsideContextMenu = false
+function interactOutside(event: Event) {
+    const {originalEvent} = (event as CustomEvent<{originalEvent: Event}>).detail
+    outsideContextMenu = originalEvent instanceof MouseEvent && (originalEvent.button === 2 || (originalEvent.button === 0 && originalEvent.ctrlKey))
 }
 function highlightOnly(event: PointerEvent) {
     // Reka's item hover handlers move keyboard focus. Leave the visual
@@ -66,7 +81,7 @@ function highlightOnly(event: PointerEvent) {
             <DropdownMenuTrigger as-child><slot name="trigger" /></DropdownMenuTrigger>
             <DropdownMenuPortal>
                 <div v-if="open" v-bind="scope" class="ui-overlay-scope">
-                    <DropdownMenuContent :aria-label="label" :aria-labelledby="undefined" class="ui-popup ui-submenus" :reference="reference" :side-offset="pointer ? 0 : 4" :side="side" :align="side === 'top' || pointer ? 'start' : 'end'" loop @keydown.capture="onKey" @pointermove.capture="highlightOnly" @pointerleave.capture="highlightOnly" @escape-key-down="escape" @close-auto-focus="closeAutoFocus">
+                    <DropdownMenuContent :aria-label="label" :aria-labelledby="undefined" class="ui-popup ui-submenus" :reference="reference" :side-offset="pointer ? 0 : 4" :side="side" :align="side === 'top' || pointer ? 'start' : 'end'" loop @keydown.capture="onKey" @pointermove.capture="highlightOnly" @pointerleave.capture="highlightOnly" @escape-key-down="escape" @close-auto-focus="closeAutoFocus" @interact-outside="interactOutside">
                         <SubmenuLevels :label="label" :navigation="navigation" menu v-slot="{entry, title, replace, level}">
                             <DropdownMenuItem v-if="replace" as-child @select.prevent="back"><SubmenuBack :title="title" /></DropdownMenuItem>
                             <slot v-if="entry?.childContainers" name="children" :names="entry.childContainers" :close="() => open = false" :enter="(child: MenuSubmenu, origin: HTMLElement) => enter(child, child.label, origin)" />
