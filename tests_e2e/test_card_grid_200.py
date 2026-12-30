@@ -393,7 +393,9 @@ def test_narrow_touch_child_count_fits_its_slot(
         ), metrics
         boxes = [locator.bounding_box() for locator in (footer, pr, conflict, failure, inbox, pill)]
         assert all(box is not None for box in boxes)
-        origin = boxes[0]["y"]  # type: ignore[index]
+        first_box = boxes[0]
+        assert first_box is not None
+        origin = first_box["y"]
         relative = [
             (box["x"], box["y"] - origin, box["width"], box["height"])
             for box in boxes
