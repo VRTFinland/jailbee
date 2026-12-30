@@ -327,6 +327,38 @@ def test_selection_mode_only_toggles(cards: E2EServer, page: Page) -> None:
         expect(toolbar).to_have_count(0)
 
 
+# How far the current row's mark ends from the row's right edge.
+_END_INSET = """row => {
+    const mark = row.querySelector('.list-row-trailing svg').getBoundingClientRect();
+    const zoom = parseFloat(getComputedStyle(document.documentElement).zoom);
+    return (row.getBoundingClientRect().right - mark.right) / zoom;
+}"""
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_an_ended_current_rows_mark_keeps_a_rows_end_inset(logged_in: Page, width: int) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": width, "height": 844})
+    page.goto(f"{page.url.split('#')[0]}#/ui")
+    page.get_by_role("button", name="Open session chooser", exact=True).first.click()
+    row = page.get_by_role("dialog").get_by_role("listitem").filter(has_text="ended · Current")
+    # An ordinary row's end inset: 16 px and the border.
+    assert 16 <= row.evaluate(_END_INSET) <= 17.5
+
+
+def test_a_current_rows_mark_stays_when_its_session_ends(cards: E2EServer, page: Page) -> None:
+    _push(cards, ("fix", "busy"), ("review", "waiting"))
+    page.goto(f"{cards.url}/#/repos/work/sessions/claude/{IDS['fix']}")
+    page.locator("[data-session-container-card] [data-agent-pill]").click()
+    row = page.get_by_role("dialog").get_by_role("listitem").filter(has_text="Current")
+    expect(row).to_contain_text("working")
+    live = row.evaluate(_END_INSET)
+    assert 16 <= live <= 17.5
+    _push(cards, ("review", "waiting"))
+    expect(row).to_contain_text("ended")
+    assert row.evaluate(_END_INSET) == live
+
+
 def test_the_chooser_opens_from_a_card_inside_a_menu(cards: E2EServer, page: Page) -> None:
     _push(cards, ("fix", "busy"), ("review", "waiting"))
     page.goto(f"{cards.url}/#/repos/work/sessions/claude/{IDS['fix']}")

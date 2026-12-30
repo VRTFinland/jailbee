@@ -92,7 +92,9 @@ function clickBody(event: MouseEvent) {
     color: var(--md-on-surface);
 }
 .list-row[data-compact] { padding: var(--md-space-8); }
-.list-row[data-compact] > .list-row-trailing { margin-right: calc(var(--md-space-8) - var(--md-space-16)); }
+/* A control brings its own space around its glyph; anything else keeps the ordinary row's inset. */
+.list-row[data-compact] > .list-row-trailing { margin-right: calc(var(--md-space-16) - var(--md-space-8)); }
+.list-row[data-compact] > .list-row-trailing:has(button) { margin-right: calc(var(--md-space-8) - var(--md-space-16)); }
 .list-row:has(> .list-row-leading):not(.one-line, .wrap) {
     grid-template-columns: auto minmax(0, 1fr) auto;
 }
