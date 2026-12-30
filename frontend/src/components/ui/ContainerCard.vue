@@ -450,8 +450,8 @@ function bytes(value: number | null): string {
     padding-bottom: calc(var(--md-container-card-inset) + var(--md-target-min));
 }
 .fixed-card :deep(> .list-row-leading) { grid-area: 1 / 1; align-items: center; }
-.fixed-card :deep(> .list-row-title) { grid-area: 1 / 2; }
-.fixed-card :deep(> .list-row-title > .list-row-link) { display: block; width: 100%; }
+.fixed-card :deep(> .list-row-title) { grid-area: 1 / 2; align-self: stretch; }
+.fixed-card :deep(> .list-row-title > .list-row-link) { display: flex; align-items: center; width: 100%; height: 100%; }
 .row.fixed-card.one-line :deep(> .list-row-trailing) { grid-area: 1 / 3; width: 100%; max-width: none; }
 .fixed-card :deep(> .list-row-body) { grid-area: 2 / 1 / auto / -1; }
 .fixed-card .heading { display: flex; min-height: 0; gap: var(--md-space-4); }
@@ -508,9 +508,8 @@ function bytes(value: number | null): string {
 .fixed-access { display: inline-flex; align-items: center; gap: var(--md-space-4); min-width: 0; height: 100%; }
 .fixed-access > svg { flex: none; }
 .fixed-network { display: grid; grid-template-columns: 1.2fr 1fr; }
-.fixed-usage, .fixed-resources { display: grid; gap: var(--md-container-card-inset); }
+.fixed-usage, .fixed-resources { display: grid; grid-template-rows: minmax(0, 1fr); gap: var(--md-container-card-inset); }
 .fixed-usage { grid-template-columns: minmax(0, 1fr) minmax(0, 32%); }
-.fixed-usage:not(:has(.fixed-tokens)) { grid-template-columns: minmax(0, 1fr); }
 .fixed-resources { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .fixed-reading {
     display: flex;
@@ -531,7 +530,7 @@ function bytes(value: number | null): string {
 .fixed-reading .fixed-context, .fixed-tokens { display: grid; align-content: center; gap: 0; width: 100%; min-width: 0; height: 100%; line-height: 1.15; }
 .fixed-context > span, .fixed-tokens > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fixed-footer {
-    grid-template-columns: minmax(0, 20fr) minmax(0, 10fr) minmax(0, 10fr) minmax(0, 32fr) minmax(0, 14fr) minmax(0, 14fr);
+    grid-template-columns: minmax(var(--md-container-card-pr-min), 20fr) minmax(0, 10fr) minmax(0, 10fr) minmax(0, 32fr) minmax(0, 14fr) minmax(0, 14fr);
     height: var(--md-container-card-footer);
     border-block-start: 1px solid var(--md-hairline);
 }

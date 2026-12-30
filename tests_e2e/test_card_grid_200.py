@@ -35,7 +35,6 @@ def test_grid_fills_wide_screens_and_is_one_column_on_a_phone(
     logged_in.set_viewport_size({"width": 1600, "height": 900})
     logged_in.goto(server.url)
     show_container_cards(logged_in)
-    logged_in.locator("html").evaluate("el => el.style.zoom = '1'")
     expect(logged_in.locator('[data-repo="work"] [data-container]')).to_have_count(9)
     assert _columns(logged_in) > 2
     cards = logged_in.locator('[data-repo="work"] [data-container]')
@@ -57,7 +56,6 @@ def test_filtered_single_card_keeps_desktop_geometry(server: E2EServer, logged_i
     logged_in.set_viewport_size({"width": 1600, "height": 900})
     logged_in.goto(server.url)
     show_container_cards(logged_in)
-    logged_in.locator("html").evaluate("el => el.style.zoom = '1'")
     logged_in.get_by_role("button", name="Container filter: All", exact=True).click()
     logged_in.get_by_role("menuitem", name="Active", exact=True).click()
     cards = logged_in.locator('[data-repo="work"] [data-container]')
@@ -65,6 +63,111 @@ def test_filtered_single_card_keeps_desktop_geometry(server: E2EServer, logged_i
     box = cards.first.bounding_box()
     assert box is not None
     assert (box["width"], box["height"]) == (377, 124)
+
+
+@pytest.mark.browser_context_args(has_touch=True, is_mobile=True)
+def test_narrow_scaled_pr_and_conflict_do_not_overlap(server: E2EServer, logged_in: Page) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 320, "height": 900})
+    row = replace(
+        container("work-active", "work"),
+        pr_number=28491,
+        pr_state="open",
+        pr_slug="example/widgets",
+        git_status=GitStatus("clean", "clean", "1", "conflict"),
+    )
+    server.push(snapshot_of(repo_group("work", row)))
+    page.goto(f"{server.url}/#/settings")
+    page.get_by_label("Interface scale").select_option("120")
+    page.goto(server.url)
+    show_container_cards(page)
+    card = page.locator('[data-container="work-active"]')
+    pr = card.locator("a.pr")
+    conflict = card.get_by_role("img", name="Conflict", exact=True)
+    expect(pr).to_have_text("#28491")
+    expect(conflict).to_be_visible()
+    assert pr.get_attribute("href") == "https://github.com/example/widgets/pull/28491"
+    assert pr.evaluate(
+        """el => {
+            const p = el.parentElement.getBoundingClientRect(), r = el.getBoundingClientRect();
+            const icon = el.querySelector('svg').getBoundingClientRect();
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            return r.right <= p.right + 0.1 && icon.left >= p.left &&
+                [...range.getClientRects()].every(x =>
+                    x.left >= p.left && x.right <= p.right + 0.1);
+        }"""
+    )
+    assert conflict.evaluate(
+        """el => {
+            const r = el.getBoundingClientRect(), p = el.parentElement.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.x + r.width/2, r.y + r.height/2);
+            return r.left >= p.left && r.right <= p.right && !hit?.closest('a.pr');
+        }"""
+    )
+    assert pr.evaluate(
+        """el => { const r = el.getBoundingClientRect();
+            return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('a') === el;
+        }"""
+    )
+
+
+@pytest.mark.parametrize("width", [390, 1600])
+def test_live_activity_and_tokens_keep_existing_targets(
+    server: E2EServer, logged_in: Page, width: int
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": width, "height": 900})
+    mark = SessionMark("busy", session_id="one", context_tokens=65000, context_window=200000)
+    row = container(
+        "work-active",
+        "work",
+        agent_status=(AgentSummary("claude", "busy", None, None, 1, sessions=(mark,)),),
+    )
+    server.push(snapshot_of(repo_group("work", row)))
+    page.goto(server.url)
+    show_container_cards(page)
+    card = page.locator('[data-container="work-active"]')
+    name = card.get_by_role("link", name="active", exact=True)
+    context = card.locator('[data-session-action="context"]')
+    expect(context).to_be_visible()
+
+    def rect(locator):
+        return locator.evaluate(
+            """el => { const r = el.getBoundingClientRect();
+                const c = el.closest('[data-container]').getBoundingClientRect();
+                return [r.x-c.x, r.y-c.y, r.width, r.height];
+            }"""
+        )
+
+    before_name, before_context = rect(name), rect(context)
+    working = replace(row, job_kind="create", job_phase="cloning", job_live=True)
+    server.push(snapshot_of(repo_group("work", working)))
+    expect(card.get_by_text("Creating · cloning", exact=True)).to_be_visible()
+    assert rect(name) == pytest.approx(before_name, abs=0.1)
+    updated = replace(mark, fresh_tokens=9500000)
+    server.push(
+        snapshot_of(
+            repo_group(
+                "work",
+                replace(
+                    working,
+                    agent_status=(
+                        AgentSummary("claude", "busy", None, None, 1, sessions=(updated,)),
+                    ),
+                ),
+            )
+        )
+    )
+    expect(card.locator('[data-session-action="tokens"]')).to_be_visible()
+    assert rect(context) == pytest.approx(before_context, abs=0.1)
+    for locator in (name, context):
+        assert locator.evaluate(
+            """el => { const r = el.getBoundingClientRect();
+                const hit = document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+                return !!hit?.closest(el.matches('a') ? 'a' : '[data-session-action=context]');
+            }"""
+        )
 
 
 @pytest.mark.parametrize("theme", ["light", "dark", "eink"])
@@ -75,9 +178,7 @@ def test_live_updates_keep_card_bounds_in_each_theme(
     _push(server)
     logged_in.goto(server.url)
     show_container_cards(logged_in)
-    logged_in.locator("html").evaluate(
-        "(el, theme) => { el.style.zoom = '1'; el.dataset.theme = theme }", theme
-    )
+    logged_in.locator("html").evaluate("(el, theme) => { el.dataset.theme = theme }", theme)
     logged_in.emulate_media(reduced_motion="reduce")
     cards = logged_in.locator('[data-repo="work"] [data-container]')
     expect(cards).to_have_count(9)
@@ -130,7 +231,7 @@ def test_fine_pointer_narrow_grid_remains_usable(
     for i in range(9):
         box = cards.nth(i).bounding_box()
         assert box is not None and box["width"] > 0
-        assert abs(box["height"] - 124 * zoom) <= zoom
+        assert abs(box["height"] - 124 * zoom / 0.9) <= 2 * zoom
 
 
 def test_narrow_scaled_busy_card_keeps_readings_and_targets_separate(

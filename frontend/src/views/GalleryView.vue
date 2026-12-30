@@ -250,7 +250,7 @@ CARD_SAMPLES.push({...CARD_SAMPLES[0], name: "sample-sessions", agent: "waiting"
 const FIXED_CARD_SAMPLES: ContainerRow[] = [
     {...CARD_SAMPLES[0]!, name: 'fixed-access', short_name: 'feature-access-and-session-history-with-a-long-suffix',
         orchestrator: true, child_count: 7, active_child_count: 3, child_states: {working: 2, waiting: 1, done: 4},
-        card: {...CARD_SAMPLES[0]!.card!, inbox_unread: 128, pr: {number: 28491, state: 'draft'},
+        card: {...CARD_SAMPLES[0]!.card!, inbox_unread: 128, pr: {number: 28491, state: 'draft', slug: 'example/widgets'},
             cpu: {percent: 135, limit_cores: 2, load_level: 'ok'}, git: {target: 'orchestrator', ahead: 35, behind: 6, diff: '+124780 -8427', ref_label: 'vs orchestrator'},
             sessions: [{...CARD_SAMPLES[0]!.card!.sessions[0]!, agent: 'claude', session_id: 'access', cache_state: 'cooling'}]}},
     {...CARD_SAMPLES[6]!, name: 'fixed-busy', short_name: 'history-ingestion', create_phase: 'cloning',
