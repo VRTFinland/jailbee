@@ -277,11 +277,28 @@ the name are ordinary links, so a modified or middle click opens them in a new
 tab. While cards are being selected, a click only selects.
 
 Nothing opens on hover. The card layout has no details pane:
-the docked pane belongs to the table. The cursor and keys work on cards as in
-the table: `j`/`k` or the arrows move between cards and repository headings,
-Enter opens the focused card's or heading's menu, a menu letter is Enter plus
-that letter, and Space toggles the card's selection (a merge target in
-merge-target mode). Actionable card parts open their own shortcuts, editor or view. These parts
+the docked pane belongs to the table.
+
+On the keyboard the whole card grid is one tab stop, the card or repository
+heading that last had focus:
+
+| Key | On a card or heading |
+|---|---|
+| `j` / `k` | Next or previous in reading order |
+| Arrows | The nearest card in that direction as drawn; Up and Down keep the column across short rows |
+| Enter | Open its menu, or the bulk menu while containers are marked |
+| Shift+Enter | What a click on the card does: its session, the chooser or the container |
+| A menu letter | Enter plus that letter |
+| Space | Mark the card (a merge target in merge-target mode) |
+| Tab / Shift+Tab | Into and through that card's own controls, then out of the grid |
+| Escape | From a control back to its card; then cancel the selection; then clear focus |
+
+While the pointer rests on a card, a card's menu is open or focus is in the grid,
+cards keep their places. Readings stay live, containers still appear and leave,
+and filters apply at once; the latest order is applied shortly after you leave.
+A press on a card that leaves before the click does nothing.
+
+Actionable card parts open their own shortcuts, editor or view. These parts
 are keyboard- and touch-operable, with hover/focus feedback and an action tooltip;
 the card body highlight dims while a part is active. An action that is refused now
 says why; one that does not apply has no affordance. The address is `#/containers/<container>`; reload and shared links
@@ -714,8 +731,9 @@ Quick settings matches its neighbouring icon buttons. It opens the container men
 with its existing compact summary and actions, not a pinned full card. In a
 breadcrumb popup or child-container menu, click a container
 card to open its action submenu. The normal container card stays pinned at the top
-while the actions scroll; its body opens the container view, and its actionable parts
-retain their direct actions. The first action is focused on entry; press Up to focus
+while the actions scroll, and each of its parts does what it does elsewhere. Its three-dot
+button opens that container's own full menu, **Repository** and **Global** included, over
+the menu that holds the card; Escape returns to the button, then level by level. The first action is focused on entry; press Up to focus
 the card's main link, then Enter to open it. On a phone, use **Back** to return to the cards. The
 current container is marked.
 
@@ -941,7 +959,8 @@ are checked again when you repeat the action.
 
 Shift-click, Ctrl-click or long-press a card to enter selection mode. Click to
 toggle cards, Shift-click to select a range, then choose a bulk action from
-the bottom bar. Selected cards have a filled check circle and a primary outline,
+the bottom bar. While selecting, no click on a card opens anything: modified clicks
+on its links select too, and a middle click does nothing. Selected cards have a filled check circle and a primary outline,
 including inside orchestrator families; unselected cards have empty circles while
 selecting. The bar shows the count and up to two common actions (Start, Restart,
 Stop, in that priority); **More** contains the rest, with **Destroy** last and
@@ -1315,11 +1334,12 @@ transcripts, container details, files and commits. On the main screen it opens
 the focused container's menu when no bulk selection is active. Without a unique
 target it opens Quick settings. Escape backs out of submenus before dismissing
 the menu and restoring the draft's focus and selection. On
-card pages, arrows and `j`/`k` move focus in visual order over cards and
-repository headings (Up, Down and `j`/`k` also from a focused link or button
-inside a card), Enter opens the focused card's or heading's menu (the bulk menu
+card pages, `j`/`k` move focus in reading order and arrows to the nearest card or
+repository heading in their direction (Up, Down and `j`/`k` also from a focused
+link or button inside a card), Shift+Enter opens the card's session, Enter opens the focused card's or heading's menu (the bulk menu
 while containers are marked), a menu letter runs that menu entry as in list view,
-and Escape clears focus. In a menu, the displayed case-sensitive
+and Escape returns from a control to its card, then cancels the selection, then
+clears focus. In a menu, the displayed case-sensitive
 keycaps activate entries; arrows and Enter also work. `?` opens the shortcuts
 dialog in every view. Text fields and editable content own other keys; dialogs
 and menus own their keys. Reader shortcuts apply only while no
@@ -2004,10 +2024,10 @@ The per-device **Container card in conversations** switch is on by default. The
 card floats at the top right of the transcript, including at Full width. Click
 its surface or agent pill to choose another of the container's sessions, with
 the current one marked; the name opens the container and the three-dot button
-its actions. Use **Minimize card** or **Expand card**
-in that menu to change its size. The minimized card shows a container icon and
-menu only. Drag the card by any part except its menu buttons, or the minimized card's icon to
-move it; on touchscreens, hold briefly before dragging. It snaps near edges
+its actions. The **Minimize card** button beside it leaves only the container's
+name, the state of its agents and the menu; click the name to restore the card.
+The menu has the same two actions. Drag either form by any part to
+move it, which never opens that part; on touchscreens, hold briefly before dragging. It snaps near edges
 and corners. **Reset card position** in the card menu returns it to the upper
 right. Phones start minimized; the browser remembers placement and collapse state
 separately for phone and larger layouts. A growing composer or answer panel

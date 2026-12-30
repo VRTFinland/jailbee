@@ -44,6 +44,13 @@ async function popup(level: 'global' | 'repository' | 'container' | 'session', a
 }
 
 describe('breadcrumb sibling switcher', () => {
+    it('runs the current action when the menus are refreshed under its open submenu', async () => {
+        const {dialog, user, run, wrapper} = await popup('repository')
+        await user.click(getByRole(dialog, 'button', {name: 'Actions'}))
+        await wrapper.setProps({items: [{...own[0]!, id: 'own-refreshed'} as ActionMenuEntry]})
+        await user.click(getByRole(document.body, 'button', {name: 'Own action'}))
+        expect(run).toHaveBeenCalledExactlyOnceWith('own-refreshed')
+    })
     it('offers the container new-session choices in the session menu', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({container: row.name, repo: repo.prefix, sessions: [], new_session: {effective: 'claude', agents: ['claude-jb'], resumable: []}}), {status: 200})))
         const {dialog} = await popup('session')

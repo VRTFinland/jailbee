@@ -17,7 +17,7 @@ import {stateLabel} from "./cardSessions"
 
 /** The container's phase, its name (the link to the container), its agents and its menu. */
 const props = defineProps<{
-    selecting?: boolean; selected?: boolean; childMarker?: boolean; compact?: boolean; reader?: boolean; hideActions?: boolean
+    selecting?: boolean; selected?: boolean; childMarker?: boolean; compact?: boolean; includeAncestors?: boolean; reader?: boolean; hideActions?: boolean
     resetPosition?: () => void; cardSizeAction?: {item: MenuItem; run: () => void}
 }>()
 const menuOpen = defineModel<boolean>("menuOpen", {default: false})
@@ -74,7 +74,7 @@ const nameHint = computed(() => [row.value.name, row.value.orchestrator && "Orch
             <CardAgent class="agents" :reader="reader" />
             <slot name="controls" />
             <span v-if="!hideActions" class="menu">
-                <ContainerActions :name="row.name" hide-progress :include-ancestors="compact" :viewport-anchor="reader" :reset-position="resetPosition" :card-size-action="cardSizeAction" v-model:open="menuOpen" @select="navigated()">
+                <ContainerActions :name="row.name" hide-progress :include-ancestors="includeAncestors" :viewport-anchor="reader" :reset-position="resetPosition" :card-size-action="cardSizeAction" v-model:open="menuOpen" @select="navigated()">
                     <template #trigger="{label}"><CardTarget action class="center" data-row-menu :label="label" hint="Context menu (Ctrl+K / Cmd+K)"><Icon name="more-horiz" /></CardTarget></template>
                 </ContainerActions>
             </span>

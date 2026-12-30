@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import {computed, ref, useId} from "vue"
+import {computed, inject, ref, useId} from "vue"
 import {RouterLink, type RouteLocationRaw} from "vue-router"
 import Tooltip from "./Tooltip.vue"
+import {CARD_TARGETS_TABBABLE} from "./cardTargetFocus"
 import {HINT_DELAY, PREVIEW_DELAY, useInspection} from "./useInspection"
 
 /**
@@ -41,9 +42,11 @@ const {open, cancel, listeners} = useInspection(element, () => slots.preview ? P
 const interactive = computed(() => props.to !== undefined || props.href !== undefined || props.action)
 const enabled = computed(() => interactive.value && !props.disabled)
 const tag = computed(() => !interactive.value ? "span" : props.disabled || props.action ? "button" : props.to !== undefined ? RouterLink : "a")
-const semantics = computed(() => !interactive.value ? {role: "img", tabindex: 0}
+const tabbable = inject(CARD_TARGETS_TABBABLE, undefined)
+const own = computed(() => !interactive.value ? {role: "img", tabindex: 0}
     : props.disabled ? {type: "button", "aria-disabled": "true"}
     : props.action ? {type: "button"} : props.to !== undefined ? {to: props.to} : {href: props.href})
+const semantics = computed(() => tabbable?.value === false ? {...own.value, tabindex: -1} : own.value)
 
 function refuse(event: Event) {
     if (!interactive.value || !props.disabled) return

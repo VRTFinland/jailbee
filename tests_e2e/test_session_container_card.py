@@ -21,6 +21,21 @@ from tests_e2e.test_session_reading import SESSION, open_transcript, record, wai
 CARD = "[data-session-container-card]"
 
 
+def push_working(server: E2EServer, name: str) -> None:
+    """The transcript's session, working in a container of this name."""
+    since = server.deps.clock()
+    summary = AgentSummary(
+        "claude",
+        "busy",
+        since,
+        None,
+        1,
+        session_ids=(SESSION,),
+        sessions=(SessionMark("busy", since=since, session_id=SESSION),),
+    )
+    server.push(snapshot_of(repo_group("work", container(name, agent_status=(summary,)))))
+
+
 def open_with_container(
     page: Page,
     make_server: Callable[..., E2EServer],
@@ -38,17 +53,7 @@ def open_with_container(
         )
 
     server, _ = open_transcript(page, with_actions, tmp_path)
-    since = server.deps.clock()
-    summary = AgentSummary(
-        "claude",
-        "busy",
-        since,
-        None,
-        1,
-        session_ids=(SESSION,),
-        sessions=(SessionMark("busy", since=since, session_id=SESSION),),
-    )
-    server.push(snapshot_of(repo_group("work", container("work-1", agent_status=(summary,)))))
+    push_working(server, "work-1")
     page.evaluate(
         """([on, cw]) => {
             if (on !== null) localStorage.setItem('jailbee.sessionContainerCard', on ? '1' : '0');
@@ -69,19 +74,69 @@ def set_card_size(page: Page, label: str) -> None:
 def test_minimized_card_leaves_the_transcript_beside_it_clickable(
     page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
 ) -> None:
-    open_with_container(page, make_server, tmp_path, width=390)
+    server = open_with_container(page, make_server, tmp_path, width=390)
     card = page.locator(CARD)
-    restore = card.locator("[data-row-menu]")
+    restore = card.get_by_role("button", name="Expand card, work-1", exact=True)
     expect(restore).to_be_visible(timeout=5000)
-    box = restore.bounding_box()
-    assert box is not None
+    # The name, the agent's state and the menu are all it shows, at one touch target's height.
+    expect(restore).to_contain_text("work-1")
+    expect(restore.locator('[data-state="busy"]')).to_be_visible()
+    expect(card.locator("[data-row-menu]")).to_be_visible()
+    long = "feat-a-very-long-branch-name-for-the-reader"
+    push_working(server, long)
+    page.reload()  # The page keeps the container it was opened with.
+    restore = card.get_by_role("button", name=f"Expand card, {long}", exact=True)
+    expect(restore).to_contain_text("-reader")
     overlay = card.bounding_box()
-    assert overlay is not None
-    assert overlay["width"] < 3 * box["width"]
+    assert overlay is not None and overlay["height"] < 60 and overlay["width"] <= 13 * 16
     assert page.evaluate(
         "([x, y]) => !document.elementFromPoint(x, y)?.closest('[data-session-container-card]')",
-        [195, box["y"] + box["height"] / 2],
+        [170, overlay["y"] + overlay["height"] / 2],
     )
+
+
+def test_one_click_minimizes_and_restores_without_moving_the_text(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
+) -> None:
+    open_with_container(page, make_server, tmp_path, width=900)
+    card = page.locator(CARD)
+    expect(card).to_be_visible()
+    column = """() => {
+        const {left, width} = document.querySelector('.page').getBoundingClientRect();
+        return [left, width];
+    }"""
+    text = page.evaluate(column)
+    start = card.bounding_box()
+    url = page.url
+    card.get_by_role("button", name="Minimize card", exact=True).click()
+    expect(card).to_have_attribute("data-minimized", "true")
+    assert page.evaluate(column) == text
+    small = card.bounding_box()
+    assert small and start
+    assert abs(small["x"] + small["width"] - start["x"] - start["width"]) < 1
+    # The pointer left no focus behind, so the idle card is translucent again.
+    page.mouse.move(5, 400)
+    expect(card).to_have_css("opacity", "0.85")
+    page.reload()
+    expect(card).to_have_attribute("data-minimized", "true")
+    card.get_by_role("button", name="Expand card, work-1", exact=True).click()
+    expect(card).not_to_have_attribute("data-minimized", "true")
+    assert card.bounding_box() == start
+    assert page.evaluate(column) == text
+    assert page.url == url
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    # From the keyboard the focus stays on the control that undoes the change.
+    minimize = card.get_by_role("button", name="Minimize card", exact=True)
+    minimize.press("Enter")
+    restore = card.get_by_role("button", name="Expand card, work-1", exact=True)
+    expect(restore).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(minimize).to_be_focused()
+    page.evaluate("localStorage.setItem('jailbee.sessionContainerCard', '0')")
+    page.reload()
+    expect(page.locator(".page")).to_be_visible()
+    expect(card).to_have_count(0)
+    assert page.evaluate(column) == text
 
 
 def test_card_stays_at_the_top_right_when_the_transcript_scrolls(
@@ -234,7 +289,7 @@ def test_drag_snaps_and_reset_from_the_keyboard_is_local(
     assert card.bounding_box() == start
 
 
-@pytest.mark.parametrize("part", ["CPU", "agents", "name"])
+@pytest.mark.parametrize("part", ["CPU", "agents", "name", "menu", "phase", "minimize"])
 def test_dragging_a_part_of_the_card_moves_the_card_and_opens_nothing(
     page: Page, make_server: Callable[..., E2EServer], tmp_path: Path, part: str
 ) -> None:
@@ -243,7 +298,10 @@ def test_dragging_a_part_of_the_card_moves_the_card_and_opens_nothing(
     handle = {
         "CPU": card.get_by_role("link", name=re.compile("^CPU")),
         "agents": card.get_by_role("button", name=re.compile("^claude: working")),
-        "name": card.get_by_role("link", name="work-1", exact=True),
+        "name": card.locator("[data-card-name]"),
+        "menu": card.locator("[data-row-menu]"),
+        "phase": card.locator("[data-status-menu]"),
+        "minimize": card.get_by_role("button", name="Minimize card", exact=True),
     }[part]
     expect(handle).to_be_visible()
     start, box = card.bounding_box(), handle.bounding_box()
@@ -259,6 +317,44 @@ def test_dragging_a_part_of_the_card_moves_the_card_and_opens_nothing(
         moved and abs(moved["x"] - start["x"] + 150) < 2 and abs(moved["y"] - start["y"] - 100) < 2
     )
     assert page.url == url
+    expect(card).not_to_have_attribute("data-minimized", "true")
+    expect(page.get_by_role("menu")).to_have_count(0)
+    expect(page.get_by_role("dialog")).to_have_count(0)
+
+
+@pytest.mark.browser_context_args(has_touch=True, is_mobile=True)
+@pytest.mark.parametrize("part", ["[data-agent-pill]", "[data-row-menu]", "[data-card-name]"])
+def test_a_held_touch_drag_from_a_part_moves_the_card_and_opens_nothing(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path, part: str
+) -> None:
+    open_with_container(page, make_server, tmp_path, width=390)
+    card = page.locator(CARD)
+    card.get_by_role("button", name="Expand card, work-1", exact=True).tap()
+    handle = card.locator(part)
+    expect(handle).to_be_visible()
+    start, box = card.bounding_box(), handle.bounding_box()
+    assert start and box
+    url = page.url
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    cdp = page.context.new_cdp_session(page)
+
+    def touch(kind: str, *points: tuple[float, float]) -> None:
+        cdp.send(
+            "Input.dispatchTouchEvent",
+            {"type": kind, "touchPoints": [{"x": px, "y": py} for px, py in points]},
+        )
+
+    page.clock.install()
+    touch("touchStart", (x, y))
+    page.clock.run_for(400)
+    touch("touchMove", (x, y + 40))
+    touch("touchMove", (x, y + 200))
+    touch("touchEnd")
+    moved = card.bounding_box()
+    assert moved and abs(moved["y"] - start["y"] - 200) < 2
+    page.clock.run_for(1000)
+    assert page.url == url
+    expect(card).not_to_have_attribute("data-minimized", "true")
     expect(page.get_by_role("menu")).to_have_count(0)
     expect(page.get_by_role("dialog")).to_have_count(0)
 
@@ -331,7 +427,7 @@ def test_minimized_card_touch_pan_then_hold_drag(
     expect(trigger).to_be_visible()
     start = card.bounding_box()
     assert start
-    grip = card.get_by_title("Drag to move the container card")
+    grip = card.get_by_role("button", name="Expand card, work-1", exact=True)
     grip_box = grip.bounding_box()
     assert grip_box
     x = grip_box["x"] + grip_box["width"] / 2
@@ -370,6 +466,7 @@ def test_minimized_card_touch_pan_then_hold_drag(
     moved = card.bounding_box()
     assert moved and moved["x"] < 40 and moved["y"] > 320
     assert page.evaluate("window.scrollY") == scroll
+    expect(card).to_have_attribute("data-minimized", "true")
     expect(page.get_by_role("menu")).to_have_count(0)
 
     trigger.tap()

@@ -1,37 +1,57 @@
 import type {MenuEntry} from './components/ui/menuTree'
 
-// The dashboard-level map never competes with text entry or an open overlay.
-export function createCardFocus(root: HTMLElement) {
-    return (key: string): boolean => {
-        // Repository headings are cursor rows too (#267), in reading order with the cards.
-        const cards = Array.from(root.querySelectorAll<HTMLElement>('[data-container], [data-repo-heading]')).filter(card => !card.closest('[hidden]'))
-        if (!cards.length) return false
-        const focused = document.activeElement
-        const enclosing = focused?.closest<HTMLElement>('[data-container], [data-repo-heading]')
-        const direction = ['j', 'ArrowDown', 'ArrowRight'].includes(key) ? 1 : ['k', 'ArrowUp', 'ArrowLeft'].includes(key) ? -1 : 0
-        // A descendant keeps Enter, Escape and horizontal arrows (an inner widget such
-        // as the agent timeline steps with them), and a closed menu trigger its arrows
-        // (they open the menu); vertical arrows and j/k move on from the enclosing card.
-        const vertical = ['j', 'k', 'ArrowDown', 'ArrowUp'].includes(key)
-        if (enclosing && focused !== enclosing && (!vertical || focused?.closest('[aria-haspopup]'))) return false
-        const active = enclosing
-        const index = active ? cards.indexOf(active) : -1
-        if (key === 'Escape' && active) {
-            active.removeAttribute('data-keyboard-focus')
-            ;(document.activeElement as HTMLElement)?.blur()
-            return true
-        }
-        // With marked containers Enter belongs to the list: it opens the bulk menu.
-        if (key === 'Enter' && active && !document.querySelector('[data-bulk-selection]')) {
-            openMenu(active.querySelector<HTMLElement>('[aria-label^="Actions for "]'))
-            return true
-        }
-        if (!direction) return false
-        const next = index < 0 ? (direction > 0 ? 0 : cards.length - 1) : Math.max(0, Math.min(cards.length - 1, index + direction))
-        cards.forEach((card, i) => { card.tabIndex = i === next ? 0 : -1; card.toggleAttribute('data-keyboard-focus', i === next) })
-        cards[next].focus({preventScroll: true})
-        cards[next].scrollIntoView?.({block: 'nearest'})
-        return true
+/** What the card grid's keys move between: cards and, as in the table, repository headings (#267). */
+export const GRID_STOP = '[data-container], [data-repo-heading]'
+
+export interface Box {left: number; right: number; top: number; bottom: number}
+
+/**
+ * The box an arrow leads to, as an index into `boxes`: Left and Right stay in the
+ * visual row, Up and Down go to the nearest row and there to the box at `x`.
+ * Without a box that way it is `from` itself.
+ */
+export function neighbour(boxes: readonly Box[], from: number, key: string, x: number): number {
+    const own = boxes[from]
+    const nearest = (candidates: number[], distance: (box: Box) => number) => candidates
+        .reduce((best, index) => best < 0 || distance(boxes[index]) < distance(boxes[best]) ? index : best, -1)
+    const all = boxes.map((_box, index) => index).filter(index => index !== from)
+    if (key === 'ArrowLeft' || key === 'ArrowRight') {
+        const right = key === 'ArrowRight'
+        const beside = all.filter(index => {
+            const box = boxes[index]
+            const shared = Math.min(box.bottom, own.bottom) - Math.max(box.top, own.top)
+            return shared > Math.min(box.bottom - box.top, own.bottom - own.top) / 2 && (right ? box.left >= own.right - 1 : box.right <= own.left + 1)
+        })
+        const next = nearest(beside, box => right ? box.left : -box.right)
+        return next < 0 ? from : next
+    }
+    const down = key === 'ArrowDown'
+    const beyond = all.filter(index => down ? boxes[index].top >= own.bottom - 1 : boxes[index].bottom <= own.top + 1)
+    const first = nearest(beyond, box => down ? box.top : -box.bottom)
+    if (first < 0) return from
+    const edge = boxes[first]
+    const row = beyond.filter(index => boxes[index].top < edge.bottom && boxes[index].bottom > edge.top)
+    // Inside a box beats beside it, and a nearer centre settles the rest.
+    return nearest(row, box => Math.max(box.left - x, x - box.right, 0) * 1e4 + Math.abs((box.left + box.right) / 2 - x))
+}
+
+/**
+ * The stop a movement key leads to: `j`/`k` in reading order, arrows by geometry.
+ * Vertical moves keep their column across shorter rows and full-width headings.
+ */
+export function createGridMover() {
+    let column: {stop: HTMLElement; x: number} | undefined
+    return (stops: readonly HTMLElement[], current: HTMLElement | null, key: string): HTMLElement | undefined => {
+        const forward = ['j', 'ArrowDown', 'ArrowRight'].includes(key)
+        if (!stops.length || (!forward && !['k', 'ArrowUp', 'ArrowLeft'].includes(key))) return undefined
+        const from = current ? stops.indexOf(current) : -1
+        if (from < 0) return forward ? stops[0] : stops[stops.length - 1]
+        if (key === 'j' || key === 'k') return stops[Math.max(0, Math.min(stops.length - 1, from + (forward ? 1 : -1)))]
+        const boxes = stops.map(stop => stop.getBoundingClientRect())
+        const x = column?.stop === current ? column.x : (boxes[from].left + boxes[from].right) / 2
+        const next = stops[neighbour(boxes, from, key, x)]
+        column = key === 'ArrowUp' || key === 'ArrowDown' ? {stop: next, x} : undefined
+        return next
     }
 }
 
@@ -63,7 +83,8 @@ export function restoreShortcutMenuOrigin(origin: HTMLElement, trigger: HTMLElem
 export function keyboardOwned(target: EventTarget | null): boolean {
     return target instanceof Element && !!target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="dialog"], [role="menu"]')
 }
-export function handleDashboardKey(event: KeyboardEvent, actions: {menu: () => void; help: () => void; move?: (key: string) => boolean}) {
+// The dashboard-level map never competes with text entry or an open overlay.
+export function handleDashboardKey(event: KeyboardEvent, actions: {menu: () => void; help: () => void; move?: (key: string, event: KeyboardEvent) => boolean}) {
     if (event.defaultPrevented || event.isComposing || document.querySelector('[role="dialog"], [role="menu"]')) return
     // The global listener runs in capture; leave sample navigation to the plot.
     if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)
@@ -73,7 +94,7 @@ export function handleDashboardKey(event: KeyboardEvent, actions: {menu: () => v
     }
     if (keyboardOwned(event.target) || keyboardOwned(document.activeElement) || event.ctrlKey || event.metaKey || event.altKey) return
     if (event.key === '?') { event.preventDefault(); actions.help(); return }
-    if (actions.move?.(event.key)) event.preventDefault()
+    if (actions.move?.(event.key, event)) event.preventDefault()
 }
 
 /** Whether a menu letter is owned by an enabled row at the menu's root (groups are drawn inline there). */

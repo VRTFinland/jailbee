@@ -959,8 +959,11 @@ def test_ctrl_click_on_pr_link_opens_a_tab_and_does_not_select(
     card = page.locator('[data-container="work-main"]')
     link = card.get_by_role("link", name=re.compile("^Pull request"))
     expect(link).to_be_visible()
-    with page.context.expect_page() as opened:
+    # Offline, the new tab's own address is blank at first and the browser's error page soon after.
+    expect(link).to_have_attribute("href", "https://github.com/acme/widgets/pull/42")
+    before = page.url
+    with page.context.expect_page():
         link.click(modifiers=["Control"])
-    assert opened.value.url == "https://github.com/acme/widgets/pull/42"
+    assert page.url == before
     expect(card).not_to_have_class(re.compile(r"\bselected\b"))
     expect(page.get_by_role("toolbar")).to_have_count(0)

@@ -26,6 +26,8 @@ const props = defineProps<{
     current?: string
     /** The element the chooser opens from and returns focus to. */
     anchor?: HTMLElement
+    /** Where focus returns instead, when a shortcut opened the chooser. */
+    origin?: HTMLElement
 }>()
 const emit = defineEmits<{navigate: []}>()
 const open = defineModel<boolean>("open", {default: false})
@@ -65,7 +67,7 @@ function followed(event: MouseEvent) {
 </script>
 
 <template>
-    <Dialog v-model:open="open" :title="`${name} · ${liveCount} live`" placement="popover" :popover-anchor="anchor" close-label="Close sessions">
+    <Dialog v-model:open="open" :title="`${name} · ${liveCount} live`" placement="popover" :popover-anchor="anchor" :return-focus="origin" close-label="Close sessions">
         <ul class="sessions">
             <ListRow v-for="entry in entries" :key="entry.key" compact :to="entry.to" :title="entry.title" :secondary="entry.facts" :selected="entry.current" :data-ended="!entry.live || undefined" @click="followed">
                 <template #leading>

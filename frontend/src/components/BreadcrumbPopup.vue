@@ -19,7 +19,7 @@ import {liveSessions, recentSessions, type LiveSession} from '../recentSessions'
 import {containerName} from '../containerNames'
 import ContextActionViews from "./ContextActionViews.vue"
 import {sortSessions} from "./ui/status"
-import {actionMenuEntries, flatMenuItems, menuRows, type MenuSubmenu} from "./ui/menuTree"
+import {actionMenuEntries, currentItems, flatMenuItems, menuRows, type MenuEntry, type MenuSubmenu} from "./ui/menuTree"
 import {containerActions, isNewContainerAction, presentContextActions, useContextActions} from "../composables/contextActions"
 import {useDashboard} from "../dashboard"
 import {menuContainers, menuSiblings} from "../menuOrder"
@@ -84,8 +84,10 @@ const displayContainer = (name: string) => containerName(props, name, true)
 const entries = computed(() => actionMenuEntries(presentContextActions(props.items), props.sections))
 const listsRepos = computed(() => props.level === 'repository' || (props.level === 'global' && (props.listRepositories ?? route?.name === 'front')))
 // The repository menu keeps its action tree, section headings included, behind one submenu row.
-const rootRows = computed(() => props.level !== 'repository' ? menuRows(entries.value)
-    : entries.value.length ? menuRows([{kind: 'submenu', label: 'Actions', items: entries.value}]) : [])
+const rootEntries = computed<MenuEntry[]>(() => props.level !== 'repository' ? entries.value
+    : entries.value.length ? [{kind: 'submenu', label: 'Actions', items: entries.value}] : [])
+const rootRows = computed(() => menuRows(rootEntries.value))
+const containerItems = (name: string) => actionMenuEntries(presentContextActions(containerActions(dashboard?.state.actionMenus[name] ?? [], true)), dashboard?.state.menuSections ?? [])
 watch(() => route?.fullPath, () => { open.value = false })
 watch(() => repository(path.value.at(-1)?.value), repo => {
     if (!repo && path.value.at(-1)?.value.repoPrefix) void back()
@@ -149,12 +151,12 @@ function select(id: string, depth = 0, origin?: HTMLElement) {
                 </template>
                 <template v-else-if="entry?.containerName">
                     <template v-for="cardRepo in repos.filter(repo => repo.containers.some(container => container.name === entry.containerName))" :key="cardRepo.prefix">
-                        <div v-for="card in cardRepo.containers.filter(container => container.name === entry.containerName)" :key="card.name" class="ui-menu-card-header"><ContainerCard :row="card" :prefix="cardRepo.prefix" @navigate="close" /></div>
+                        <div v-for="card in cardRepo.containers.filter(container => container.name === entry.containerName)" :key="card.name" class="ui-menu-card-header"><ContainerCard :row="card" :prefix="cardRepo.prefix" include-ancestors @navigate="close" /></div>
                     </template>
-                    <MenuRowList :rows="menuRows(actionMenuEntries(presentContextActions(containerActions(dashboard?.state.actionMenus[entry.containerName] ?? [], true)), dashboard?.state.menuSections ?? []))" :expanded="path[depth]?.label" @select="id => selectContainer(entry, id)" @open="(child, origin) => enter({...child, containerName: undefined}, child.label, origin)" />
+                    <MenuRowList :rows="menuRows(containerItems(entry.containerName))" :expanded="path[depth]?.label" @select="id => selectContainer(entry, id)" @open="(child, origin) => enter({...child, containerName: undefined}, child.label, origin)" />
                 </template>
                 <RecentSessionRows v-else-if="entry?.recentSessions" :sessions="recent" :container-label="displayContainer" @select="openRecent" />
-                <MenuRowList v-else-if="entry" :rows="menuRows(entry.items)" :expanded="path[depth]?.label" @select="id => select(id, depth)" @open="(entry, origin) => enter(entry, entry.label, origin)" />
+                <MenuRowList v-else-if="entry" :rows="menuRows(currentItems(path.slice(0, depth).map(opened => opened.value), rootEntries, containerItems))" :expanded="path[depth]?.label" @select="id => select(id, depth)" @open="(entry, origin) => enter(entry, entry.label, origin)" />
                 <template v-else>
                     <MenuRow v-if="level === 'global'" :to="{name: 'front'}" icon="home" :current="route.name === 'front'" @click="close">Dashboard</MenuRow>
                     <MenuRow v-if="level === 'repository' && repo" :to="{name: 'repo', params: {prefix: repo.prefix}}" @click="close">Open repository view</MenuRow>

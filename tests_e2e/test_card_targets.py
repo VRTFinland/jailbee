@@ -98,8 +98,7 @@ def test_keyboard_focus_inspects_even_when_it_scrolls_the_target_into_view(
     target = sample.get_by_role("button", name="Conversation", exact=True)
     expect(target).to_be_focused()
     expect(target).to_be_in_viewport()
-    # Longer than the scroll that focus itself causes.
-    page.wait_for_timeout(300)
+    page.wait_for_timeout(300)  # timing-policy: Outlast the scroll that focus itself causes.
     expect(target).to_have_accessible_description("Claude · waiting for 14 min Open the transcript")
     expect(page.get_by_role("tooltip")).to_be_visible()
     expect(target).to_have_css("outline-style", "solid")
@@ -130,7 +129,7 @@ def test_a_touch_long_press_inspects_and_a_tap_activates(logged_in: Page) -> Non
     tip = page.get_by_role("tooltip")
     expect(tip).to_contain_text("docker, 14 min left")
     session.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
-    page.wait_for_timeout(200)
+    page.wait_for_timeout(200)  # timing-policy: Leave time for a wrong activation.
     expect(page.get_by_role("menu")).to_have_count(0)
     expect(tip).to_be_visible()
     page.touchscreen.tap(point["x"], point["y"])

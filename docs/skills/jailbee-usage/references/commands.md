@@ -526,9 +526,10 @@ Outbox (`o`) opens the repository Outbox dialog; container Outbox (`o`) and
 Mounts (`m`) open their dialogs. Credential group uses the
 command's group picker when the remote policy permits it; refused rows keep their
 reason. Ctrl+K (Cmd+K on macOS) opens the current container's menu when the target is unambiguous. In the reader, it works from the draft and restores the draft selection on dismissal. With no unique container, it opens Quick settings.
-Card pages use arrows/j/k over cards and repository headings (Up/Down/j/k also from a link
-or button inside a card), Enter opens the focused menu (the bulk menu while containers are
-marked), a menu letter is Enter plus that letter, Escape clears focus, and
+The card grid is one tab stop: j/k follow reading order and arrows go to the nearest card or
+repository heading (Up/Down/j/k also from a link or button inside a card), Tab enters the
+focused card's controls, Shift+Enter opens its session, Enter opens the focused menu (the bulk menu while containers are
+marked), a menu letter is Enter plus that letter, Escape returns to the card, then cancels selection, then clears focus, and
 ? opens shortcut help everywhere. Menu keycaps are case-sensitive terminal keys;
 arrows/Enter work too and Escape steps back then closes. Dialogs retain keyboard ownership. Every breadcrumb level lists siblings, highlights the
 current destination and shows its own menu without ancestors. Repository and
