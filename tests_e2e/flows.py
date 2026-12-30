@@ -115,10 +115,10 @@ def show_container_cards(page: Page) -> None:
 
 
 def card_body(card: Locator) -> Position:
-    """An empty spot at the end of a card's footer: its own body, not one of its cells."""
+    """The card's own edge: its body, which no cell or footer title can take."""
     box = card.bounding_box()
     assert box is not None
-    return {"x": box["width"] - 14, "y": box["height"] - 8}
+    return {"x": 4, "y": box["height"] / 2}
 
 
 def tab_to(control: Locator) -> None:
