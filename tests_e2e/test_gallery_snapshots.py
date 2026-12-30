@@ -542,7 +542,11 @@ def test_gallery_snapshot(
             def verify_hover(target: Locator = target) -> None:
                 expect(page.get_by_role("tooltip")).to_contain_text("Open mount shortcuts")
                 assert target.evaluate("el => el.matches(':hover')")
-                expect(target).to_have_css("outline-width", "1px")
+                # Touch keeps :hover on the last tapped cell, so there it draws nothing.
+                if width == 390:
+                    expect(target).to_have_css("outline-style", "none")
+                else:
+                    expect(target).to_have_css("outline-width", "1px")
 
             prepare, verify = target.hover, verify_hover
         if title == "Host popover":
