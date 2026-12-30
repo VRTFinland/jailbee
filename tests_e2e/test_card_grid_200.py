@@ -159,7 +159,8 @@ def test_large_warning_icons_are_separate(
     )
     child = container("work-child", "work", child=ChildView(row.name, "working", (), False, ()))
     partial = replace(row, git_status=GitStatus("clean", "clean", "1", "conflict"), job_phase=None)
-    server.push(snapshot_of(repo_group("work", partial, child)))
+    empty = replace(partial, pr_number=None, pr_state=None, git_status=None)
+    server.push(snapshot_of(repo_group("work", empty, child)))
     page.goto(server.url)
     page.evaluate(
         "n => { localStorage.setItem('jailbee.interfaceScale', '120'); "
@@ -176,6 +177,9 @@ def test_large_warning_icons_are_separate(
         font_size,
     )
     card = page.locator('[data-container="work-active"]')
+    footer = card.get_by_role("group", name="Card indicators", exact=True)
+    empty_geometry = [card.bounding_box(), footer.bounding_box()]
+    server.push(snapshot_of(repo_group("work", partial, child)))
     pr = card.get_by_role("link", name="Pull request 28491: open", exact=True)
     conflict = card.get_by_role("img", name="Conflict", exact=True)
     expect(pr).to_be_visible()
@@ -185,9 +189,17 @@ def test_large_warning_icons_are_separate(
     failure = card.get_by_role("img", name="Failed job", exact=True)
     expect(failure).to_be_visible()
     assert [pr.bounding_box(), conflict.bounding_box()] == before
+    assert [card.bounding_box(), footer.bounding_box()] == empty_geometry
     expect(card.get_by_label("0 active · 1 working", exact=True)).to_be_visible()
     inbox = card.get_by_label("128 unread inbox messages", exact=True)
     expect(inbox).to_have_text("99+")
+    footer.scroll_into_view_if_needed()
+    for indicator in (conflict, failure, card.locator("[data-child-count]"), inbox):
+        assert indicator.evaluate("""el => {
+            const r = el.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+            return hit === el.closest('[data-container]').querySelector('.list-row-link');
+        }""")
     expect(conflict).to_be_visible()
     expect(failure).to_be_visible()
     a, b = conflict.bounding_box(), failure.bounding_box()
@@ -214,9 +226,11 @@ def test_large_warning_icons_are_separate(
     footer = card.get_by_role("group", name="Card indicators", exact=True)
     measurements = footer.evaluate("""el => {
         const box = r => ({left:r.left, right:r.right, top:r.top, bottom:r.bottom});
-        return {footer:box(el.getBoundingClientRect()), card:box(el.closest('[data-container]').getBoundingClientRect()),
+        return {footer:box(el.getBoundingClientRect()),
+            card:box(el.closest('[data-container]').getBoundingClientRect()),
             items:[...el.children].map(c => ({slot:box(c.getBoundingClientRect()),
-                content:c.firstElementChild ? box(c.firstElementChild.getBoundingClientRect()) : null,
+                content:c.firstElementChild
+                    ? box(c.firstElementChild.getBoundingClientRect()) : null,
                 text:c.textContent, label:c.firstElementChild?.getAttribute('aria-label')})),
             scroll:[document.documentElement.scrollWidth, innerWidth]};
     }""")
@@ -225,7 +239,11 @@ def test_large_warning_icons_are_separate(
         if item["content"]:
             assert item["content"]["left"] >= item["slot"]["left"] - 0.1
             assert item["content"]["right"] <= item["slot"]["right"] + 0.1
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            assert item["content"]["top"] >= item["slot"]["top"] - 0.1
+            assert item["content"]["bottom"] <= item["slot"]["bottom"] + 0.1
+    assert page.evaluate(
+        "screen.width === 320 && innerWidth === 320 && document.documentElement.scrollWidth <= 320"
+    )
 
 
 @pytest.mark.browser_context_args(has_touch=True, is_mobile=True)

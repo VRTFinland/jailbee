@@ -374,13 +374,13 @@ function bytes(value: number | null): string {
                 </div>
             </div>
             <div class="fixed-footer" role="group" aria-label="Card indicators" data-slot="attention">
-                <span class="fixed-indicator"><PrBadge v-if="row.card?.pr" :pr="row.card.pr" @navigate="emit('navigate')" /></span>
-                <span class="fixed-indicator"><Icon v-if="shows('warnings') && fixedWarnings.conflict" class="fixed-conflict" name="warning" size="small" :label="fixedWarnings.conflict" :title="fixedWarnings.conflict" /></span>
-                <span class="fixed-indicator"><Icon v-if="shows('warnings') && fixedWarnings.failed_job" class="fixed-failure" name="error" size="small" :label="fixedWarnings.failed_job" :title="fixedWarnings.failed_job" /></span>
-                <span class="fixed-indicator"><ChildCountPill v-if="row.orchestrator && row.child_count" :row="row" /></span>
-                <span class="fixed-indicator"><InboxBadge v-if="shows('inbox') && row.card?.inbox_unread" :count="row.card.inbox_unread" fixed /></span>
+                <span class="fixed-indicator fixed-pr"><PrBadge v-if="row.card?.pr" :pr="row.card.pr" @navigate="emit('navigate')" /></span>
+                <span class="fixed-indicator fixed-conflict-slot"><Icon v-if="shows('warnings') && fixedWarnings.conflict" class="fixed-conflict" name="warning" size="small" :label="fixedWarnings.conflict" :title="fixedWarnings.conflict" /></span>
+                <span class="fixed-indicator fixed-failure-slot"><Icon v-if="shows('warnings') && fixedWarnings.failed_job" class="fixed-failure" name="error" size="small" :label="fixedWarnings.failed_job" :title="fixedWarnings.failed_job" /></span>
+                <span class="fixed-indicator fixed-children"><ChildCountPill v-if="row.orchestrator && row.child_count" :row="row" /></span>
+                <span class="fixed-indicator fixed-inbox"><InboxBadge v-if="shows('inbox') && row.card?.inbox_unread" :count="row.card.inbox_unread" fixed /></span>
                 <!-- There is no outbox destination on the current card. Keep its slot empty. -->
-                <span aria-hidden="true"></span>
+                <span class="fixed-outbox" aria-hidden="true"></span>
             </div>
             <p v-if="current || compact && row.child || runner" class="runner fixed-runner" :title="[current && 'this container', compact && row.child && `State: ${row.child.state}`, runner && `Runner: ${runner}`].filter(Boolean).join(' · ')">{{ [current && 'this container', compact && row.child && `State: ${row.child.state}`, runner && `Runner: ${runner}`].filter(Boolean).join(' · ') }}</p>
         </template>
@@ -537,20 +537,28 @@ function bytes(value: number | null): string {
 .fixed-reading .fixed-context, .fixed-tokens { display: grid; align-content: center; gap: 0; width: 100%; min-width: 0; height: 100%; line-height: 1.15; }
 .fixed-context > span, .fixed-tokens > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fixed-footer {
-    grid-template-columns: minmax(var(--md-container-card-pr-min), 20fr) minmax(var(--md-icon-small), 10fr) minmax(var(--md-icon-small), 10fr) minmax(0, 32fr) minmax(0, 14fr) minmax(0, 14fr);
-    height: var(--md-container-card-footer);
+    grid-template-areas: 'pr conflict failure children inbox outbox';
+    grid-template-columns: minmax(var(--md-container-card-pr-min), 20fr) minmax(var(--md-icon-small), 10fr) minmax(var(--md-icon-small), 10fr) minmax(3.5rem, 32fr) minmax(2.2rem, 14fr) minmax(0, 14fr);
+    --footer-row-height: var(--md-container-card-footer);
+    height: var(--footer-row-height);
     border-block-start: 1px solid var(--md-hairline);
 }
+.fixed-pr { grid-area: pr; }
+.fixed-conflict-slot { grid-area: conflict; }
+.fixed-failure-slot { grid-area: failure; }
+.fixed-children { grid-area: children; }
+.fixed-inbox { grid-area: inbox; }
+.fixed-outbox { grid-area: outbox; }
 /* Reserve both rows independent of which indicators happen to be present. */
-@container (max-width: 20rem) {
+@container (max-width: 18rem) {
     .fixed-footer {
         height: auto;
-        grid-template-columns: minmax(0, 1fr) repeat(2, 1.1rem);
-        grid-template-rows: repeat(2, var(--md-container-card-footer));
+        grid-template-areas: 'pr conflict failure failure' 'children inbox inbox outbox';
+        grid-template-columns: minmax(0, 1fr) calc(var(--md-icon-small) + var(--md-space-4)) var(--md-icon-small) var(--md-space-4);
+        grid-template-rows: repeat(2, var(--footer-row-height));
     }
-    .fixed-indicator:nth-child(4), .fixed-indicator:nth-child(5), .fixed-footer > :nth-child(6) { grid-row: 2; }
-    .fixed-indicator:nth-child(4) { grid-column: 1; justify-content: start; }
-    .fixed-indicator:nth-child(5) { grid-column: 2 / 4; }
+    .fixed-children { justify-content: start; }
+    .fixed-outbox { min-width: 0; }
 }
 .fixed-indicator { display: flex; align-items: center; justify-content: center; min-width: 0; }
 .fixed-indicator:first-child { justify-content: start; }
@@ -571,10 +579,8 @@ function bytes(value: number | null): string {
         padding-bottom: calc(var(--md-container-card-touch-inset) + var(--md-target-min));
     }
     .fixed-phase, .fixed-header-end, .fixed-menu, .fixed-sessions,
-    .fixed-menu :deep([data-row-menu]), .fixed-footer { height: var(--md-container-card-touch-target); }
-    @container (max-width: 20rem) {
-        .fixed-footer { height: auto; grid-template-rows: repeat(2, var(--md-container-card-touch-target)); }
-    }
+    .fixed-menu :deep([data-row-menu]) { height: var(--md-container-card-touch-target); }
+    .fixed-footer { --footer-row-height: var(--md-container-card-touch-target); }
     .fixed-menu, .fixed-phase, .fixed-phase :deep(.status-chip),
     .fixed-menu :deep([data-row-menu]) { width: var(--md-container-card-touch-target); }
     .fixed-phase :deep(.status-chip) { min-height: var(--md-container-card-touch-target); }
