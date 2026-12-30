@@ -538,7 +538,7 @@ function bytes(value: number | null): string {
 .fixed-context > span, .fixed-tokens > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fixed-footer {
     grid-template-areas: 'pr conflict failure children inbox outbox';
-    grid-template-columns: minmax(var(--md-container-card-pr-min), 20fr) minmax(var(--md-icon-small), 10fr) minmax(var(--md-icon-small), 10fr) minmax(4.5rem, 32fr) minmax(2.2rem, 14fr) minmax(0, 14fr);
+    grid-template-columns: minmax(var(--md-container-card-pr-min), 20fr) minmax(var(--md-icon-small), 10fr) minmax(var(--md-icon-small), 10fr) minmax(3.5rem, 32fr) minmax(2.2rem, 14fr) minmax(0, 14fr);
     --footer-row-height: var(--md-container-card-footer);
     height: var(--footer-row-height);
     border-block-start: 1px solid var(--md-hairline);
@@ -547,10 +547,15 @@ function bytes(value: number | null): string {
 .fixed-conflict-slot { grid-area: conflict; }
 .fixed-failure-slot { grid-area: failure; }
 .fixed-children { grid-area: children; }
+.fixed-children :deep([data-child-count]) {
+    width: 3.5rem;
+    justify-content: center;
+    padding-inline: 0;
+}
 .fixed-inbox { grid-area: inbox; }
 .fixed-outbox { grid-area: outbox; }
-/* Reserve room for two-digit child counts before switching to two rows. */
-@container (max-width: calc(15rem - 22px)) {
+/* Track minima total 12.7rem; account for the card's fixed-width inset. */
+@container (max-width: calc(14rem - 22px)) {
     .fixed-footer {
         height: auto;
         grid-template-areas: 'pr conflict failure failure' 'children inbox inbox outbox';

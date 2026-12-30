@@ -234,7 +234,6 @@ def test_large_warning_icons_are_separate(
                 text:c.textContent, label:c.firstElementChild?.getAttribute('aria-label')})),
             scroll:[document.documentElement.scrollWidth, innerWidth]};
     }""")
-    print("FOOTER", font_size, measurements)
     assert measurements["items"][-1]["slot"]["right"] > measurements["items"][-1]["slot"]["left"]
     assert all(
         item["slot"]["right"] <= measurements["footer"]["right"] + 0.1
@@ -274,7 +273,6 @@ def test_large_warning_icons_are_separate(
                     document.elementFromPoint(r.left + x, r.top + r.height / 2) ===
                     el.closest('[data-container]').querySelector('.list-row-link'))};
         }""")
-        print("CHILD COUNT", font_size, count, metrics, flush=True)
         assert metrics["pill"][0] >= metrics["slot"][0] - 0.1, metrics
         assert metrics["pill"][1] <= metrics["slot"][1] + 0.1, metrics
         assert all(
@@ -289,6 +287,7 @@ def test_large_warning_icons_are_separate(
             conflict.bounding_box(),
             failure.bounding_box(),
             inbox.bounding_box(),
+            pill.bounding_box(),
         ]
         assert all(box is not None for box in boxes)
         present = [box for box in boxes if box is not None]
@@ -621,11 +620,20 @@ def test_narrow_fine_full_footer_fits(server: E2EServer, logged_in: Page) -> Non
     }""")
 
 
-@pytest.mark.parametrize("width", [390, 1600])
+@pytest.mark.parametrize("width", [226, 227, 390, 1600])
 def test_child_count_fits_single_row_footer(server: E2EServer, logged_in: Page, width: int) -> None:
     page = logged_in
     page.set_viewport_size({"width": width, "height": 900})
-    row = replace(container("work-active", "work"), grant=GrantView(4, (), (), False, ()))
+    row = replace(
+        container("work-active", "work"),
+        grant=GrantView(4, (), (), False, ()),
+        pr_number=28491,
+        pr_state="open",
+        pr_slug="example/widgets",
+        git_status=GitStatus("clean", "clean", "1", "conflict", unread_inbox=128),
+        job_kind="create",
+        job_phase="failed",
+    )
     children = [
         container(
             f"work-child-{i}",
@@ -635,19 +643,61 @@ def test_child_count_fits_single_row_footer(server: E2EServer, logged_in: Page, 
         )
         for i in range(64)
     ]
-    server.push(snapshot_of(repo_group("work", row, *children)))
+    empty = replace(row, pr_number=None, pr_state=None, git_status=None, job_phase=None)
+    partial = replace(row, git_status=GitStatus("clean", "clean", "1", "conflict"), job_phase=None)
+    server.push(snapshot_of(repo_group("work", empty)))
     page.goto(server.url)
     show_container_cards(page)
     card = page.locator('[data-container="work-active"]')
+    footer = card.get_by_role("group", name="Card indicators", exact=True)
+    footer.scroll_into_view_if_needed()
+    initial = footer.bounding_box()
+    server.push(snapshot_of(repo_group("work", partial)))
+    pr = card.get_by_role("link", name="Pull request 28491: open", exact=True)
+    expect(pr).to_be_visible()
+    assert footer.bounding_box() == initial
+    server.push(snapshot_of(repo_group("work", row, *children[:1])))
     pill = card.locator("[data-child-count]")
-    expect(pill).to_contain_text("64/64")
-    assert pill.evaluate("""el => {
-        const r = el.getBoundingClientRect(), p = el.parentElement.getBoundingClientRect();
-        const range = document.createRange(); range.selectNodeContents(el);
-        return r.left >= p.left - .1 && r.right <= p.right + .1 &&
-            [...range.getClientRects()].every(x =>
-                x.left >= p.left - .1 && x.right <= p.right + .1);
-    }""")
+    expect(pill).to_contain_text("1/1")
+    inbox = card.get_by_label("128 unread inbox messages", exact=True)
+    expect(inbox).to_have_text("99+")
+    current = footer.bounding_box()
+    assert initial and current
+    assert (initial["width"], initial["height"]) == (current["width"], current["height"])
+    stable = None
+    for count in (1, 10, 64):
+        server.push(snapshot_of(repo_group("work", row, *children[:count])))
+        expect(pill).to_contain_text(f"{count}/{count}")
+        footer.scroll_into_view_if_needed()
+        result = footer.evaluate("""el => {
+            const children = [...el.children], pill = el.querySelector('[data-child-count]');
+            const r = pill.getBoundingClientRect(), p = pill.parentElement.getBoundingClientRect();
+            const range = document.createRange(); range.selectNodeContents(pill);
+            const box = x => {const a = x.getBoundingClientRect(), b = el.getBoundingClientRect();
+                return [a.left-b.left, a.top-b.top, a.width, a.height]};
+            const items = children.map(c => c.firstElementChild).filter(Boolean);
+            const rows = new Set(children.map(c => Math.round(c.getBoundingClientRect().top))).size;
+            return {rows,
+                fits: r.left >= p.left - .1 && r.right <= p.right + .1 &&
+                    [...range.getClientRects()].every(x =>
+                        x.left >= p.left - .1 && x.right <= p.right + .1),
+                separated: items.every((x,i) => items.slice(i+1).every(y => {
+                    const a=x.getBoundingClientRect(), b=y.getBoundingClientRect();
+                    return a.right <= b.left+.1 || b.right <= a.left+.1 ||
+                        a.bottom <= b.top+.1 || b.bottom <= a.top+.1;
+                })),
+                hits: items.map(x => {const a=x.getBoundingClientRect();
+                    const hit=document.elementFromPoint(a.x+a.width/2,a.y+a.height/2);
+                    return x.tagName === 'A' ? x.contains(hit) :
+                        hit === el.closest('[data-container]').querySelector('.list-row-link');}),
+                boxes: items.map(box)};
+        }""")
+        assert result["rows"] == (2 if width == 226 else 1), result
+        assert result["fits"] and result["separated"] and all(result["hits"]), result
+        if stable is None:
+            stable = result["boxes"]
+        else:
+            assert result["boxes"] == stable
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
