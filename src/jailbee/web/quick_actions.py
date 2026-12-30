@@ -17,6 +17,8 @@ from typing import TYPE_CHECKING
 
 from jailbee.dashboard import actions as dact
 from jailbee.dashboard.model import RepoTarget
+from jailbee.git_status import BEHIND_UNKNOWN
+from jailbee.lifecycle import sync_target_text
 from jailbee.web.menu_layout import SESSIONS_VERB
 
 if TYPE_CHECKING:
@@ -108,4 +110,38 @@ def quick_actions(
     )
     for key, label, duration in _LOOSE_CHOICES:
         command(key, label, ["net", "loose", "--for", duration, info.name], stopped)
+
+    target_reason, tree_reason = _diff_reasons(info)
+    git = info.git_status
+    sync = git.sync_target if git is not None else None
+    command(
+        "diff-target",
+        f"Committed diff {sync_target_text(git)}" if sync is not None else "Committed diff",
+        ["git", "diff", "--against", (sync.sha if sync else None) or "", info.name],
+        target_reason,
+    )
+    command("diff-wt", "Working tree diff", ["git", "diff", "--wt", info.name], tree_reason)
     return found
+
+
+def _diff_reasons(info: ContainerInfo) -> tuple[str | None, str | None]:
+    """Why the committed and the working tree diff cannot be shown; None when they can.
+
+    The committed diff is only ever against the card's own sync target: a target
+    that is unknown or not in the container is said to be so, never replaced.
+    """
+    if info.mode == "mount":
+        shared = "The container works in the host's own checkout; use Git there"
+        return shared, shared
+    if info.state != "Running":
+        return _NOT_RUNNING, _NOT_RUNNING
+    git = info.git_status
+    tree = "The working tree has no tracked changes" if git and git.wt == "clean" else None
+    sync = git.sync_target if git is not None else None
+    if git is None or sync is None or not sync.sha:
+        return "The commit to compare with is not known", tree
+    if git.behind_count == BEHIND_UNKNOWN:
+        return "The container does not have the commit to compare with yet", tree
+    if git.target_diff == "clean":
+        return f"No committed changes {sync_target_text(git)}", tree
+    return None, tree

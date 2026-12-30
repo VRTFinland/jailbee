@@ -331,6 +331,8 @@ class BrowserActions:
                 }
                 if verb in {
                     "git diff",
+                    f"{QUICK_PREFIX}diff-target",
+                    f"{QUICK_PREFIX}diff-wt",
                     "job log",
                     "job log --follow",
                     "service logs",

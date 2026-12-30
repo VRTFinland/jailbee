@@ -7395,6 +7395,17 @@ def git_diff_cmd(
         bool,
         typer.Option("--incoming", help="Show changes introduced on the container side."),
     ] = False,
+    against: Annotated[
+        str | None,
+        typer.Option(
+            "--against",
+            metavar="COMMIT",
+            help=(
+                "Compare the committed tree with this commit instead of the host's "
+                "target branch. The container must already have it."
+            ),
+        ),
+    ] = None,
     stat: Annotated[
         bool,
         typer.Option("--stat", help="Use --stat instead of full patch."),
@@ -7415,8 +7426,9 @@ def git_diff_cmd(
     """Show diff between container and host.
 
     Default: compare the container tree directly with the host's live target
-    branch. Use --incoming for the contribution-only 3-dot diff, --wt for
-    working-tree-only, or --all for both committed and working-tree changes.
+    branch, or with the commit --against names. Use --incoming for the
+    contribution-only 3-dot diff, --wt for working-tree-only, or --all for both
+    committed and working-tree changes.
 
     Colour follows stdout by default. `--color` forces it on for a consumer
     that pages the output (a pipe is not a TTY, so autodetection would drop
@@ -7429,6 +7441,9 @@ def git_diff_cmd(
 
     if wt and all_diff:
         error("--wt and --all are mutually exclusive.")
+        raise typer.Exit(2)
+    if wt and against is not None:
+        error("--wt compares with HEAD, so it cannot be combined with --against.")
         raise typer.Exit(2)
 
     cfg = _load_or_exit(config)
@@ -7453,6 +7468,7 @@ def git_diff_cmd(
             incoming=incoming,
             stat_only=stat,
             color=sys.stdout.isatty() if color is None else color,
+            against=against,
         )
     except sync.SyncError as e:
         error(str(e))

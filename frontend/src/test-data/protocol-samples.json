@@ -126,6 +126,26 @@
      "reason": "disabled for remote use: remote.web.network is off",
      "section": "",
      "target": "alpha-one"
+    },
+    {
+     "danger": false,
+     "disabled": true,
+     "id": "Committed diff",
+     "label": "Committed diff",
+     "output": true,
+     "quick": "diff-target",
+     "reason": "The commit to compare with is not known",
+     "section": "",
+     "target": "alpha-one"
+    },
+    {
+     "danger": false,
+     "id": "Working tree diff",
+     "label": "Working tree diff",
+     "output": true,
+     "quick": "diff-wt",
+     "section": "",
+     "target": "alpha-one"
     }
    ]
   },
@@ -2078,11 +2098,14 @@
         "fresh_tokens": null,
         "git": {
          "ahead": null,
+         "applicable": true,
          "behind": null,
          "diff": null,
          "fallback": false,
          "ref_label": null,
-         "target": null
+         "target": null,
+         "target_missing": false,
+         "wt": null
         },
         "history": [
          {
@@ -2295,11 +2318,14 @@
         "fresh_tokens": null,
         "git": {
          "ahead": null,
+         "applicable": true,
          "behind": null,
          "diff": null,
          "fallback": false,
          "ref_label": null,
-         "target": null
+         "target": null,
+         "target_missing": false,
+         "wt": null
         },
         "history": [
          {
@@ -2405,11 +2431,14 @@
         "fresh_tokens": null,
         "git": {
          "ahead": null,
+         "applicable": true,
          "behind": null,
          "diff": null,
          "fallback": false,
          "ref_label": null,
-         "target": null
+         "target": null,
+         "target_missing": false,
+         "wt": null
         },
         "history": [
          {
@@ -2739,11 +2768,14 @@
         "fresh_tokens": null,
         "git": {
          "ahead": null,
+         "applicable": true,
          "behind": null,
          "diff": null,
          "fallback": false,
          "ref_label": null,
-         "target": null
+         "target": null,
+         "target_missing": false,
+         "wt": null
         },
         "history": [
          {
@@ -3164,11 +3196,14 @@
         "fresh_tokens": null,
         "git": {
          "ahead": null,
+         "applicable": true,
          "behind": null,
          "diff": null,
          "fallback": false,
          "ref_label": null,
-         "target": null
+         "target": null,
+         "target_missing": false,
+         "wt": null
         },
         "history": [
          {
@@ -3253,11 +3288,14 @@
         "fresh_tokens": null,
         "git": {
          "ahead": null,
+         "applicable": true,
          "behind": null,
          "diff": null,
          "fallback": false,
          "ref_label": null,
-         "target": null
+         "target": null,
+         "target_missing": false,
+         "wt": null
         },
         "history": [
          {
@@ -3342,11 +3380,14 @@
         "fresh_tokens": null,
         "git": {
          "ahead": null,
+         "applicable": true,
          "behind": null,
          "diff": null,
          "fallback": false,
          "ref_label": null,
-         "target": null
+         "target": null,
+         "target_missing": false,
+         "wt": null
         },
         "history": [
          {
@@ -3492,11 +3533,14 @@
         "fresh_tokens": null,
         "git": {
          "ahead": null,
+         "applicable": true,
          "behind": null,
          "diff": null,
          "fallback": false,
          "ref_label": null,
-         "target": null
+         "target": null,
+         "target_missing": false,
+         "wt": null
         },
         "history": [
          {
@@ -3584,11 +3628,14 @@
         "fresh_tokens": null,
         "git": {
          "ahead": null,
+         "applicable": true,
          "behind": null,
          "diff": null,
          "fallback": false,
          "ref_label": null,
-         "target": null
+         "target": null,
+         "target_missing": false,
+         "wt": null
         },
         "history": [
          {
@@ -3796,11 +3843,14 @@
         "fresh_tokens": null,
         "git": {
          "ahead": 1,
+         "applicable": true,
          "behind": 123,
          "diff": null,
          "fallback": false,
          "ref_label": null,
-         "target": null
+         "target": null,
+         "target_missing": false,
+         "wt": "clean"
         },
         "history": [
          {
@@ -3885,11 +3935,14 @@
         "fresh_tokens": null,
         "git": {
          "ahead": 123,
+         "applicable": true,
          "behind": 2,
          "diff": null,
          "fallback": false,
          "ref_label": "vs PR #7 head",
-         "target": "pr"
+         "target": "pr",
+         "target_missing": false,
+         "wt": "clean"
         },
         "history": [
          {
@@ -4368,11 +4421,14 @@
         "fresh_tokens": null,
         "git": {
          "ahead": null,
+         "applicable": true,
          "behind": null,
          "diff": null,
          "fallback": false,
          "ref_label": null,
-         "target": null
+         "target": null,
+         "target_missing": false,
+         "wt": null
         },
         "history": [
          {
@@ -4457,11 +4513,14 @@
         "fresh_tokens": null,
         "git": {
          "ahead": null,
+         "applicable": true,
          "behind": null,
          "diff": null,
          "fallback": false,
          "ref_label": null,
-         "target": null
+         "target": null,
+         "target_missing": false,
+         "wt": null
         },
         "history": [
          {

@@ -81,7 +81,7 @@ export function container(name: string, repo = "alpha", overrides: ContainerOver
             sessions: [],
             warnings: [],
             ...card,
-            git: {ahead: null, behind: null, diff: null, fallback: false, ref_label: null, target: null, ...card?.git},
+            git: {ahead: null, applicable: true, behind: null, diff: null, fallback: false, ref_label: null, target: null, target_missing: false, wt: null, ...card?.git},
         },
     }
 }

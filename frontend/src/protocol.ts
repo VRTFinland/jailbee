@@ -14,7 +14,7 @@
 // title_is_generic and route; ContainerCardData.latest_session;
 // CardMount.mode, expiry_known and a nullable configured; CardExceptions.mounts_known
 // and mounts_access; MountRow.category, attached and mode;
-// CardExceptions.egress_known and loose_expiry_known; ActionMenus.card.
+// CardExceptions.egress_known and loose_expiry_known; ActionMenus.card; CardGit.applicable, wt and target_missing.
 export const PROTOCOL_VERSION = 84
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
@@ -129,7 +129,7 @@ export type ActionMenuEntry = ActionMenuItem | ActionMenuGroup
 /** How a slash-separated item `section` path renders: an inline group (heading, dividers) or a submenu. */
 export interface MenuSection {path: string; label: string; icon: string; kind: "group" | "submenu"}
 /** A card's direct action (`web/quick_actions.py`): run or open it as any menu item, find it by `quick`. */
-export type QuickKey = "start" | "restart" | "stop" | "destroy" | "net-strict" | "net-loose-15m" | "net-loose-1h" | "net-loose-never" | "egress" | "git-pull" | "git-push" | "git-push-pr" | "outbox" | "job-clear" | "autostart-status" | "mounts" | "sessions"
+export type QuickKey = "start" | "restart" | "stop" | "destroy" | "net-strict" | "net-loose-15m" | "net-loose-1h" | "net-loose-never" | "egress" | "git-pull" | "git-push" | "git-push-pr" | "diff-target" | "diff-wt" | "outbox" | "job-clear" | "autostart-status" | "mounts" | "sessions"
 export interface QuickAction extends ActionMenuItem {quick: QuickKey}
 /** `card`: each container's direct actions. A disabled one has its `reason`; an absent one does not apply. */
 export interface ActionMenus {type: "action_menus"; v: number; disabled: boolean; card?: Record<string, QuickAction[]>; containers?: Record<string, ActionMenuEntry[]>; repositories?: Record<string, ActionMenuEntry[]>; global_actions?: ActionMenuEntry[]; own_repositories?: Record<string, ActionMenuEntry[]>; own_sessions?: Record<string, ActionMenuEntry[]>; sections?: MenuSection[]}
@@ -276,6 +276,12 @@ export interface CardGit {
     diff?: string | null
     /** Sentence naming what is compared, e.g. "vs PR #7 head". */
     ref_label?: string | null
+    /** False: the container works in the host's checkout, so it has no Git state of its own. */
+    applicable?: boolean
+    /** Tracked working-tree changes against HEAD: "+12 -3" or "clean"; null is unknown. */
+    wt?: string | null
+    /** The container lacks the target's commit: behind by an unknown number. */
+    target_missing?: boolean
 }
 
 /** A mount kind's state by time left, bucketed by the terminal MOUNT column's rule. */

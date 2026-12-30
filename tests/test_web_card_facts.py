@@ -11,11 +11,12 @@ pytest.importorskip("fastapi")
 from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.config.models_litellm import LiteLLMConfig, LiteLLMRepoView
 from jailbee.dashboard.model import RepoGroup
+from jailbee.git_status import GitStatus
 from jailbee.litellm_render import alias_routes
 from jailbee.remote_ssh.repo_scope import RemoteRepoScope
 from jailbee.state_service.gatherer import Cadence, Gatherer
 from jailbee.state_service.protocol import Snapshot, decode, encode
-from jailbee.web.protocol import CardSession, ContainerCard, ContainerRow, FrontPageView
+from jailbee.web.protocol import CardGit, CardSession, ContainerCard, ContainerRow, FrontPageView
 from jailbee.web.view import front_page_view
 from tests.web_fakes import START, container, repo_group, snapshot_of
 
@@ -208,3 +209,46 @@ def test_the_observed_model_resolves_to_a_route_with_its_provenance(model, view,
 def test_a_session_without_model_evidence_has_no_route():
     session = gathered(None, LiteLLMRepoView(), "codex")
     assert (session.model, session.route, session.profile) == (None, None, "codex")
+
+
+# ---- git ----
+
+
+def git_card(**fields: Any) -> CardGit:
+    return card(page(repo_group("alpha", container("alpha-one", **fields)))).git
+
+
+def status(**fields: Any) -> GitStatus:
+    values = {"wt": "?", "ahead_diff": "?", "ahead_count": "?", "conflict": "?", **fields}
+    return GitStatus(**values)
+
+
+def test_git_keeps_unknown_not_applicable_and_zero_apart():
+    unknown = git_card(git_status=status())
+    assert (unknown.applicable, unknown.wt, unknown.ahead, unknown.behind) == (
+        True,
+        None,
+        None,
+        None,
+    )
+    zero = git_card(
+        git_status=status(wt="clean", ahead_count="0", behind_count="0", target_diff="clean")
+    )
+    assert (zero.applicable, zero.wt, zero.ahead, zero.behind, zero.diff) == (
+        True,
+        "clean",
+        0,
+        0,
+        "clean",
+    )
+    unread = git_card(git_status=None)
+    assert (unread.applicable, unread.wt) == (True, None)
+    mount = git_card(mode="mount", git_status=status(wt="clean", ahead_count="0"))
+    assert (mount.applicable, mount.wt, mount.ahead) == (False, None, None)
+
+
+def test_git_shows_the_worktree_and_a_target_the_container_lacks():
+    dirty = git_card(git_status=status(wt="+12 -3", behind_count="4"))
+    assert (dirty.wt, dirty.behind, dirty.target_missing) == ("+12 -3", 4, False)
+    lacking = git_card(git_status=status(behind_count="•"))
+    assert (lacking.behind, lacking.target_missing) == (None, True)

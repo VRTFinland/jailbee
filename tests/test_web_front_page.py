@@ -565,6 +565,9 @@ def test_card_resource_values_are_independent_of_terminal_cells() -> None:
             "fallback": False,
             "diff": None,
             "ref_label": None,
+            "applicable": True,
+            "wt": "clean",
+            "target_missing": False,
         },
         "pr": None,
         "inbox_unread": None,
@@ -726,6 +729,9 @@ def test_missing_readings_and_unknown_git_counts_are_not_reported_as_zero() -> N
         "fallback": False,
         "diff": None,
         "ref_label": None,
+        "applicable": True,
+        "wt": None,
+        "target_missing": True,
     }
 
 
@@ -758,6 +764,9 @@ def test_card_git_names_a_host_branch_sync_target_with_diff_and_ref() -> None:
         "fallback": False,
         "diff": "+120 -4",
         "ref_label": "vs host branch dev",
+        "applicable": True,
+        "wt": "clean",
+        "target_missing": False,
     }
 
 

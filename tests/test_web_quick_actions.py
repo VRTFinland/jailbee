@@ -14,6 +14,8 @@ from fastapi.testclient import TestClient
 
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from jailbee.db import get_engine
+from jailbee.git_status import GitStatus
+from jailbee.host_target import SyncTarget
 from jailbee.remote_ssh.repo_scope import RemoteRepoScope
 from jailbee.state_service.protocol import Snapshot
 from jailbee.web.app import WebDeps, create_app
@@ -212,4 +214,112 @@ def test_with_commands_disabled_every_command_says_so_and_only_views_remain() ->
             if key != "sessions":
                 assert "remote Jailbee commands are disabled" in item["reason"], key
                 assert card.run(item)["type"] == "action_rejected", key
+        assert card.commands == []
+
+
+# ---- diffs ----
+
+SHA = "f" * 40
+
+
+def synced(**fields: Any) -> GitStatus:
+    target = fields.pop("sync_target", SyncTarget("pr", "PR #7", SHA, "refs/x"))
+    values: dict[str, Any] = {
+        "wt": "+1 -0",
+        "ahead_diff": "?",
+        "ahead_count": "1",
+        "conflict": "ok",
+        "target_diff": "+3 -1",
+        "behind_count": "0",
+        **fields,
+    }
+    return GitStatus(sync_target=target, **values)
+
+
+def test_the_two_diffs_compare_the_cards_own_target_and_head() -> None:
+    with browser(one(git_status=synced()), full()) as card:
+        actions = card.actions()
+        assert actions["diff-target"]["label"] == "Committed diff vs PR #7 head"
+        for key in ("diff-target", "diff-wt"):
+            assert actions[key]["output"] is True
+            assert card.run(actions[key])["type"] == "action_started"
+        assert card.commands == [
+            ["git", "diff", "--against", SHA, "alpha-one"],
+            ["git", "diff", "--wt", "alpha-one"],
+        ]
+
+
+def test_the_committed_diff_follows_the_target_the_card_shows_when_it_runs() -> None:
+    with browser(one(git_status=synced()), full()) as card:
+        diff = card.actions()["diff-target"]
+        moved = SyncTarget("parent", "orch", "e" * 40, "", parent="orch")
+        card.push(one(git_status=synced(sync_target=moved)))
+        card.run(diff)
+        assert card.commands == [["git", "diff", "--against", "e" * 40, "alpha-one"]]
+
+
+@pytest.mark.parametrize(
+    ("fields", "target_reason", "tree_reason"),
+    [
+        ({"git_status": None}, "The commit to compare with is not known", None),
+        (
+            {"git_status": synced(sync_target=SyncTarget("pr", "PR #7", None, ""))},
+            "The commit to compare with is not known",
+            None,
+        ),
+        (
+            {"git_status": synced(behind_count="•", target_diff="?")},
+            "The container does not have the commit to compare with yet",
+            None,
+        ),
+        (
+            {"git_status": synced(wt="clean", target_diff="clean")},
+            "No committed changes vs PR #7 head",
+            "The working tree has no tracked changes",
+        ),
+        ({"git_status": synced(wt="?", target_diff="?")}, None, None),
+        (
+            {"git_status": synced(), "state": "Stopped"},
+            "The container is not running",
+            "The container is not running",
+        ),
+        (
+            {"mode": "mount"},
+            "The container works in the host's own checkout; use Git there",
+            "The container works in the host's own checkout; use Git there",
+        ),
+    ],
+)
+def test_an_impossible_diff_says_why_and_never_falls_back(
+    fields: dict[str, Any], target_reason: str | None, tree_reason: str | None
+) -> None:
+    with browser(one(**fields), full()) as card:
+        actions = card.actions()
+        for key, reason in (("diff-target", target_reason), ("diff-wt", tree_reason)):
+            assert actions[key].get("reason") == reason
+            assert actions[key].get("disabled", False) is (reason is not None)
+        if target_reason is not None:
+            assert card.run(actions["diff-target"])["reason"] == target_reason
+            assert card.commands == []
+
+
+def test_the_cards_commands_run_while_another_repository_is_hidden() -> None:
+    snap = snapshot_of(
+        repo_group("alpha", container("alpha-one", git_status=synced())),
+        repo_group("secret", container("secret-one", "secret")),
+    )
+    with browser(snap, full(network=True), excluded=("secret",)) as card:
+        actions = card.actions()
+        for key in ("diff-target", "diff-wt", "net-loose-15m", "net-strict"):
+            assert "remote" not in actions[key].get("reason", ""), key
+        assert card.run(actions["diff-target"])["type"] == "action_started"
+
+
+def test_the_diffs_obey_the_command_allowlist() -> None:
+    policy = RemoteWebConfig(commands=RemoteCommandPolicy(mode="allowlist", allow=["git diff"]))
+    with browser(one(git_status=synced()), policy) as card:
+        diff = card.actions()["diff-target"]
+        assert "disabled" not in diff
+        policy.commands = RemoteCommandPolicy(mode="allowlist", allow=["ls"])
+        assert card.run(diff)["type"] == "action_rejected"
         assert card.commands == []

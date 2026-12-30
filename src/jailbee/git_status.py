@@ -423,12 +423,15 @@ fi
 
 # Worktree diffs use `git diff-index`: porcelain `git diff` rewrites the index
 # (taking .git/index.lock) on stat-dirty entries even with GIT_OPTIONAL_LOCKS=0.
-WT_UNSTAGED=$(git diff-index --shortstat --ignore-submodules=dirty HEAD 2>/dev/null) \
-  || WT_UNSTAGED=""
-WT_STAGED=$(git diff --cached --shortstat --ignore-submodules=dirty 2>/dev/null) || WT_STAGED=""
+# Against HEAD, so staged work is in the figure once. A failed command prints "?",
+# which makes the whole field unknown: it never reads as clean. Each repository's
+# line is its own; dirty submodule content is counted in the submodule only.
+WT_SUPER=$(git diff-index --shortstat --ignore-submodules=dirty HEAD 2>/dev/null) || WT_SUPER="?"
 SUB_WT=$(git submodule foreach --recursive --quiet \
-  'git diff-index --shortstat HEAD || :' 2>/dev/null) || SUB_WT=""
-WT="${WT_STAGED}${WT_UNSTAGED}${SUB_WT}"
+  'git diff-index --shortstat --ignore-submodules=dirty HEAD 2>/dev/null || echo "?"' \
+  2>/dev/null) || SUB_WT="?"
+WT="${WT_SUPER}
+${SUB_WT}"
 
 if [ -n "$BASE" ]; then
   COMMITTED=$(git diff --shortstat --ignore-submodules=all "${BASE}" HEAD 2>/dev/null) \
@@ -557,7 +560,8 @@ if [ -n "$BASE" ]; then
   )
 fi
 SUB_WT_STRUCT=$(git submodule foreach --recursive --quiet \
-  'ss=$(git diff-index --shortstat HEAD 2>/dev/null || :); printf "%s\t%s\n" "$displaypath" "$ss"' \
+  'ss=$(git diff-index --shortstat --ignore-submodules=dirty HEAD 2>/dev/null) || ss="?"
+   printf "%s\t%s\n" "$displaypath" "$ss"' \
   2>/dev/null) || SUB_WT_STRUCT=""
 
 # --- fields 7-10: head sha, remote containment, LOCAL diff vs the host ---

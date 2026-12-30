@@ -350,7 +350,6 @@ def test_probe_snippet_sums_submodule_wt():
 
     # Working-tree submodule content is summed recursively.
     assert "submodule foreach --recursive --quiet" in _PROBE_SNIPPET
-    assert "'git diff-index --shortstat HEAD || :'" in _PROBE_SNIPPET
     # Superproject WT ignores dirty submodule content (avoids double count)
     # while still flagging pointer/commit changes.
     assert "--ignore-submodules=dirty" in _PROBE_SNIPPET

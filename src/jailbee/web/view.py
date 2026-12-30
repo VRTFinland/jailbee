@@ -38,6 +38,7 @@ from jailbee.dashboard.visibility import (
     visible_repo_groups,
 )
 from jailbee.db.view_prefs import ViewState
+from jailbee.git_status import BEHIND_UNKNOWN
 from jailbee.github_repo import is_github_slug
 from jailbee.lifecycle import (
     _parse_cpu_limit,
@@ -81,7 +82,6 @@ if TYPE_CHECKING:
     from jailbee.context_levels import ContextJudgment
     from jailbee.dashboard.model import RepoGroup
     from jailbee.dashboard.system import SystemStatus
-    from jailbee.git_status import GitStatus
     from jailbee.lifecycle import ContainerInfo
     from jailbee.remote_ssh.repo_scope import RemoteRepoScope
     from jailbee.state_service.protocol import Snapshot
@@ -549,7 +549,7 @@ def container_card(
         else "loose"
         if info.network == "loose"
         else None,
-        git=_card_git(info.git_status),
+        git=_card_git(info),
         exceptions=_card_exceptions(info, now),
     )
 
@@ -587,10 +587,17 @@ def _count(value: str) -> int | None:
     return int(value) if value.isdigit() else None
 
 
-def _card_git(gs: GitStatus | None) -> CardGit:
+def _diff_text(value: str) -> str | None:
+    return value if value not in ("?", "—", "") else None
+
+
+def _card_git(info: ContainerInfo) -> CardGit:
     """The SYNC column's facts from the gathered git status; nothing is probed here."""
-    if gs is None:
-        return CardGit(ahead=None, behind=None)
+    gs = info.git_status
+    # A mount-mode container has no clone: its Git facts do not exist.
+    applicable = info.mode != "mount"
+    if gs is None or not applicable:
+        return CardGit(ahead=None, behind=None, applicable=applicable)
     sync = gs.sync_target
     target: Literal["host", "orchestrator", "pr"] | None = None
     if sync is not None:
@@ -605,8 +612,11 @@ def _card_git(gs: GitStatus | None) -> CardGit:
         behind=_count(gs.behind_count),
         target=target,
         fallback=sync is not None and sync.fallback,
-        diff=gs.target_diff if gs.target_diff not in ("?", "—", "") else None,
+        diff=_diff_text(gs.target_diff),
         ref_label=sync_target_text(gs) if sync is not None else None,
+        applicable=True,
+        wt=_diff_text(gs.wt),
+        target_missing=gs.behind_count == BEHIND_UNKNOWN,
     )
 
 

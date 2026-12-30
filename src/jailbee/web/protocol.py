@@ -172,6 +172,7 @@ from jailbee.web.container_sessions import NewSessionOptions
 #    ``mode``, and lists permanent and no longer configured mounts too.
 #    ``CardExceptions`` gains ``egress_known`` and ``loose_expiry_known``.
 #    ``ActionMenus.card`` holds the card's direct actions, each with a ``quick`` key.
+#    ``CardGit`` gains ``applicable``, ``wt`` and ``target_missing``.
 PROTOCOL_VERSION = 84
 
 CLOSE_UNAUTHORIZED = 4001
@@ -864,7 +865,13 @@ class CardGit(BaseModel):
     host branch stands in for it (a stopped or unseen orchestrator, an
     unfetched PR head) and the counts are against the host branch. None when
     no target is known. ``diff`` is the committed-tree diff (``"+12 -3"`` or
-    ``"clean"``), ``ref_label`` the sentence naming what is compared.
+    ``"clean"``), ``ref_label`` the sentence naming what is compared. ``wt`` is
+    the tracked working tree against HEAD in the same form.
+
+    None is unknown throughout. ``applicable`` False is a container that works in
+    the host's checkout: it has no Git state of its own to know. With
+    ``target_missing`` the container lacks the target's commit, so it is behind by
+    an unknown number.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -874,6 +881,9 @@ class CardGit(BaseModel):
     fallback: bool = False
     diff: str | None = None
     ref_label: str | None = None
+    applicable: bool = True
+    wt: str | None = None
+    target_missing: bool = False
 
 
 class CardPr(BaseModel):
