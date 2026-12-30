@@ -301,14 +301,21 @@ _CONTEXT_LOOK = """(el, token) => {
 }"""
 
 
-def test_card_warning_uses_the_caution_colour(logged_in: Page) -> None:
+def test_card_context_warning_is_drawn_as_a_warning_level(logged_in: Page) -> None:
     page = logged_in
     _open_gallery(page)
     for theme in ("Light", "Dark"):
         panel = page.get_by_role("region", name=f"JailBee palette, {theme} theme, normal profile")
-        reading = panel.locator('.fixed-context[data-level="warning"]').first
-        look = reading.evaluate(_CONTEXT_LOOK, "--md-indicator-caution")
-        assert look["color"] == look["expected"], (theme, look)
+        meters = panel.locator('[data-group="container-card-fixed"] [data-context-meter] .meter')
+        fills = {
+            level: panel.locator(f'[data-group="card-readings"] [data-level="{level}"]')
+            .first.locator(".ui-load-fill")
+            .evaluate("el => getComputedStyle(el).backgroundColor")
+            for level in ("normal", "warn", "crit")
+        }
+        assert len(set(fills.values())) == 3, (theme, fills)
+        expect(meters.first).to_have_attribute("data-level", "warn")
+        expect(meters.first.locator(".ui-load-fill")).to_have_css("background-color", fills["warn"])
 
 
 def test_list_context_readings_are_legible_and_coloured_by_level(logged_in: Page) -> None:
@@ -359,9 +366,10 @@ def test_eink_card_context_and_timeline_marks(logged_in: Page) -> None:
             panel.locator('.context[data-level="warning"]').first.get_by_text("Warn")
         ).to_be_visible()
         # Black ink needs its own light backing on a dark card.
-        reading = panel.locator('.fixed-context[data-level="warning"]').first
-        expect(reading).to_have_css("color", "rgb(0, 0, 0)")
+        reading = panel.locator("[data-context-meter] .meter").first
         expect(reading).to_have_css("background-color", "rgb(255, 255, 255)")
+        expect(reading.locator(".ui-load-fill")).to_have_css("background-color", "rgb(0, 0, 0)")
+        expect(reading.locator(".value")).to_have_css("text-decoration-style", "dotted")
         timeline = panel.locator('figure:has(rect[data-state="shell"])').last
         patterns = timeline.locator("line").evaluate_all("""lines => lines.map(line => {
             const style = getComputedStyle(line)
@@ -517,12 +525,12 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
                 .filter(el => getComputedStyle(el.querySelector('path')).fill === 'rgb(0, 0, 0)')
                 .map(el => {
                     const allowed = !!el.closest(
-                        '[data-load], .exception.loose, [data-exceptions], '
+                        '[data-load], .exception.loose, .extra, [data-conflict], '
                         + '.metric.pr, button:disabled, [data-merge-warning], '
                         + '[data-group="list-cells"] .pr, '
                         + '[data-group="table-headers"] .name-warning');
                     let white = false;
-                    for (let node = el.parentElement; node; node = node.parentElement) {
+                    for (let node = el; node; node = node.parentElement) {
                         const bg = getComputedStyle(node).backgroundColor;
                         if (bg !== 'rgba(0, 0, 0, 0)') {
                             white = bg === 'rgb(255, 255, 255)'; break;
@@ -639,22 +647,13 @@ def test_card_indicator_colours_follow_gallery_theme_and_profile(logged_in: Page
             )
             card = panel.locator('[data-container^="sample-waiting-"]')
             for label, token in (
-                ("CPU 42%: normal load", "--md-indicator-load-ok"),
-                ("Memory 1 GiB: moderate load", "--md-indicator-load-mid"),
-                # The exceptions icon in the attention slot (#267) takes the network ink.
-                (
-                    "9 exceptions: network loose, 2h 13m left; mounts attached: docs, npm, "
-                    "kube, gh, ssh-agent; extra egress: pypi.org, registry.npmjs.org, crates.io",
-                    "--md-indicator-network",
-                ),
+                ("3 extra egress entries", "--md-indicator-network"),
+                ("Merge conflict predicted", "--md-indicator-load-mid"),
                 # A pull request takes its state's colour (#200): draft is muted.
                 ("Pull request 42: draft", "--md-on-surface-variant"),
             ):
-                cell = card.get_by_label(re.compile(f"^{re.escape(label)}(?:\\.|$)"))
                 # A reading's ink is on the figure in its cell.
-                element = cell.locator("[data-load], .pr").or_(
-                    cell.and_(card.locator("[data-exceptions]"))
-                )
+                element = card.get_by_label(label, exact=True).locator(":scope > *").first
                 color = element.evaluate("el => getComputedStyle(el).color")
                 expected = element.evaluate(
                     "(el, token) => { const p = document.createElement('span'); "
@@ -666,8 +665,7 @@ def test_card_indicator_colours_follow_gallery_theme_and_profile(logged_in: Page
                     assert color == "rgb(0, 0, 0)", label
                 else:
                     assert color == expected, label
-            # Mount letters take the terminal MOUNT column's hues by time left. The card
-            # keeps them in its exceptions popover (#267); the list cells show them inline.
+            # Mount letters take the terminal MOUNT column's hues by time left.
             for level in ("short", "hour", "hours", "long", "unbounded"):
                 letter = panel.locator(f'.mount-letter[data-level="{level}"]').first
                 color = letter.evaluate("el => getComputedStyle(el).color")
@@ -680,8 +678,6 @@ def test_card_indicator_colours_follow_gallery_theme_and_profile(logged_in: Page
                 assert color == expected
                 if theme == "E-ink":
                     assert color == "rgb(0, 0, 0)"
-            if theme == "E-ink" or profile == "e-ink":
-                expect(card.get_by_text("OK", exact=True)).to_be_visible()
 
 
 def test_transitions_stay_brief_and_stop_under_reduced_motion_and_eink(logged_in: Page) -> None:

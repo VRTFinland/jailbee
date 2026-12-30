@@ -120,23 +120,21 @@ def test_card_part_hover_shows_action_and_dims_body(
     log_in_with_pin(page, server.url, server.pin.current)
     show_container_cards(page)
     card = page.locator('[data-container="work-mounted"]')
-    # The access column retains the independently actionable exceptions control.
-    icon = card.get_by_role("group", name="Access").locator("[data-exceptions]")
-    expect(icon).to_have_text("3")
-    icon.hover()
-    expect(page.get_by_role("tooltip")).to_contain_text("Show exceptions")
-    expect(page.get_by_role("dialog", name="Exceptions")).to_have_count(0)
-    assert icon.evaluate("el => getComputedStyle(el).cursor") == "pointer"
+    cell = card.locator("[data-mounts]")
+    expect(cell).to_have_accessible_name("1 of 1 optional mounts attached")
+    cell.hover()
+    expect(page.get_by_role("tooltip")).to_contain_text("Open mount shortcuts")
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    expect(cell).to_have_css("cursor", "pointer")
     # Only the hovered cell lights up; the card around it gets a faint outline.
+    # Each style is awaited, never read once: a colour may still be in transition.
     clear = "rgba(0, 0, 0, 0)"
-    expect(icon).not_to_have_css("background-color", clear)
-    expect(card.locator("[data-row-menu]")).to_have_css("background-color", clear)
+    expect(cell).not_to_have_css("background-color", clear)
+    for other in ("[data-network]", "[data-egress]", "[data-row-menu]"):
+        expect(card.locator(other)).to_have_css("background-color", clear)
     expect(card).to_have_css("outline-style", "solid")
-    icon.click()
-    popover = page.get_by_role("dialog", name="Exceptions")
-    part = popover.locator('[data-exception="mounts"]')
-    expect(part).to_have_attribute("aria-label", "Edit mounts")
-    part.hover()
-    expect(page.get_by_role("tooltip")).to_have_text("Edit mounts")
-    assert part.evaluate("el => getComputedStyle(el).cursor") == "pointer"
-    assert float(part.evaluate("el => getComputedStyle(el, '::before').opacity")) > 0
+    cell.click()
+    shortcuts = page.get_by_role("dialog", name="Mount shortcuts for mounted", exact=True)
+    shortcuts.get_by_role("button", name="All mount details", exact=True).click()
+    expect(page.get_by_role("dialog", name="Mounts — mounted", exact=True)).to_be_visible()
+    expect(shortcuts).to_have_count(0)
