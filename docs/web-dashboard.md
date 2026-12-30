@@ -686,8 +686,9 @@ Quick settings matches its neighbouring icon buttons. It opens the container men
 with its existing compact summary and actions, not a pinned full card. In a
 breadcrumb popup or child-container menu, click a container
 card to open its action submenu. The normal container card stays pinned at the top
-while the actions scroll; its body opens the container view, and its actionable parts
-retain their direct actions. The first action is focused on entry; press Up to focus
+while the actions scroll, and each of its parts does what it does elsewhere. Its three-dot
+button opens that container's own full menu, **Repository** and **Global** included, over
+the menu that holds the card; Escape returns to the button, then level by level. The first action is focused on entry; press Up to focus
 the card's main link, then Enter to open it. On a phone, use **Back** to return to the cards. The
 current container is marked.
 
@@ -1967,10 +1968,10 @@ The per-device **Container card in conversations** switch is on by default. The
 card floats at the top right of the transcript, including at Full width. Click
 its surface or agent pill to choose another of the container's sessions, with
 the current one marked; the name opens the container and the three-dot button
-its actions. Use **Minimize card** or **Expand card**
-in that menu to change its size. The minimized card shows a container icon and
-menu only. Drag the card by any part except its menu buttons, or the minimized card's icon to
-move it; on touchscreens, hold briefly before dragging. It snaps near edges
+its actions. The **Minimize card** button beside it leaves only the container's
+name, the state of its agents and the menu; click the name to restore the card.
+The menu has the same two actions. Drag either form by any part to
+move it, which never opens that part; on touchscreens, hold briefly before dragging. It snaps near edges
 and corners. **Reset card position** in the card menu returns it to the upper
 right. Phones start minimized; the browser remembers placement and collapse state
 separately for phone and larger layouts. A growing composer or answer panel

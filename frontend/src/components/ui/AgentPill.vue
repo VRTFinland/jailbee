@@ -28,6 +28,8 @@ const props = defineProps<{
     unknown?: boolean
     /** Draw even one session as a choice, as in the session reader. */
     choice?: boolean
+    /** The states alone: no age, model or chevron, as in the minimized reader card. */
+    brief?: boolean
 }>()
 const MARKS = 3
 const marks = computed(() => props.sessions.map(session => ({...session, status: agentStatus(session.state)!.status})))
@@ -38,8 +40,8 @@ const count = computed(() => marks.value.length > MARKS ? `+${marks.value.length
 <template>
     <span class="agent-pill" aria-hidden="true">
         <template v-if="only">
-            <Icon v-if="choice" name="expand" size="extra-small" />
-            <span class="stack">
+            <Icon v-if="choice && !brief" name="expand" size="extra-small" />
+            <span v-if="!brief" class="stack">
                 <span class="age" data-pill-age>{{ only.age == null ? "?" : compactAge(only.age) }}</span>
                 <span class="model" data-pill-model>{{ only.model ?? "?" }}</span>
             </span>
@@ -48,7 +50,7 @@ const count = computed(() => marks.value.length > MARKS ? `+${marks.value.length
         <span v-else-if="marks.length" class="ui-pill several">
             <span v-for="(mark, index) in marks.slice(0, MARKS)" :key="index" class="ui-session-mark" :data-state="mark.status" :data-recent="mark.recentIdle && mark.status === 'idle' || undefined">{{ sessionGlyph(mark.status) }}</span>
             <span class="count" data-pill-count :data-total="marks.length"><span>{{ count }}</span></span>
-            <Icon name="expand" size="extra-small" />
+            <Icon v-if="!brief" name="expand" size="extra-small" />
         </span>
         <span v-else class="ui-pill empty">{{ unknown ? "?" : "—" }}</span>
     </span>

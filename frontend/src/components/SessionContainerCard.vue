@@ -6,7 +6,12 @@ import {settings} from "../settings"
 import {readItem, writeItem} from "../storage"
 import ContainerCard from "./ui/ContainerCard.vue"
 import ContainerActions from "./ContainerActions.vue"
+import AgentPill from "./ui/AgentPill.vue"
+import CardTarget from "./ui/CardTarget.vue"
 import Icon from "./ui/Icon.vue"
+import {splitName} from "./ui/card/cardFormat"
+import {stateLabel} from "./ui/card/cardSessions"
+import {sortSessions} from "./ui/status"
 import {viewportBounds, viewportListeners} from "./ui/viewportPlacement"
 
 const props = defineProps<{container: string | null; preview?: 'expanded' | 'minimized'; previewOpacity?: number}>()
@@ -33,13 +38,18 @@ function load(matches: boolean) {
     const saved = readItem(key())
     collapsed.value = saved === '1' ? true : saved === '0' ? false : matches
 }
-async function toggle() {
+async function toggle(focus = '[data-row-menu]') {
     collapsed.value = !collapsed.value
     if (!props.preview) writeItem(key(), collapsed.value ? '1' : '0')
     await nextTick()
-    card.value?.querySelector<HTMLElement>('[data-row-menu]')?.focus({preventScroll: true})
+    if (focus) card.value?.querySelector<HTMLElement>(focus)?.focus({preventScroll: true})
 }
-const cardSizeAction = computed(() => ({item: {value: 'local:toggle-card-size', label: collapsed.value ? 'Expand card' : 'Minimize card', icon: collapsed.value ? 'expand-content' as const : 'collapse-content' as const}, run: toggle}))
+/** A key keeps its place on the control that undoes it; a pointer leaves the card idle and translucent. */
+const toggleDirectly = (event: MouseEvent) => toggle(event.detail ? '' : '[data-card-size]')
+const name = computed(() => splitName(row.value?.short_name ?? ''))
+const sessions = computed(() => sortSessions(row.value?.card?.sessions ?? []))
+const agents = computed(() => sessions.value.length ? sessions.value.map(stateLabel) : [row.value?.card ? 'No live session' : 'Sessions unknown'])
+const cardSizeAction = computed(() => ({item: {value: 'local:toggle-card-size', label: collapsed.value ? 'Expand card' : 'Minimize card', icon: collapsed.value ? 'expand-content' as const : 'collapse-content' as const}, run: () => void toggle()}))
 watch([collapsed, () => row.value?.name, actionsAvailable, () => settings.sessionContainerCard], () => { menuOpen.value = false })
 const onCompactChange = (event: MediaQueryListEvent) => load(event.matches)
 function updateViewport() {
@@ -89,11 +99,16 @@ onBeforeUnmount(() => {
             data-session-container-card aria-label="Container" @dragstart.prevent @pointerdown.capture="down" @click.capture="click"
             @touchmove.capture="touchmove" @contextmenu.capture="contextmenu">
             <div v-if="collapsed" class="minimized">
-                <span class="grip" title="Drag to move the container card"><Icon name="deployed-code" size="small" /></span>
+                <CardTarget action class="restore" data-card-size :label="`Expand card, ${row.short_name}`" :hint="agents.join('\n')" @activate="toggleDirectly">
+                    <span class="mini-name"><span>{{ name[0] }}</span><span v-if="name[1]">{{ name[1] }}</span></span>
+                    <AgentPill class="mini-agents" :sessions="sessions.map(session => ({state: session.state, age: session.state_age_seconds ?? null, recentIdle: session.recent_idle}))" :unknown="!row.card" brief />
+                </CardTarget>
                 <ContainerActions v-if="actionsAvailable" :name="row.name" v-model:open="menuOpen" :reset-position="reset" :card-size-action="cardSizeAction" viewport-anchor />
             </div>
             <ul v-else class="reader-rows">
-                <ContainerCard :key="row.name" :row="row" :prefix="repo?.prefix" reader :hide-actions="!actionsAvailable" :reset-position="reset" :card-size-action="cardSizeAction" v-model:menu-open="menuOpen" />
+                <ContainerCard :key="row.name" :row="row" :prefix="repo?.prefix" reader :hide-actions="!actionsAvailable" :reset-position="reset" :card-size-action="cardSizeAction" v-model:menu-open="menuOpen">
+                    <template #controls><span class="size"><CardTarget action class="minimize" data-card-size label="Minimize card" @activate="toggleDirectly"><Icon name="collapse-content" size="small" /></CardTarget></span></template>
+                </ContainerCard>
             </ul>
         </aside>
     </div>
@@ -146,31 +161,22 @@ onBeforeUnmount(() => {
 .reader-card[data-minimized] { width: max-content; }
 .card-bounds[data-preview] { position: relative; inset: auto; }
 .card-bounds[data-preview] .reader-card { position: relative; inset: auto; translate: none; margin-inline-start: auto; cursor: auto; }
-.grip {
-    display: grid;
-    place-items: center;
-    align-self: stretch;
-    width: var(--md-target-min);
-    color: var(--md-on-surface-variant);
-}
 .reader-rows { list-style: none; margin: 0; padding: 0; }
+.size { display: grid; flex: none; width: min(var(--card-control, var(--md-space-24)), 26cqi); }
+.minimize { justify-content: center; }
+/* The name, the agents' states and the menu, no wider than a phone can spare beside its text. */
 .minimized {
     display: flex;
-    align-items: center;
+    align-items: stretch;
+    max-width: var(--md-reader-card-minimized);
     border: 1px solid var(--md-hairline);
     border-radius: var(--md-shape-full);
     background: var(--md-surface-container-lowest);
+    color: var(--md-on-surface);
 }
-.restore {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: var(--md-target-min);
-    height: var(--md-target-min);
-    padding: 0;
-    border: 0;
-    border-radius: var(--md-shape-full);
-    background: transparent;
-    cursor: pointer;
-}
+.restore { gap: var(--md-space-8); min-height: var(--md-target-min); padding-inline: var(--md-space-12) var(--md-space-4); border-radius: var(--md-shape-full); }
+.mini-name { display: flex; min-width: 0; font: var(--md-type-title-small-weight) var(--md-type-title-small-size) / var(--md-type-title-small-line-height) var(--md-font-mono); white-space: nowrap; }
+.mini-name > span { overflow: hidden; text-overflow: ellipsis; }
+.mini-name > span:nth-child(2) { flex: none; }
+.restore .mini-agents { flex: none; width: auto; margin-inline-start: auto; }
 </style>

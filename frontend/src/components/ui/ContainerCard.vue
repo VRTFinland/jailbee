@@ -33,6 +33,8 @@ const props = defineProps<{row: ContainerRow; context?: boolean
     childMarker?: boolean
     /** Outside the grid: status is not a lifecycle menu, and the menu includes the container's ancestors. */
     compact?: boolean; hideActions?: boolean
+    /** Pinned in another menu: the full card, whose own menu keeps the container's ancestors. */
+    includeAncestors?: boolean
     /** A one-link menu row that opens its submenu (`open`) instead of the full card. */
     breadcrumb?: boolean; current?: boolean; expanded?: boolean
     /** A ranking row with one metric instead of the full card. */
@@ -133,7 +135,7 @@ provideCard(() => props.row, {
         <!-- Another destination is another element, so a native click cannot follow a link that changed under it. -->
         <router-link v-if="destination.to" ref="surface" :key="destination.key" :to="destination.to" class="card-surface list-row-link" data-card-surface tabindex="-1" aria-hidden="true" @mousedown.prevent />
         <button v-else ref="surface" key="chooser" type="button" class="card-surface list-row-link" data-card-surface tabindex="-1" aria-hidden="true" @mousedown.prevent @click="chooserOpen = true"></button>
-        <CardHeader class="card-header" v-model:menu-open="actionOpen" :selecting="selecting" :selected="selected" :child-marker="childMarker" :compact="compact" :reader="reader" :hide-actions="hideActions"
+        <CardHeader class="card-header" v-model:menu-open="actionOpen" :selecting="selecting" :selected="selected" :child-marker="childMarker" :compact="compact" :include-ancestors="includeAncestors || compact" :reader="reader" :hide-actions="hideActions"
             :reset-position="resetPosition" :card-size-action="cardSizeAction">
             <template #controls><slot name="controls" /></template>
         </CardHeader>

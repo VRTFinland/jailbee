@@ -34,6 +34,7 @@
     --md-container-card-figure: 0.625rem;
     --md-container-card-pr-min: 5rem;
     --md-container-card-agent: calc(5.8125rem / 0.9);
+    --md-reader-card-minimized: 13rem;
     --md-container-card-pill-min: calc(4rem / 0.9);
     --md-container-card-state-age: calc(0.6875rem / 0.9);
     --md-container-card-model: calc(0.5625rem / 0.9);

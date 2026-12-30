@@ -6,9 +6,9 @@ export const DEFAULT_READER_CARD_POSITION: Readonly<Point> = {x: 1, y: 0}
 const DRAG_THRESHOLD = 6
 const TOUCH_HOLD_MS = 350
 const SNAP_DISTANCE = 16
-// The card's surface and parts cover all of it, so a drag may start on any of them; the
-// click after it is suppressed. A menu trigger acts on the press itself and stays a plain control.
-const CONTROLS = ':is(a, button, input, select, textarea, summary, label, [tabindex]):not([data-card-surface], [data-card-target]:not([aria-haspopup="menu"]))'
+// The card's surface and parts cover all of it, so a drag may start on any of them;
+// the click after it is suppressed. All of them act on the click, never on the press.
+const CONTROLS = ':is(a, button, input, select, textarea, summary, label, [tabindex]):not([data-card-surface], [data-card-target], [data-row-menu])'
 
 function loadPosition(key: string): Point {
     const saved = readItem(key)?.split(',')
