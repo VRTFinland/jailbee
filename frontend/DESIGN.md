@@ -181,6 +181,27 @@ a menu or select are `--md-target-row` high. Portalled overlays carry the
 nearest `data-theme`/`data-profile` with them (`overlayScope.ts`), so a dialog
 opened from a gallery panel keeps that panel's look.
 
+### Last known state
+
+While the connection or the state service is lost, views keep the last known
+values in their places and order. `Dashboard.mutationsBlocked` is the one reason
+why nothing may be changed; `Dashboard.staleReason` is the same reason once there
+are values on screen. Only a page with `stale: false` clears them; an open
+connection or a repeated page with older ages does not.
+
+- `StaleNotice` is the only wording of it. `ActionToasts` shows it last in the
+  toast stack, over the page, so nothing moves. A dialog that changes something
+  repeats it below its content. Views add no connection banner of their own.
+- A `ContainerCard` gets a dashed boundary (e-ink: a context card is then dotted).
+  Its readings are neither cleared nor greyed.
+- Runs in every menu are closed centrally (`blockedRuns.ts`), with the reason, as
+  the menus enter the dashboard state. Items that open a view stay usable.
+  Buttons outside menus bind `:disabled` to `mutationsBlocked`.
+- `Dashboard` refuses every run it is asked for while blocked and keeps none for
+  later. The server refuses on its own; the browser only says so earlier.
+
+See the Last known state gallery group.
+
 ### Action feedback
 
 Code-block copy feedback keeps focus on the copy button and announces successful

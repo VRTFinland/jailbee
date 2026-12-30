@@ -13,7 +13,7 @@ describe('RepoList session dots', () => {
             {agent: 'claude', session_id: 'three', state: 'idle', activity_age_seconds: 60, context: {...CONTEXT_SAMPLES.normal, context_tokens: 12000, context_window: null, context_percent: null}},
         ]
         const row = {name: 'alpha-1', short_name: '1', agent: 'waiting', state: 'Running', phase: null, depth: 0, orchestrator: false, child_count: 0, child: null, cells: ['1', ''], card: {sessions, cpu: {percent: null, limit_cores: null, load_level: 'ok' as const}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok' as const}, git: {ahead: null, behind: null}}}
-        const view = {seq: 1, gathered_at: '2026-11-21T12:00:00Z', columns: [{name: 'name', header: 'NAME'}, {name: 'agent_compact', header: 'AI'}], repos: [{prefix: 'alpha', containers: [row]}]}
+        const view = {seq: 1, gathered_at: '2026-11-21T12:00:00Z', stale: false, stale_reason: null, columns: [{name: 'name', header: 'NAME'}, {name: 'agent_compact', header: 'AI'}], repos: [{prefix: 'alpha', containers: [row]}]}
         const wrapper = mount(RepoList, {props: {layout: 'list', view}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
         const links = wrapper.get('tr[data-container="alpha-1"] td:nth-child(2)').findAll('a')
         expect(links).toHaveLength(3)

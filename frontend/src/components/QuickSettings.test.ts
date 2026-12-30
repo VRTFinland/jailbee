@@ -161,7 +161,7 @@ const runningEntry = {entry_id: 1, argv: ['destroy', 'feat-x'], target: 'feat-x'
 const failedEntry = {entry_id: 2, argv: ['fork', 'review-2'], target: 'review-2', origin: 'Phone', state: 'failed', finished: true}
 const doneEntry = {entry_id: 3, argv: ['git', 'pull', 'child-1'], target: 'child-1', origin: 'Phone', state: 'done', finished: true}
 const mergeQuestion = {entry_id: 9, question_id: 1, can_answer: true, reason: null, show_now: false, prompt: {id: 1, kind: 'confirm' as const, question: 'Merge child-3?', options: [], context: {container: 'orchestrator'}}}
-const box = {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'alpha', containers: [{name: 'box', short_name: 'box', state: 'Running', phase: null, cells: ['box']}]}]}
+const box = {seq: 1, gathered_at: '', stale: false, stale_reason: null, columns: [], repos: [{prefix: 'alpha', containers: [{name: 'box', short_name: 'box', state: 'Running', phase: null, cells: ['box']}]}]}
 const quota = [{agent: 'claude', account: 'claude work', display_label: 'work', current: false, windows: [], error: null, updated_at: null, containers: []}]
 
 describe("Settings and notifications menu", () => {
@@ -306,7 +306,7 @@ describe("Notification state on the menu button", () => {
         const {wrapper, dashboard} = await globalMenu('containers', dashboard => {
             dashboard.state.commandQuestions = Array.from({length: 7}, (_, i) => ({...mergeQuestion, entry_id: 20 + i}))
             dashboard.state.actionEntries = [runningEntry, failedEntry]
-            dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'repo', containers: [{name: 'box', short_name: 'box', state: 'Running', phase: null, cells: ['box'], job: {label: 'autostart:setup', failed: false}}]}]} as never
+            dashboard.state.view = {seq: 1, gathered_at: '', stale: false, stale_reason: null, columns: [], repos: [{prefix: 'repo', containers: [{name: 'box', short_name: 'box', state: 'Running', phase: null, cells: ['box'], job: {label: 'autostart:setup', failed: false}}]}]} as never
         })
         expect(wrapper.findAll('.notification-row .list-row-title').map(row => row.text())).toEqual([
             ...Array(7).fill('Merge child-3?'), 'fork review-2', 'destroy feat-x', 'box',
@@ -396,7 +396,7 @@ describe("Quick settings", () => {
             const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
             seedContextMenus(dashboard, {prefix: "repo", commands: !actionsDisabled})
             dashboard.state.actionsDisabled = actionsDisabled
-            dashboard.state.view = {seq: 1, gathered_at: "", columns: [], repos: [{prefix: "repo", containers: [{name: "box", short_name: "box", state: "Running", phase: null, cells: ["box"], card: {git: {ahead: null, behind: null}, cpu: {percent: null, limit_cores: null, load_level: "ok"}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok"}, sessions: [
+            dashboard.state.view = {seq: 1, gathered_at: "", stale: false, stale_reason: null, columns: [], repos: [{prefix: "repo", containers: [{name: "box", short_name: "box", state: "Running", phase: null, cells: ["box"], card: {git: {ahead: null, behind: null}, cpu: {percent: null, limit_cores: null, load_level: "ok"}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok"}, sessions: [
                 {agent: "claude", state, session_id: "one", title: "First task", activity_age_seconds: 4},
             ]}} as never]}]}
             const stub = {template: "<div />"}
@@ -478,7 +478,7 @@ describe("Quick settings", () => {
         seedContextMenus(dashboard, {prefix: 'repo'})
         const session = (session_id: string | null, title: string, state: string, activity_age_seconds: number) =>
             ({agent: 'claude', state, session_id, title, activity_age_seconds})
-        dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'repo', containers: [
+        dashboard.state.view = {seq: 1, gathered_at: '', stale: false, stale_reason: null, columns: [], repos: [{prefix: 'repo', containers: [
             {name: 'box', short_name: 'box', card: {sessions: [
                 session('current', 'Current task', 'waiting', 2),
                 session('old', 'Older activity', 'idle', 50),
@@ -529,7 +529,7 @@ describe("Quick settings", () => {
     it("navigates from Recent sessions and follows live membership", async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         seedContextMenus(dashboard)
-        const view = (sessions: object[]) => ({seq: 1, gathered_at: "", columns: [], repos: [{prefix: "repo", containers: [{name: "box", short_name: "box", state: "Running", phase: null, cells: ["box"], card: {git: {ahead: null, behind: null}, cpu: {percent: null, limit_cores: null, load_level: "ok"}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok"}, sessions}} as never]}]})
+        const view = (sessions: object[]) => ({seq: 1, gathered_at: "", stale: false, stale_reason: null, columns: [], repos: [{prefix: "repo", containers: [{name: "box", short_name: "box", state: "Running", phase: null, cells: ["box"], card: {git: {ahead: null, behind: null}, cpu: {percent: null, limit_cores: null, load_level: "ok"}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok"}, sessions}} as never]}]})
         dashboard.state.view = view([{agent: "claude", state: "waiting", session_id: "two", title: "Needs answer", activity_age_seconds: 2}])
         const router = createRouter({history: createMemoryHistory(), routes: [{path: "/", component: {template: "<div />"}}, {path: "/:prefix/:agent/:sessionId", name: "session", component: {template: "<div />"}}]})
         if (!router.hasRoute("container")) router.addRoute({path: "/containers/:name", name: "container", component: {template: "<div />"}})
@@ -556,7 +556,7 @@ describe("Quick settings", () => {
         settings.displayProfile = "eink"
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         seedContextMenus(dashboard)
-        const snapshot = () => ({seq: 1, gathered_at: "", columns: [], repos: [{prefix: "repo", containers: [{name: "box", short_name: "box", state: "Running", phase: null, cells: ["box"], card: {git: {ahead: null, behind: null}, cpu: {percent: null, limit_cores: null, load_level: "ok"}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok"}, sessions: [{agent: "claude", state: "idle", session_id: "one", title: "Task", activity_age_seconds: 4}]}} as never]}]})
+        const snapshot = () => ({seq: 1, gathered_at: "", stale: false, stale_reason: null, columns: [], repos: [{prefix: "repo", containers: [{name: "box", short_name: "box", state: "Running", phase: null, cells: ["box"], card: {git: {ahead: null, behind: null}, cpu: {percent: null, limit_cores: null, load_level: "ok"}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok"}, sessions: [{agent: "claude", state: "idle", session_id: "one", title: "Task", activity_age_seconds: 4}]}} as never]}]})
         dashboard.state.view = snapshot()
         const router = createRouter({history: createMemoryHistory(), routes: [{path: "/", component: {template: "<div />"}}, {path: "/:prefix/:agent/:sessionId", name: "session", component: {template: "<div />"}}]})
         if (!router.hasRoute("container")) router.addRoute({path: "/containers/:name", name: "container", component: {template: "<div />"}})
@@ -707,7 +707,7 @@ describe("Quick settings", () => {
             const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
             seedContextMenus(dashboard)
             const sessions = [{agent: "claude", state: "idle", session_id: "one", title: "First", activity_age_seconds: 4}]
-            dashboard.state.view = {seq: 1, gathered_at: "", columns: [], repos: [{prefix: "repo", containers: [{name: "box", short_name: "box", state: "Running", phase: null, cells: ["box"], card: {git: {ahead: null, behind: null}, cpu: {percent: null, limit_cores: null, load_level: "ok"}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok"}, sessions}} as never]}]}
+            dashboard.state.view = {seq: 1, gathered_at: "", stale: false, stale_reason: null, columns: [], repos: [{prefix: "repo", containers: [{name: "box", short_name: "box", state: "Running", phase: null, cells: ["box"], card: {git: {ahead: null, behind: null}, cpu: {percent: null, limit_cores: null, load_level: "ok"}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok"}, sessions}} as never]}]}
             const router = createRouter({history: createMemoryHistory(), routes: [{path: "/", component: {template: "<div />"}}, {path: "/:prefix/:agent/:sessionId", name: "session", component: {template: "<div />"}}]})
             if (!router.hasRoute("container")) router.addRoute({path: "/containers/:name", name: "container", component: {template: "<div />"}})
             await router.push("/")

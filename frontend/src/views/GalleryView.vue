@@ -83,6 +83,8 @@ import BusyPill from "../components/ui/BusyPill.vue"
 import Skeleton from "../components/ui/Skeleton.vue"
 import NotificationMark from "../components/ui/NotificationMark.vue"
 import NotificationTime from "../components/ui/NotificationTime.vue"
+import {NOT_CONNECTED} from "../dashboard"
+import StaleNotice from "../components/ui/StaleNotice.vue"
 import Toast from "../components/ui/Toast.vue"
 import NotificationRowControls from "../components/NotificationRowControls.vue"
 import NotificationArchive from "../components/NotificationArchive.vue"
@@ -409,7 +411,7 @@ function galleryHostHistory(metric: string, receive: (reply: HostHistory) => voi
         : {...base, samples: HOST_HISTORY_SAMPLES, cpus: [{at: HOST_HISTORY_SAMPLES[0]!.at, value: 8}]})
     return () => {}
 }
-const GALLERY_VIEW: FrontPageView = {seq: 1, gathered_at: '2026-12-01', repos: BREADCRUMB_FAMILY_REPOS, columns: TABLE_COLUMNS, host: HOST_SAMPLE}
+const GALLERY_VIEW: FrontPageView = {seq: 1, gathered_at: '2026-12-01', stale: false, stale_reason: null, repos: BREADCRUMB_FAMILY_REPOS, columns: TABLE_COLUMNS, host: HOST_SAMPLE}
 const EMPTY_DETAILS: ContainerDetailsView = {...DETAILS_SAMPLE, name: 'sample-stopped', base_image: null, uptime_seconds: null,
     card: {...DETAILS_SAMPLE.card, fresh_tokens: null, cache_read_tokens: null, sessions: [], cpu: {percent: null, limit_cores: null, load_level: 'ok'},
         memory: {used_bytes: null, limit_bytes: null, load_level: 'ok'}, git: {ahead: null, behind: null}, pr: null, inbox_unread: null, warnings: [], network: null}, history: []}
@@ -809,6 +811,16 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         <p>Busy data, a running operation, an open conflict, nothing known, nothing applicable, and a child awaiting readings.</p>
                         <GalleryDashboard :view="GALLERY_VIEW" :menus="{}" :cards="FIXED_CARD_ACTIONS" :sections="CONTEXT_MENU_SECTIONS" :settings="GALLERY_VIEW_SETTINGS">
                             <ul class="rows"><ContainerCard v-for="sample in FIXED_CARD_SAMPLES" :key="sample.name" :row="sample" prefix="sample" :child-marker="!!sample.child" /></ul>
+                        </GalleryDashboard>
+                    </div>
+
+                    <div class="group" data-group="stale-state">
+                        <h3 class="group-title">Last known state</h3>
+                        <p>The card keeps its readings, places and views; its boundary is dashed and its runs are closed with the reason.</p>
+                        <StaleNotice :reason="NOT_CONNECTED" />
+                        <StaleNotice reason="refresh failed: incus is not responding" />
+                        <GalleryDashboard :view="{...GALLERY_VIEW, stale: true, stale_reason: 'refresh failed: incus is not responding'}" :menus="{}" :cards="FIXED_CARD_ACTIONS" :sections="CONTEXT_MENU_SECTIONS" :settings="GALLERY_VIEW_SETTINGS">
+                            <ul class="rows"><ContainerCard v-for="(sample, index) in FIXED_CARD_SAMPLES.slice(0, 2)" :key="sample.name" :row="sample" prefix="sample" :context="index === 1" /></ul>
                         </GalleryDashboard>
                     </div>
 

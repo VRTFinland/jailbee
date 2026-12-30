@@ -17,7 +17,8 @@
 // CardExceptions.egress_known and loose_expiry_known; ActionMenus.card; CardGit.applicable, wt, target_missing,
 // predicted_conflict, unmerged and in_progress; the warning kind "unresolved";
 // ContainerCardData.context_session and outbox_pending; ContainerJob.kind, phase and
-// error; ContainerRow.waiting_child_count, error_child_count, unknown_child_count.
+// error; ContainerRow.waiting_child_count, error_child_count, unknown_child_count;
+// FrontPageView.stale and stale_reason.
 export const PROTOCOL_VERSION = 84
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
@@ -476,6 +477,10 @@ export interface QuotaRow {agent: string; account: string; display_label: string
 export interface FrontPageView {
     seq: number
     gathered_at: string
+    /** Retained state: the service that gathers it is lost or failing. Nothing may be run from it. */
+    stale: boolean
+    /** Why the state is stale, in words; null while it is current. */
+    stale_reason: string | null
     quota?: QuotaRow[]
     columns: ColumnHead[]
     repos: RepoRow[]

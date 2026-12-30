@@ -28,6 +28,7 @@ async function popup(level: 'global' | 'repository' | 'container' | 'session', a
     ]})
     await router.push(at)
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.connected = true
     const run = vi.spyOn(dashboard, 'runMenuItem')
     const sibling = repo.containers[1]!
     dashboard.state.actionMenus[sibling.name] = [{id: 'sibling-action', label: 'Sibling action', section: '', danger: false}]

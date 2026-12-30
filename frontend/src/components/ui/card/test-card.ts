@@ -24,7 +24,7 @@ export function testDashboard() {
     dashboard.start()
     socket.onConnectionChange?.(true)
     socket.onMessage({type: "hello", v: PROTOCOL_VERSION, device_name: "browser", view_timeout_seconds: 70} as ServerMessage)
-    return {dashboard, sent, receive: (message: object) => socket.onMessage(message as ServerMessage)}
+    return {dashboard, sent, receive: (message: object) => socket.onMessage(message as ServerMessage), connection: (up: boolean) => socket.onConnectionChange?.(up)}
 }
 
 export const cardRow = (overrides: ContainerOverrides = {}): ContainerRow => container("alpha-one", "alpha", overrides)

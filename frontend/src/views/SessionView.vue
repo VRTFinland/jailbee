@@ -1486,7 +1486,7 @@ watch(
         </TitleBar>
         <SessionContainerCard :container="sessionContainer" @constrained="cardConstrained = $event" />
         <div class="page">
-            <p v-if="dashboard && !dashboard.state.connected" class="notice ui-notice">Connecting…</p>
+            <p v-if="dashboard && !dashboard.state.connected && !dashboard.staleReason" class="notice ui-notice">Connecting…</p>
             <p v-if="error" class="notice ui-notice">{{ error }}</p>
             <p v-else-if="transcript === null" class="muted">Loading…</p>
             <template v-else>

@@ -20,7 +20,7 @@ import {CONTEXT_SAMPLES} from './ui/context-samples'
 
 const view: FrontPageView = {
     seq: 1,
-    gathered_at: "2026-11-21T12:00:00Z",
+    gathered_at: "2026-11-21T12:00:00Z", stale: false, stale_reason: null,
     columns: [
         {name: "name", header: "NAME"},
         {name: "state", header: "ST"},

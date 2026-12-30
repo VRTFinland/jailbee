@@ -20,7 +20,7 @@ function row(name: string, state = "Running"): ContainerRow {
 }
 const view: FrontPageView = {
     seq: 1,
-    gathered_at: "2026-12-15T12:00:00Z",
+    gathered_at: "2026-12-15T12:00:00Z", stale: false, stale_reason: null,
     columns: [{name: "name", header: "NAME"}, {name: "state", header: "ST"}],
     repos: [{prefix: "alpha", containers: [row("alpha-1"), row("alpha-2", "Stopped"), row("alpha-3"), row("alpha-4")]}],
 }
@@ -32,6 +32,7 @@ async function setup(layout: "list" | "cards" = "list", targets = ["alpha-3", "a
     let handlers!: SocketHandlers
     const send = vi.fn((_message: ClientMessage) => true)
     const dashboard = new Dashboard((h): SocketLike => { handlers = h; return {start() {}, stop() {}, send} })
+    dashboard.state.connected = true
     dashboard.start()
     handlers.onMessage({type: "action_menus", v: PROTOCOL_VERSION, disabled: false})
     const wrapper = mount(RepoList, {attachTo: document.body, props: {view, layout, cursor: null},

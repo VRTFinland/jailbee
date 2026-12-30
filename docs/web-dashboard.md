@@ -930,6 +930,15 @@ command. Failures and their logs remain available in Notifications after
 reconnecting. Closing the browser never aborts a running action or answers its
 question.
 
+When the browser loses its connection, or the web server loses the service that
+gathers the state, the dashboard keeps the last known values in place. A notice
+says that they are not up to date and why, and cards get a dashed border. Until
+current state arrives, actions are disabled in card shortcuts, menus, the
+selection bar and dialogs, and the server refuses them as well; links, details and
+histories stay usable. An open connection alone does not enable them again, and
+nothing you tried meanwhile is sent afterwards. Permissions and repository scope
+are checked again when you repeat the action.
+
 Shift-click, Ctrl-click or long-press a card to enter selection mode. Click to
 toggle cards, Shift-click to select a range, then choose a bulk action from
 the bottom bar. Selected cards have a filled check circle and a primary outline,

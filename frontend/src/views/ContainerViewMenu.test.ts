@@ -28,6 +28,7 @@ async function mountWithMenu(containers: Record<string, ActionMenuEntry[]>, disa
         return {start() {}, stop() {}, send}
     })
     dashboard.start()
+    handlers.onConnectionChange?.(true)
     handlers.onMessage({type: "action_menus", v: PROTOCOL_VERSION, disabled, sections: MENU_SECTIONS, containers: Object.fromEntries(Object.entries(containers).map(([name, items]) => [name, containerMenuItems(name, "alpha", items)]))})
     const view = structuredClone(samples.front_pages.agent_sessions) as FrontPageView
     view.repos[0]!.containers[0]!.name = "alpha-1"

@@ -127,7 +127,7 @@ provideCard(() => props.row, {
 <template>
     <CardDensityRow v-if="density === 'row'" :row="row" :metric="metric" :scale="metricScale" @navigate="emit('navigate')" />
     <CardMenuRow v-else-if="breadcrumb" :row="row" :current="current" :expanded="expanded" :working="workLabel" @open="emit('open', $event)" />
-    <li v-else class="row card list-row ui-state-layer ui-card-targets" :class="{nested: row.depth > 0, orchestrator: row.orchestrator, compact, ineligible, reader, selected}"
+    <li v-else class="row card list-row ui-state-layer ui-card-targets" :class="{nested: row.depth > 0, orchestrator: row.orchestrator, compact, ineligible, reader, selected, stale: !!dashboard?.staleReason}"
         :aria-disabled="ineligible || undefined" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
         :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
         @click.capture="clickCard" @pointerdown.capture="pointerDown" @pointermove="movePress" @pointerup="cancelPress" @pointercancel="cancelPress" @pointerleave="cancelPress" @contextmenu="contextMenu">
@@ -235,12 +235,18 @@ button.card-surface { width: 100%; height: 100%; margin: 0; padding: 0; border: 
 .card:has([data-interactive]:is(:hover, :focus-visible))::before { opacity: 0; }
 /* The orchestrator stands out with an accent border and a faint accent tint. Children stay neutral. */
 .card.orchestrator { border-color: var(--md-primary); background: color-mix(in srgb, var(--md-primary-container) 35%, var(--md-surface-container-lowest)); }
+/* Last known values: the boundary says so without moving anything inside it. */
+.card.stale { border-style: dashed; border-color: var(--md-outline); }
 .card.ineligible > * { opacity: var(--md-disabled-content-opacity); }
 .card.selected { outline: var(--md-focus-ring-width) solid var(--md-primary); outline-offset: calc(-1 * var(--md-focus-ring-width)); background: var(--md-primary-container); color: var(--md-on-primary-container); }
 @scope ([data-profile="eink"]) to ([data-profile]) {
     .card[data-context] { border-style: dashed; }
+    /* Every card is dashed now; the context keeps its own mark. */
+    .card.stale[data-context] { border-style: dotted; }
 }
 @scope ([data-theme="eink"]) to ([data-theme]) {
     .card[data-context] { border-style: dashed; }
+    /* Every card is dashed now; the context keeps its own mark. */
+    .card.stale[data-context] { border-style: dotted; }
 }
 </style>

@@ -101,7 +101,7 @@ export function repoGroup(prefix: string, ...containers: ContainerRow[]): RepoRo
  * rows follow the server for agentless containers: Running ones are visible
  * under "running", none under "active".
  */
-export function snapshotOf(groups: RepoRow[] = [], {seq = 1, columns}: {seq?: number; columns?: FrontPageView["columns"]} = {}): FrontPage {
+export function snapshotOf(groups: RepoRow[] = [], {seq = 1, columns, stale = null}: {seq?: number; columns?: FrontPageView["columns"]; /** Why the state is retained. */ stale?: string | null} = {}): FrontPage {
     const rows = groups.flatMap(group => group.containers)
     const filter = (visible: Set<string>) => {
         const hidden = rows.filter(row => !visible.has(row.name))
@@ -129,6 +129,8 @@ export function snapshotOf(groups: RepoRow[] = [], {seq = 1, columns}: {seq?: nu
         recent_repositories: [],
         recent_containers: {},
         seq,
+        stale: stale !== null,
+        stale_reason: stale,
     }
     return {type: "front_page", v: PROTOCOL_VERSION, view}
 }

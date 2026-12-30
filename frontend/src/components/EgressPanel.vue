@@ -4,6 +4,7 @@ import {useDashboard} from '../dashboard'
 import type {ActionMenuItem, EgressRow} from '../protocol'
 import Button from './ui/Button.vue'
 import ListRow from './ui/ListRow.vue'
+import StaleNotice from './ui/StaleNotice.vue'
 const props = defineProps<{name: string}>()
 const emit = defineEmits<{launched: []}>()
 const dashboard = useDashboard()
@@ -27,6 +28,7 @@ function load() {
     }) ?? (() => {})
 }
 function run(item: ActionMenuItem) {
+    if (dashboard?.mutationsBlocked) return
     dashboard?.runMenuItem(item.id)
     emit('launched')
     // The shared action queue and command prompt own the mutation and its input.
@@ -46,11 +48,12 @@ onBeforeUnmount(() => cancel())
         <p v-else-if="!rows.length">No egress rules in this scope.</p>
         <ul v-else>
                 <ListRow v-for="(row, index) in rows" :key="index" :title="row.entry" :secondary="`${row.source === 'container' ? 'Container' : 'Repository · read-only'} · ${row.source}${row.redundant ? ' · redundant' : ''}`" wrap>
-                    <template #trailing><Button v-if="row.remove" variant="text" :aria-label="`Remove ${row.entry}`" @click="run(row.remove)">Remove</Button></template>
+                    <template #trailing><Button v-if="row.remove" variant="text" :disabled="!!dashboard?.mutationsBlocked" :aria-label="`Remove ${row.entry}`" @click="run(row.remove)">Remove</Button></template>
                 </ListRow>
         </ul>
-        <Button v-if="add" variant="tonal" @click="run(add)">Add rule</Button>
+        <Button v-if="add" variant="tonal" :disabled="!!dashboard?.mutationsBlocked" @click="run(add)">Add rule</Button>
         <Button variant="text" @click="load">Refresh rules</Button>
+        <StaleNotice v-if="dashboard?.staleReason" role="status" :reason="dashboard.staleReason" />
     </section>
 </template>
 <style scoped>

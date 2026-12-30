@@ -493,6 +493,9 @@ container: up to two Start/Restart/Stop controls in that priority and a More men
 for the rest, with Destroy last and dangerous. Eligibility changes (including
 alias, network, outbox, host-bound commits and mount mode) refresh shared actions;
 reconnect retries the current selection even with unchanged rows.
+While the browser or the web server has lost the current state, the dashboard
+shows the last known values with a notice and dashed cards. Actions are disabled
+and refused by the server until current state arrives; they are never replayed.
 
 The ⋮ menu button carries action state (a running ring, a dot for the most
 severe unread state), and the menu itself is the notification list: rows grouped

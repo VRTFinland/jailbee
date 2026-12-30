@@ -621,6 +621,7 @@ it('opens scoped egress rules from the breadcrumb card menu and sends remove/add
     expect(panel.text()).toContain('disconnected')
     expect(panel.text()).not.toContain('extra.example')
     handlers.onConnectionChange?.(true)
+    handlers.onMessage({type: 'front_page', v: PROTOCOL_VERSION, view: {...view, seq: view.seq + 1}})
     await flushPromises()
     const retry = sent.filter(m => m.type === 'get_action_view').at(-1)!
     handlers.onMessage({type: 'action_view', v: PROTOCOL_VERSION, request_id: retry.request_id, error: null, add: null, rows: [

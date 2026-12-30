@@ -12,8 +12,9 @@ const props = defineProps<{
     cards?: Record<string, QuickAction[]>
 }>()
 const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+// The view last: a stale one closes the runs of the menus already there.
 Object.assign(dashboard.state, {
-    view: props.view, actionMenus: props.menus, cardActions: props.cards ?? {}, menuSections: props.sections, viewSettings: props.settings,
+    connected: true, actionMenus: props.menus, cardActions: props.cards ?? {}, menuSections: props.sections, viewSettings: props.settings, view: props.view,
 })
 provide(DASHBOARD, dashboard)
 </script>

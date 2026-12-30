@@ -48,6 +48,7 @@ const notice = (fields: Partial<UserNotification>): UserNotification => ({key: '
 async function sheet(setup: (dashboard: Dashboard) => void = () => {}, openArchive = true, router?: ReturnType<typeof createAppRouter>) {
     const sent: {type: string; [key: string]: unknown}[] = []
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send(message) { sent.push(message as never) }}))
+    dashboard.state.connected = true
     dashboard.start()
     dashboard.state.actionsDisabled = false
     dashboard.state.actionEntries = [done, failed, running]
@@ -272,7 +273,7 @@ describe("Notifications in the quick-settings menu", () => {
             dashboard.state.actionEntries = []
             dashboard.state.commandQuestions = []
             dashboard.state.actionMenus = menus
-            dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'alpha', containers: [
+            dashboard.state.view = {seq: 1, gathered_at: '', stale: false, stale_reason: null, columns: [], repos: [{prefix: 'alpha', containers: [
                 container('alpha-live', {label: 'autostart:services#2', failed: false}),
                 container('alpha-dead', {label: 'creating (dead)', failed: true}),
                 container('alpha-idle', null),

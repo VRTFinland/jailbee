@@ -20,6 +20,7 @@ it('keeps container commands on the compact card and displays their shared confi
     let handlers!: SocketHandlers
     const sent: ClientMessage[] = []
     const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send: message => { sent.push(message) }} })
+    dashboard.state.connected = true
     dashboard.start()
     const items = [
         {id: 'opaque-stop', label: 'Stop', section: '', danger: true},

@@ -151,6 +151,11 @@ details, pinned menu headers and the session reader show the same card; embedded
 retain the full container action menu, including applicable ancestors.
 _Avoid_: compact card (an entry in a menu is a menu row, not a card)
 
+**Last known state**:
+What a dashboard shows after it lost the current state: the same values in the
+same places, marked as not up to date. Nothing can be run from it.
+_Avoid_: Offline mode, cached state
+
 **Sync target**:
 The reference a container's committed changes and commit counts are compared
 against; chosen automatically from its orchestrator (for an orchestrated

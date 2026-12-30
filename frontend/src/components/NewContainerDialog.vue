@@ -5,6 +5,7 @@ import {useDashboard} from '../dashboard'
 import Button from './ui/Button.vue'
 import Dialog from './ui/Dialog.vue'
 import Field from './ui/Field.vue'
+import StaleNotice from './ui/StaleNotice.vue'
 
 const props = defineProps<{prefix: string}>()
 const emit = defineEmits<{close: []}>()
@@ -28,7 +29,7 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => controller.abort())
 
-const canSubmit = computed(() => ready.value && !pending.value && !!branch.value.trim() && !!base.value.trim())
+const canSubmit = computed(() => ready.value && !pending.value && !dashboard?.mutationsBlocked && !!branch.value.trim() && !!base.value.trim())
 function message(reason: unknown): string {
     if (reason instanceof ApiError && reason.detail) return reason.detail
     return reason instanceof Error ? reason.message : String(reason)
@@ -69,6 +70,7 @@ async function submit() {
             <div v-if="error" role="alert" class="new-container-error">
                 {{ error }}
             </div>
+            <StaleNotice v-if="dashboard?.staleReason" role="status" :reason="dashboard.staleReason" />
         </form>
         <template #actions>
             <Button :disabled="pending" @click="emit('close')">Cancel</Button>

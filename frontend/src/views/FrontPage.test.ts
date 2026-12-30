@@ -18,7 +18,7 @@ import {orchestrationView, MENU_SECTIONS} from "../test-fixtures"
 function viewWith(name: string, seq: number): FrontPageView {
     return {
         seq,
-        gathered_at: "2026-11-21T12:00:00Z",
+        gathered_at: "2026-11-21T12:00:00Z", stale: false, stale_reason: null,
         columns: [{name: "name", header: "NAME"}],
         repos: [{prefix: "alpha", containers: [{name, short_name: name, agent: null, state: "Running", phase: null, depth: 0, orchestrator: false, child_count: 0, child: null, cells: [name]}]}],
     }

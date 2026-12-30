@@ -36,6 +36,8 @@ export function useMountActions(name: () => string, open: Ref<boolean>) {
         if (!container.value) return dashboard?.state.view ? "Container is no longer available." : "Waiting for container state."
         return container.value.state === "Running" ? null : "Container is not running."
     })
+    /** Why nothing may be changed although the container itself allows it. */
+    const stale = computed(() => dashboard?.staleReason ?? null)
     const actions = useConfirmedActions<boolean>(name, "Mount action failed.")
     const deadline = useDeadline()
     const known = computed(() => facts.value?.mounts_known !== false)
@@ -76,7 +78,7 @@ export function useMountActions(name: () => string, open: Ref<boolean>) {
 
     /** Attach a kind, or give an attached one a new time limit: the command asks for the duration. */
     function attach(mount: LiveMount) {
-        if (!mount.attach || notice.value) return
+        if (!mount.attach || notice.value || dashboard?.mutationsBlocked) return
         const before = live.value.get(mount.kind)
         const was = deadline(before?.seconds_left)
         void actions.run(mount.kind, {...mount.attach, label: `${before?.attached ? "Extend" : "Mount"} ${mount.kind}`}, {
@@ -89,9 +91,9 @@ export function useMountActions(name: () => string, open: Ref<boolean>) {
         })
     }
     function detach(mount: LiveMount) {
-        if (!mount.detach || notice.value) return
+        if (!mount.detach || notice.value || dashboard?.mutationsBlocked) return
         void actions.run(mount.kind, mount.detach, {value: false, confirmed: () => live.value.get(mount.kind)?.attached === false,
             unconfirmed: "Mount change was not confirmed. Showing current state."})
     }
-    return {mounts, notice, loading, error, pending: actions.pending, failures: actions.failures, attach, detach}
+    return {mounts, notice, stale, loading, error, pending: actions.pending, failures: actions.failures, attach, detach}
 }

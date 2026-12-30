@@ -13,7 +13,7 @@ describe('quick settings quota', () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         const claude = quota('claude', 'primary', 42)
         const codex = quota('codex', 'work', 8)
-        dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [], quota: [claude, codex]} as FrontPageView
+        dashboard.state.view = {seq: 1, gathered_at: '', stale: false, stale_reason: null, columns: [], repos: [], quota: [claude, codex]} as FrontPageView
         const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
         await router.push('/')
         const wrapper = mount(QuickSettings, {attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
@@ -34,7 +34,7 @@ describe('quick settings quota', () => {
             receive({type: 'action_view', v: 46, request_id: 'quota', rows: [quota('codex', 'fresh', 42)] as never, error: null, add: null})
             return () => {}
         })
-        dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [], quota: []} as FrontPageView
+        dashboard.state.view = {seq: 1, gathered_at: '', stale: false, stale_reason: null, columns: [], repos: [], quota: []} as FrontPageView
         const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
         await router.push('/')
         const wrapper = mount(QuickSettings, {attachTo: document.body, props: {context: 'container', container: 'box'}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
@@ -49,7 +49,7 @@ describe('quick settings quota', () => {
     it('schedules expiry only for a current warning and cancels it on removal', async () => {
         vi.useFakeTimers()
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
-        dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [], quota: []} as FrontPageView
+        dashboard.state.view = {seq: 1, gathered_at: '', stale: false, stale_reason: null, columns: [], repos: [], quota: []} as FrontPageView
         const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
         await router.push('/')
         const wrapper = mount(QuickSettings, {props: {context: 'container', container: 'box'}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
@@ -81,7 +81,7 @@ describe('quick settings quota', () => {
         const current = {...quota('claude', 'current', 90), containers: ['alpha-box']}
         current.windows[0]!.resets_at = new Date(Date.now() + 2000).toISOString()
         const other = {...quota('codex', 'other', 95), containers: ['beta-box']}
-        dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'alpha', containers: [{name: 'alpha-box'}]}], quota: [other, current]} as unknown as FrontPageView
+        dashboard.state.view = {seq: 1, gathered_at: '', stale: false, stale_reason: null, columns: [], repos: [{prefix: 'alpha', containers: [{name: 'alpha-box'}]}], quota: [other, current]} as unknown as FrontPageView
         const router = createRouter({history: createMemoryHistory(), routes: [{path: '/repos/:prefix', name: 'repo', component: {template: '<div />'}}]})
         await router.push('/repos/alpha')
         const wrapper = mount(QuickSettings, {props: {context: 'containers'}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
@@ -94,7 +94,7 @@ describe('quick settings quota', () => {
     })
     it('shows all accounts across repository navigation', async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
-        dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'alpha', containers: [{name: 'alpha-box', agent: null, state: 'Running'}]}, {prefix: 'beta', containers: [{name: 'beta-box', agent: null, state: 'Running'}]}], quota: [{...quota('claude', 'other', 20), containers: ['beta-box']}, {...quota('codex', 'local', 30), containers: ['alpha-box']}]} as unknown as FrontPageView
+        dashboard.state.view = {seq: 1, gathered_at: '', stale: false, stale_reason: null, columns: [], repos: [{prefix: 'alpha', containers: [{name: 'alpha-box', agent: null, state: 'Running'}]}, {prefix: 'beta', containers: [{name: 'beta-box', agent: null, state: 'Running'}]}], quota: [{...quota('claude', 'other', 20), containers: ['beta-box']}, {...quota('codex', 'local', 30), containers: ['alpha-box']}]} as unknown as FrontPageView
         const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', name: 'front', component: {template: '<div />'}}, {path: '/repos/:prefix', name: 'repo', component: {template: '<div />'}}]})
         await router.push('/repos/alpha')
         const wrapper = mount(QuickSettings, {attachTo: document.body, props: {context: 'containers'}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
@@ -116,7 +116,7 @@ describe('quick settings quota', () => {
     })
     it('uses quota membership rather than a child runner description', async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
-        dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'repo', containers: [{name: 'box', agent: null, state: 'Running', child: {runner: 'claude-jb -P codex --model opus'}}]}], quota: [quota('codex', 'work', 90)]} as unknown as FrontPageView
+        dashboard.state.view = {seq: 1, gathered_at: '', stale: false, stale_reason: null, columns: [], repos: [{prefix: 'repo', containers: [{name: 'box', agent: null, state: 'Running', child: {runner: 'claude-jb -P codex --model opus'}}]}], quota: [quota('codex', 'work', 90)]} as unknown as FrontPageView
         const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
         await router.push('/')
         const wrapper = mount(QuickSettings, {props: {context: 'container', container: 'box'}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
@@ -126,7 +126,7 @@ describe('quick settings quota', () => {
     })
     it('shows all accounts in order without a current account when session container is unknown', async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
-        dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [], quota: [quota('claude', 'first', 95), quota('codex', 'second', 30)]} as FrontPageView
+        dashboard.state.view = {seq: 1, gathered_at: '', stale: false, stale_reason: null, columns: [], repos: [], quota: [quota('claude', 'first', 95), quota('codex', 'second', 30)]} as FrontPageView
         const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
         await router.push('/')
         const wrapper = mount(QuickSettings, {attachTo: document.body, props: {context: 'session', session: {agent: 'claude', models: [], id: 's'}}, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
@@ -142,7 +142,7 @@ describe('quick settings quota', () => {
     it('shows the session account and marks a 90 percent window', async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         dashboard.state.view = {
-            seq: 1, gathered_at: '', columns: [],
+            seq: 1, gathered_at: '', stale: false, stale_reason: null, columns: [],
             repos: [{prefix: 'repo', containers: [{name: 'box', card: {sessions: [{agent: 'claude', session_id: 's', quota_account: ['codex', 'work', null]}]}} as never]}],
             quota: [quota('claude', 'other', 95), quota('codex', 'default-profile', 99), {...quota('codex', 'work', 90), containers: []}],
         }

@@ -9,6 +9,7 @@ import MountsDialog from "./components/MountsDialog.vue"
 import ActionToasts from "./components/ActionToasts.vue"
 import Button from "./components/ui/Button.vue"
 import Dialog from "./components/ui/Dialog.vue"
+import StaleNotice from "./components/ui/StaleNotice.vue"
 import {fetchServerMode, getToken} from "./api"
 import {useRoute, useRouter} from "vue-router"
 import {useDashboard} from "./dashboard"
@@ -390,9 +391,10 @@ onBeforeUnmount(() => {
         description="This deletes the selected containers and their uncommitted work, and stops any creation still in progress."
         close-label="Cancel destroy" @update:open="open => { if (!open) dashboard?.finishDestroyConfirmation(false) }">
         <p v-if="destroyTargets.length > 1">{{ destroyTargets.join(', ') }}</p>
+        <StaleNotice v-if="dashboard?.staleReason" role="status" :reason="dashboard.staleReason" />
         <template #actions>
             <Button variant="text" @click="dashboard?.finishDestroyConfirmation(false)">Cancel</Button>
-            <Button variant="danger" @click="dashboard?.finishDestroyConfirmation(true)">Destroy</Button>
+            <Button variant="danger" :disabled="!!dashboard?.mutationsBlocked" @click="dashboard?.finishDestroyConfirmation(true)">Destroy</Button>
         </template>
     </Dialog>
     <Dialog :open="settingsOpen" title="Settings" placement="drawer" close-label="Close settings" preserve-scroll

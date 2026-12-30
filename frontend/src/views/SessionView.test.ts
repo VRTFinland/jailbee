@@ -239,7 +239,7 @@ describe("SessionView", () => {
     it('shows all quota accounts without a current account when the session container is unknown', async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         const row = {agent: 'claude', account: 'first', display_label: 'first', group: null, repos: ['alpha'], containers: ['box'], observed_at: new Date().toISOString(), windows: []}
-        dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [], quota: [row, {...row, agent: 'codex', account: 'second', display_label: 'second'}]}
+        dashboard.state.view = {seq: 1, gathered_at: '', stale: false, stale_reason: null, columns: [], repos: [], quota: [row, {...row, agent: 'codex', account: 'second', display_label: 'second'}]}
         const {wrapper} = await mountSession(vi.fn<typeof fetch>(async () => jsonResponse(200, transcript)), dashboard, undefined, null)
         await wrapper.get('button.quota-limits').trigger('mouseenter')
         await flushPromises()
@@ -251,7 +251,7 @@ describe("SessionView", () => {
     it.each([['claude', 'codex'], ['codex', 'claude'], [null, 'claude']])('uses the gathered account rather than display profile %s and refreshes on hover', async (profile, quotaAgent) => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         const row = {agent: quotaAgent!, account: 'session-work', display_label: 'session-work', group: null, repos: ['alpha'], containers: [], observed_at: new Date().toISOString(), windows: [{name: 'seven_day', used_percentage: 42, resets_at: '2099-01-01T00:00:00Z'}]}
-        dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [
+        dashboard.state.view = {seq: 1, gathered_at: '', stale: false, stale_reason: null, columns: [], repos: [
             {prefix: 'alpha', containers: [{name: 'box', card: {sessions: [{agent: 'claude', session_id: 's-1', quota_account: [quotaAgent, 'session-work', null]}]}} as never]},
         ], quota: [{...row, agent: quotaAgent === 'codex' ? 'claude' : 'codex', account: 'other-agent', display_label: 'other-agent', containers: ['box']}, {...row, account: 'other-box', display_label: 'other-box', containers: ['elsewhere']}, row]}
         const cancel = vi.fn()
@@ -274,7 +274,7 @@ describe("SessionView", () => {
     it("uses only the current session's matching live state age in the status trigger", async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         const session = {agent: "claude", session_id: "s-1", state: "busy", activity_age_seconds: 1, state_age_seconds: 181}
-        dashboard.state.view = {seq: 1, gathered_at: "", columns: [], repos: [
+        dashboard.state.view = {seq: 1, gathered_at: "", stale: false, stale_reason: null, columns: [], repos: [
             {prefix: "other", containers: [{name: "other-box", card: {sessions: [{...session, state_age_seconds: 900}]}} as never]},
             {prefix: "alpha", containers: [{name: "alpha-box", card: {sessions: [
                 {...session, agent: "codex", state_age_seconds: 700},

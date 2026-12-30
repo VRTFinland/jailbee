@@ -18,7 +18,7 @@ export function orchestrationView(): FrontPageView {
     const base = {agent: null, state: "Running", phase: null,
         depth: 0, orchestrator: false, child_count: 0, child: null}
     return {
-        seq: 1, gathered_at: "2026-11-21T12:00:00Z",
+        seq: 1, gathered_at: "2026-11-21T12:00:00Z", stale: false, stale_reason: null,
         columns: [{name: "name", header: "NAME"}],
         repos: [{prefix: "alpha", containers: [
             {...base, name: "alpha-orch", short_name: "orch", cells: ["orch"], orchestrator: true, child_count: 2},

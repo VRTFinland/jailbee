@@ -665,7 +665,8 @@ describe("App", () => {
         const {wrapper, router, sockets} = await mountAt('/')
         const socket = sockets[0]
         const push = socket.handlers.onMessage
-        push({type: 'front_page', v: 17, view: {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'alpha', containers: []}]}})
+        socket.handlers.onConnectionChange?.(true)
+        push({type: 'front_page', v: 17, view: {seq: 1, gathered_at: '', stale: false, stale_reason: null, columns: [], repos: [{prefix: 'alpha', containers: []}]}})
         push({type: 'action_menus', v: 17, disabled: false, repositories: {alpha: [{id: 'new-alpha', label: 'New container…', section: '', danger: false, context: 'repository', target: 'repo:alpha'}]}})
         vi.mocked(fetch).mockImplementation(async (input, options) => {
             if (input !== '/api/repos/alpha/new-container') return new Response('{}', {status: 404})
@@ -794,6 +795,7 @@ describe("App", () => {
         const {wrapper, sockets} = await mountAt('/')
         const socket = sockets[0]
         const push = socket.handlers.onMessage
+        socket.handlers.onConnectionChange?.(true)
         push({type: 'action_menus', v: 16, disabled: false})
         push({type: 'action_state', v: 16, entries: [
             {entry_id: 1, argv: ['restart', 'alpha'], target: 'alpha', origin: 'Terminal dashboard', transport: 'none', state: 'running', finished: false, output: 'first\n'},
@@ -869,6 +871,7 @@ describe("App", () => {
         const {wrapper, sockets, dashboard} = await mountAt('/')
         const socket = sockets[0]
         const push = socket.handlers.onMessage
+        socket.handlers.onConnectionChange?.(true)
         push({type: 'action_menus', v: 16, disabled: false})
         dashboard.runMenuItem('restart')
         const request = socket.sent.find(m => m.type === 'run_menu_item')!
@@ -952,6 +955,7 @@ describe("App", () => {
         const {wrapper, sockets, dashboard} = await mountAt('/')
         const socket = sockets[0]
         const push = socket.handlers.onMessage
+        socket.handlers.onConnectionChange?.(true)
         push({type: 'action_menus', v: 16, disabled: false})
         const entry = {entry_id: 5, argv, target: 'alpha', origin: 'Phone', state: 'running', finished: false, output: 'Preparing\nfirst\nsecond\nthird\n'}
         // A shared entry alone never interrupts an observer.
@@ -998,6 +1002,7 @@ describe("App", () => {
         const {wrapper, sockets, dashboard} = await mountAt('/')
         const socket = sockets[0]
         const push = socket.handlers.onMessage
+        socket.handlers.onConnectionChange?.(true)
         push({type: 'action_menus', v: 16, disabled: false})
         dashboard.runMenuItem('output')
         const request = socket.sent.find(m => m.type === 'run_menu_item')!
@@ -1028,6 +1033,7 @@ describe("App", () => {
         const {wrapper, sockets, dashboard} = await mountAt('/')
         const socket = sockets[0]
         const push = socket.handlers.onMessage
+        socket.handlers.onConnectionChange?.(true)
         push({type: 'action_menus', v: 16, disabled: false})
         dashboard.runMenuItem('diff')
         const request = socket.sent.find(m => m.type === 'run_menu_item')!
@@ -1058,6 +1064,7 @@ describe("App", () => {
         const {wrapper, sockets, dashboard} = await mountAt('/')
         const socket = sockets[0]
         const push = socket.handlers.onMessage
+        socket.handlers.onConnectionChange?.(true)
         push({type: 'action_menus', v: 16, disabled: false})
         dashboard.runMenuItem('outbox')
         const request = socket.sent.find(m => m.type === 'run_menu_item')!
@@ -1113,6 +1120,7 @@ describe("App", () => {
         const {wrapper, sockets, dashboard} = await mountAt('/')
         const socket = sockets[0]
         const push = socket.handlers.onMessage
+        socket.handlers.onConnectionChange?.(true)
         push({type: 'action_menus', v: 16, disabled: false})
         dashboard.runMenuItem('diff')
         const request = socket.sent.find(m => m.type === 'run_menu_item')!
@@ -1137,6 +1145,7 @@ describe("App", () => {
         const {wrapper, sockets, dashboard} = await mountAt('/')
         const socket = sockets[0]
         const push = socket.handlers.onMessage
+        socket.handlers.onConnectionChange?.(true)
         push({type: 'action_menus', v: 16, disabled: false})
         dashboard.runMenuItem('logs')
         const request = socket.sent.find(m => m.type === 'run_menu_item')!
@@ -1161,7 +1170,7 @@ describe("App", () => {
         settings.containerFilter = 'all'
         const {wrapper, sockets} = await mountAt("/repos/alpha")
         const row = {agent: null, state: 'Running', phase: null, depth: 0, orchestrator: false, child_count: 0, child: null}
-        sockets[0].handlers.onMessage({type: 'front_page', v: PROTOCOL_VERSION, view: {seq: 1, gathered_at: '', columns: [{name: 'name', header: 'NAME'}],
+        sockets[0].handlers.onMessage({type: 'front_page', v: PROTOCOL_VERSION, view: {seq: 1, gathered_at: '', stale: false, stale_reason: null, columns: [{name: 'name', header: 'NAME'}],
             repos: [{prefix: 'alpha', containers: ['alpha-1', 'alpha-2'].map(name => ({...row, name, short_name: name, cells: [name]}))}]}})
         await flushPromises()
         // The card mover would take horizontal arrows too; the list leaves them alone.

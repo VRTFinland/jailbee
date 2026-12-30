@@ -70,6 +70,8 @@ export function useContainerRowGestures(
         actionOpen.value = true
     }
     watch(() => props.selecting, selecting => { if (selecting) actionOpen.value = false })
+    // A card that now stands for another container ends what was aimed at the old one.
+    watch(() => props.row.name, () => { cancelPress(); suppressClick = false; actionOpen.value = false }, {flush: 'sync'})
     onBeforeUnmount(cancelPress)
     return {actionOpen, actionPoint, selectClick, beginPress, movePress, cancelPress, contextMenu}
 }
