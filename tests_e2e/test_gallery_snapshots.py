@@ -712,9 +712,10 @@ def test_gallery_snapshot(
         overlay = page.get_by_role("dialog", name="Session breadcrumb", exact=True)
         overlay.get_by_role("button", name="Recent sessions", exact=True).click()
         submenu = overlay.locator("[data-submenu-level]").last
-        expect(submenu.get_by_role("button")).to_have_count(3 if width == 1280 else 4)
-        for state in ("waiting for you", "working", "idle"):
-            expect(submenu.get_by_role("img", name=state, exact=True)).to_be_visible()
+        # Four sessions, and the Back row where the menu is drawn in place.
+        expect(submenu.get_by_role("button")).to_have_count(4 if width == 1280 else 5)
+        for state, count in (("waiting for you", 1), ("working", 2), ("idle", 1)):
+            expect(submenu.get_by_role("img", name=state, exact=True)).to_have_count(count)
         # In-place capture includes the popover chrome and Back row.
         sample = submenu if width == 1280 else overlay
         slug = "open-breadcrumb-recent-sessions"
