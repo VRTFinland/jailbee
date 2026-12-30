@@ -145,13 +145,16 @@ def test_live_activity_and_tokens_keep_existing_targets(
     server.push(snapshot_of(repo_group("work", working)))
     expect(card.get_by_text("Creating · cloning", exact=True)).to_be_visible()
     assert rect(name) == pytest.approx(before_name, abs=0.1)
+    server.push(snapshot_of(repo_group("work", row)))
+    expect(card.get_by_text("Creating · cloning", exact=True)).to_have_count(0)
+    assert rect(context) == pytest.approx(before_context, abs=0.1)
     updated = replace(mark, fresh_tokens=9500000)
     server.push(
         snapshot_of(
             repo_group(
                 "work",
                 replace(
-                    working,
+                    row,
                     agent_status=(
                         AgentSummary("claude", "busy", None, None, 1, sessions=(updated,)),
                     ),
