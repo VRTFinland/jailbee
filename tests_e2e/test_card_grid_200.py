@@ -107,7 +107,7 @@ def test_narrow_scaled_pr_and_conflict_do_not_overlap(server: E2EServer, logged_
     show_container_cards(page)
     card = page.locator('[data-container="work-active"]')
     pr = card.get_by_role("link", name="Pull request 28491: open", exact=True)
-    conflict = card.get_by_role("img", name="Conflict", exact=True)
+    conflict = card.get_by_role("img", name="Predicted merge conflict", exact=True)
     expect(pr).to_have_text("#28491")
     expect(conflict).to_be_visible()
     assert pr.get_attribute("href") == "https://github.com/example/widgets/pull/28491"
@@ -181,7 +181,7 @@ def test_large_warning_icons_are_separate(
     empty_geometry = [card.bounding_box(), footer.bounding_box()]
     server.push(snapshot_of(repo_group("work", partial, child)))
     pr = card.get_by_role("link", name="Pull request 28491: open", exact=True)
-    conflict = card.get_by_role("img", name="Conflict", exact=True)
+    conflict = card.get_by_role("img", name="Predicted merge conflict", exact=True)
     expect(pr).to_be_visible()
     expect(conflict).to_be_visible()
     before = [pr.bounding_box(), conflict.bounding_box()]
@@ -345,7 +345,7 @@ def test_narrow_touch_child_count_fits_its_slot(
     card = page.locator('[data-container="work-active"]')
     footer = card.get_by_role("group", name="Card indicators", exact=True)
     pr = card.get_by_role("link", name="Pull request 28491: open", exact=True)
-    conflict = card.get_by_role("img", name="Conflict", exact=True)
+    conflict = card.get_by_role("img", name="Predicted merge conflict", exact=True)
     failure = card.get_by_role("img", name="Failed job", exact=True)
     inbox = card.get_by_label("128 unread inbox messages", exact=True)
     pill = card.locator("[data-child-count]")
