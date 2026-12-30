@@ -445,7 +445,7 @@ onBeforeUnmount(() => {
     .family-heading { padding-inline: var(--md-space-8); }
     .family-rows.family-rows { grid-template-columns: subgrid; }
 }
-.family-heading { display: flex; align-items: center; gap: var(--md-space-8); margin-bottom: var(--md-space-8); color: var(--md-on-surface-variant); font-size: var(--md-type-label-medium-size); white-space: nowrap; }
+.family-heading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--md-space-8); margin-bottom: var(--md-space-8); color: var(--md-on-surface-variant); font-size: var(--md-type-label-medium-size); }
 .family-heading strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .family-badge { flex: none; padding: 0 var(--md-space-8); border-radius: var(--md-shape-full); background: var(--md-primary); color: var(--md-on-primary); font-weight: var(--md-type-emphasis-weight); }
 .family-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(0, min(var(--md-container-card-width), 100%))); gap: var(--md-space-8); padding: 0; margin: 0; list-style: none; }
