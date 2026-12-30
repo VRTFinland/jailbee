@@ -160,7 +160,10 @@ from jailbee.web.container_sessions import NewSessionOptions
 #    ``context_label`` and ``context_reason``, and a card session nests one
 #    as ``context`` instead of its flat context fields.
 # 83 adds swap, pool and root host history metrics and pool identity.
-PROTOCOL_VERSION = 83
+# 84 (#287) retires card customization: card settings carry only the panel
+#    selection (no ``card``, ``sync`` or per-field card defaults), and
+#    ``CardGit`` drops the host-branch counts of the sync override.
+PROTOCOL_VERSION = 84
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -592,19 +595,15 @@ class GetCardSettings(_Message):
 class SetCardSettings(_Message):
     request_id: str | None = Field(default=None, max_length=128)
     type: Literal["set_card_settings"] = "set_card_settings"
-    card: list[str] | None
     popup: list[str] | None
-    # None restores the default (the sync target).
-    sync: Literal["target", "host"] | None = None
+    """The panel's fields; None restores the defaults."""
 
 
 class CardSettings(_Message):
     request_id: str | None = None
     type: Literal["card_settings"] = "card_settings"
     fields: list[dict[str, str | bool]]
-    card: list[str] | None
     popup: list[str] | None
-    sync: Literal["target", "host"] = "target"
 
 
 class CardSettingsError(_Message):
@@ -803,8 +802,6 @@ class CardGit(BaseModel):
     unfetched PR head) and the counts are against the host branch. None when
     no target is known. ``diff`` is the committed-tree diff (``"+12 -3"`` or
     ``"clean"``), ``ref_label`` the sentence naming what is compared.
-    ``host_ahead``/``host_behind`` always count against the host branch,
-    ``host_ref_label`` the sentence naming it (the host variant's tooltip).
     """
 
     model_config = ConfigDict(frozen=True)
@@ -814,9 +811,6 @@ class CardGit(BaseModel):
     fallback: bool = False
     diff: str | None = None
     ref_label: str | None = None
-    host_ahead: int | None = None
-    host_behind: int | None = None
-    host_ref_label: str | None = None
 
 
 class CardPr(BaseModel):

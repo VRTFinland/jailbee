@@ -115,7 +115,7 @@ it('shows the container card and live details inline', async () => {
         expect(body().text()).toContain(text)
     }
     const requests = sent.filter(message => message.type === 'container_details').length
-    handlers.onMessage({type: 'card_settings', v: PROTOCOL_VERSION, fields: [], card: null, popup: ['metadata']})
+    handlers.onMessage({type: 'card_settings', v: PROTOCOL_VERSION, fields: [], popup: ['metadata']})
     await flushPromises()
     expect(body().text()).toContain('Ubuntu')
     expect(body().text()).not.toContain('Agent sessions')
@@ -128,7 +128,7 @@ it('shows the container card and live details inline', async () => {
     expect(wrapper.get('[data-section="attention"]').text()).toContain('Conflict')
     expect(disclosure.text()).toContain('unknown exceptions · Uptime 1m · Tokens unknown')
     await disclosure.trigger('click')
-    handlers.onMessage({type: 'card_settings', v: PROTOCOL_VERSION, fields: [], card: null, popup: null})
+    handlers.onMessage({type: 'card_settings', v: PROTOCOL_VERSION, fields: [], popup: null})
     await flushPromises()
     expect(body().text()).toContain('Review migration')
     expect(body().text()).not.toContain('Network: strict')
@@ -758,7 +758,7 @@ it("scrolls to a requested details section once after loading and again after na
         expect(scroll).toHaveBeenCalledTimes(1)
         expect(scroll.mock.instances[0]).toBe(wrapper.get('[data-section="mounts"]').element)
         // Refreshes must not pull the reader back to the requested section.
-        dashboard.state.cardSettings = {...dashboard.state.cardSettings!, fields: [], card: null, popup: ['metadata']}
+        dashboard.state.cardSettings = {...dashboard.state.cardSettings!, fields: [], popup: ['metadata']}
         await flushPromises()
         expect(wrapper.findAll('button').find(button => button.text().startsWith('Details'))!.text()).toContain('1 exception · Uptime 1m · Tokens 12k')
         expect(scroll).toHaveBeenCalledTimes(1)
@@ -785,7 +785,7 @@ it('reveals resource history for a delayed activity link without changing popup 
     const sent: import('../protocol').ClientMessage[] = []
     const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send(m) { sent.push(m) }} })
     dashboard.start(); handlers.onConnectionChange?.(true); dashboard.state.view = orchestrationView()
-    dashboard.state.cardSettings = {...dashboard.state.cardSettings!, fields: [], card: null, popup: ['metadata']}
+    dashboard.state.cardSettings = {...dashboard.state.cardSettings!, fields: [], popup: ['metadata']}
     const original = Element.prototype.scrollIntoView
     const scroll = vi.fn()
     Element.prototype.scrollIntoView = scroll

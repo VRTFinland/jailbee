@@ -8,7 +8,9 @@
 // context_urgency, context_label and context_reason instead of context_level,
 // and a card session nests one as context.
 // 83 adds swap and disk history, including pool identity.
-export const PROTOCOL_VERSION = 83
+// 84 retires card customization: card settings carry only the panel selection,
+// and CardGit drops the host-branch counts of the sync override.
+export const PROTOCOL_VERSION = 84
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
@@ -97,12 +99,11 @@ export interface ViewSettings {type: "view_settings"; v: number; columns: string
 export interface ViewSettingsError {type: "view_settings_error"; v: number; message: string; request_id?: string | null}
 export interface GetViewSettings {type: "get_view_settings"; v: number}
 export interface SetViewSettings {type: "set_view_settings"; v: number; columns: string[]; sort_field: string | null; sort_desc: boolean; display_modes?: Record<string, DisplayMode>; request_id?: string}
-export interface CardField {name: string; label: string; card_default: boolean; popup_default?: boolean; card_available?: boolean}
-export type SyncVariant = "target" | "host"
-export interface CardSettings {type: "card_settings"; v: number; request_id?: string | null; fields: CardField[]; card: string[] | null; popup: string[] | null; sync?: SyncVariant}
+export interface CardField {name: string; label: string; popup_default?: boolean}
+export interface CardSettings {type: "card_settings"; v: number; request_id?: string | null; fields: CardField[]; popup: string[] | null}
 export interface CardSettingsError {type: "card_settings_error"; v: number; message: string}
 export interface GetCardSettings {type: "get_card_settings"; v: number}
-export interface SetCardSettings {type: "set_card_settings"; v: number; request_id?: string; card: string[] | null; popup: string[] | null; sync?: SyncVariant | null}
+export interface SetCardSettings {type: "set_card_settings"; v: number; request_id?: string; popup: string[] | null}
 export interface GetActionState {type: 'get_action_state'; v: number}
 export interface GetActionMenus {type: "get_action_menus"; v: number; context_container?: string | null}
 export interface RunMenuItem {type: "run_menu_item"; v: number; request_id: string; item_id: string}
@@ -263,11 +264,6 @@ export interface CardGit {
     diff?: string | null
     /** Sentence naming what is compared, e.g. "vs PR #7 head". */
     ref_label?: string | null
-    /** Counts against the host branch whatever the sync target. */
-    host_ahead?: number | null
-    host_behind?: number | null
-    /** The sentence naming the host branch the host counts use. */
-    host_ref_label?: string | null
 }
 
 /** A mount kind's state by time left, bucketed by the terminal MOUNT column's rule. */

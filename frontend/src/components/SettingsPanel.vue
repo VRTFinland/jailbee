@@ -9,7 +9,7 @@ import {useRouter} from "vue-router"
 import {fetchSession, logout, renameSession} from "../api"
 import {useDashboard} from "../dashboard"
 import {sessionLock} from "../sessionLock"
-import type {MetaMode, SyncVariant} from "../protocol"
+import type {MetaMode} from "../protocol"
 import Button from "./ui/Button.vue"
 import ScreenLockSettings from "./ScreenLockSettings.vue"
 import NotificationSettingsTable from "./NotificationSettingsTable.vue"
@@ -132,17 +132,15 @@ async function saveDeviceName() {
     }
 }
 
-function selected(where: "card" | "popup", name: string): boolean {
+function inPanel(name: string): boolean {
     const prefs = dashboard?.state.cardSettings
     if (!prefs) return false
-    const chosen = prefs[where]
-    return chosen === null ? (where === "popup" ? prefs.fields.find(f => f.name === name)?.popup_default !== false : !!prefs.fields.find(f => f.name === name)?.card_default) : chosen.includes(name)
+    return prefs.popup === null ? prefs.fields.find(f => f.name === name)?.popup_default !== false : prefs.popup.includes(name)
 }
-function toggleField(where: "card" | "popup", name: string, checked: boolean) {
+function toggleField(name: string, checked: boolean) {
     const prefs = dashboard?.state.cardSettings
     if (!prefs) return
-    const next = prefs.fields.filter(f => f.name === name ? checked : selected(where, f.name)).map(f => f.name)
-    dashboard?.saveCardSettings(where === "card" ? next : prefs.card, where === "popup" ? next : prefs.popup, prefs.sync ?? null)
+    dashboard?.savePanelFields(prefs.fields.filter(f => f.name === name ? checked : inPanel(f.name)).map(f => f.name))
 }
 
 function number(event: Event): number {
@@ -191,23 +189,18 @@ function number(event: Event): number {
         </fieldset>
 
         <fieldset>
-            <legend>Container cards</legend>
-            <p class="muted">These choices are shared across devices. Panel choices apply to the inline details in the container view.</p>
+            <legend>Container details panel</legend>
+            <p class="muted">Fields shown in the container view's inline details. These choices are shared across devices.</p>
             <p v-if="dashboard?.state.cardSettingsError" role="alert">{{ dashboard.state.cardSettingsError }}</p>
-            <p v-if="!dashboard?.state.cardSettings" role="status">Card settings unavailable until connected.</p>
+            <p v-if="!dashboard?.state.cardSettings" role="status">Panel settings unavailable until connected.</p>
             <template v-else>
-                <div class="card-fields"><strong>Field</strong><strong>Card</strong><strong>Panel</strong>
+                <div class="panel-fields"><strong>Field</strong><strong>Panel</strong>
                     <template v-for="field in dashboard.state.cardSettings.fields" :key="field.name">
                         <span>{{ field.label }}</span>
-                        <Switch :label="`${field.label} on Card`" :model-value="selected('card', field.name)" :disabled="field.card_available === false || !dashboard.state.connected || dashboard.state.cardSettingsPending" @update:model-value="toggleField('card', field.name, $event)" />
-                        <Switch :label="`${field.label} in Panel`" :model-value="selected('popup', field.name)" :disabled="!dashboard.state.connected || dashboard.state.cardSettingsPending" @update:model-value="toggleField('popup', field.name, $event)" />
+                        <Switch :label="`${field.label} in Panel`" :model-value="inPanel(field.name)" :disabled="!dashboard.state.connected || dashboard.state.cardSettingsPending" @update:model-value="toggleField(field.name, $event)" />
                     </template>
                 </div>
-                <Select native label="Sync slot" aria-label="Sync slot" class="setting-field" :model-value="dashboard.state.cardSettings.sync ?? 'target'"
-                    :options="[{value: 'target', label: 'Sync target (host branch, orchestrator or PR head)'}, {value: 'host', label: 'Host branch ahead/behind'}]"
-                    :disabled="!dashboard.state.connected || dashboard.state.cardSettingsPending"
-                    @update:model-value="dashboard.saveCardSettings(dashboard.state.cardSettings.card, dashboard.state.cardSettings.popup, $event as SyncVariant)" />
-                <Button data-reset-card-settings :disabled="!dashboard.state.connected || dashboard.state.cardSettingsPending" @click="dashboard.saveCardSettings(null, null)">Reset to defaults</Button>
+                <Button data-reset-panel-settings :disabled="!dashboard.state.connected || dashboard.state.cardSettingsPending" @click="dashboard.savePanelFields(null)">Reset to defaults</Button>
             </template>
         </fieldset>
 
@@ -392,9 +385,9 @@ legend {
     padding: 0 var(--md-space-4);
     color: var(--md-on-surface-variant);
 }
-.card-fields {
+.panel-fields {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: var(--md-space-8);
 }

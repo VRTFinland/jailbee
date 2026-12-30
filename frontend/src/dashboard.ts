@@ -29,7 +29,6 @@ import {
     type ContainerDetailsView,
     type CardSettings,
     type ViewSettings,
-    type SyncVariant,
     type ClientMessage,
     type DraftKey,
     type FollowKey,
@@ -503,7 +502,7 @@ export class Dashboard {
                 }
                 if (!connected && this.state.cardSettingsPending) {
                     this.clearSettingsPending()
-                    this.state.cardSettingsError = "Card settings could not be saved: disconnected."
+                    this.state.cardSettingsError = "Panel settings could not be saved: disconnected."
                 }
             },
             onUnauthorized: () => this.unauthorized(),
@@ -1404,10 +1403,10 @@ export class Dashboard {
         this.state.viewSettingsPending = false
     }
 
-    /** Saves the card settings; a null sync variant restores the default. */
-    saveCardSettings(card: string[] | null, popup: string[] | null, sync: SyncVariant | null = null): void {
+    /** Saves the panel's fields; null restores the defaults. */
+    savePanelFields(popup: string[] | null): void {
         if (!this.socket || !this.state.connected) {
-            this.state.cardSettingsError = "Card settings unavailable while disconnected."
+            this.state.cardSettingsError = "Panel settings unavailable while disconnected."
             return
         }
         this.state.cardSettingsError = null
@@ -1416,9 +1415,9 @@ export class Dashboard {
         this.pendingSettings = request_id
         this.settingsTimeout = setTimeout(() => {
             this.clearSettingsPending()
-            this.state.cardSettingsError = "Card settings request timed out. Reconnect to check the saved value."
+            this.state.cardSettingsError = "Panel settings request timed out. Reconnect to check the saved value."
         }, 6000)
-        this.socket.send({type: "set_card_settings", v: PROTOCOL_VERSION, request_id, card, popup, sync})
+        this.socket.send({type: "set_card_settings", v: PROTOCOL_VERSION, request_id, popup})
     }
 
     private clearSettingsPending(): void {

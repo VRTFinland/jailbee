@@ -971,32 +971,16 @@ async def _receive(
         async with ctx.card_settings_lock:
             try:
                 if isinstance(message, SetCardSettings):
-                    card = card_settings.normalize(message.card)
                     popup = card_settings.normalize(message.popup)
-                    await run_in_threadpool(
-                        card_settings.save,
-                        ctx.deps.engine,
-                        card,
-                        popup,
-                        message.sync,
-                    )
-                card, popup = await run_in_threadpool(card_settings.load, ctx.deps.engine)
-                sync = await run_in_threadpool(card_settings.load_sync, ctx.deps.engine)
+                    await run_in_threadpool(card_settings.save, ctx.deps.engine, popup)
+                popup = await run_in_threadpool(card_settings.load, ctx.deps.engine)
                 result = CardSettings(
                     request_id=message.request_id if isinstance(message, SetCardSettings) else None,
                     fields=[
-                        {
-                            "name": n,
-                            "label": label,
-                            "card_default": card_default,
-                            "popup_default": popup_default,
-                            "card_available": n != "metadata",
-                        }
-                        for n, label, card_default, popup_default in (card_settings.FIELDS)
+                        {"name": name, "label": label, "popup_default": default}
+                        for name, label, default in card_settings.FIELDS
                     ],
-                    card=card,
                     popup=popup,
-                    sync=sync,
                 )
                 if isinstance(message, SetCardSettings):
                     for listener, check in tuple(ctx.card_listeners.items()):
@@ -1007,7 +991,7 @@ async def _receive(
             except ValueError as exc:
                 await outbox.send(CardSettingsError(message=str(exc)))
             except Exception:
-                await outbox.send(CardSettingsError(message="Card settings unavailable"))
+                await outbox.send(CardSettingsError(message="Panel settings unavailable"))
 
     try:
         with contextlib.suppress(WebSocketDisconnect):
