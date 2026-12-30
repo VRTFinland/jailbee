@@ -146,6 +146,17 @@ def test_only_input_and_turns_are_newer_work(tmp_path: Path, kind: str, before: 
     assert (found.newer_work is not None) is (kind in NEWER)
 
 
+def test_a_command_that_joined_a_draft_is_a_message_and_no_compaction(tmp_path: Path) -> None:
+    """The text as Claude Code 2.1.358 recorded it."""
+    before = _records("idle")
+    before = before[: _index(before, subtype="compact_boundary")]
+    joined = TURN.user(AT, "please do not del/compact")
+    records = [*before, joined, *TURN.request(AT), *TURN.end(AT)]
+    found = _read(tmp_path, records, _typed(_records("idle")))
+    assert (found.state, found.compaction, found.failure) == ("pending", None, None)
+    assert found.newer_work is not None
+
+
 @pytest.mark.parametrize("content", [None, "/compact"])
 def test_a_queued_compact_command_is_not_newer_work(tmp_path: Path, content: str | None) -> None:
     record = TURN.queue(AT, "enqueue", content)

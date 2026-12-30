@@ -1,7 +1,7 @@
-"""A checkpoint's action leaves alone what the user has typed but not sent.
+"""An accepted checkpoint acts without a look at the input box, and tells how it ended.
 
-Counted at the agent's pane and its inbox; the screens are captured ones
-(docs/manual-testing.md, "What the input box shows").
+A draft that is there after all goes out with the command, as Claude Code 2.1.358 did
+(docs/manual-testing.md, "Text that joins a draft").
 """
 
 from __future__ import annotations
@@ -11,10 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from jailbee import agent_input
-from jailbee.accounts.adapters.claude_prompt import DRAFT, STASHED, SUBAGENT_VIEW, UNKNOWN
 from jailbee.accounts.adapters.claude_turn import TAKEN_BACK
-from tests.claude_screens import EMPTY
 from tests.test_orchestration_broker import Rig
 from tests.test_orchestration_checkpoint_actions import _self_fresh
 from tests.test_orchestration_socket_send import (
@@ -26,12 +23,12 @@ from tests.test_orchestration_socket_send import (
 from tests.transcript_turns import append
 
 both_roles = pytest.mark.parametrize("self_target", [False, True])
-BLOCKED = {
-    "draft": DRAFT,
-    "typed-lines": DRAFT,
-    "stashed": STASHED,
-    "subagent-view": SUBAGENT_VIEW,
-    "transcript-view": UNKNOWN,
+NAME = "fix the import of empty sections " * 3
+PROMPT = "\N{HEAVY RIGHT-POINTING ANGLE QUOTATION MARK ORNAMENT}"
+SCREENS = {
+    # #288: a long session name takes the place of the box's upper border.
+    "long session name": f"1 2 1\n {NAME}… ─\n{PROMPT}\xa0\n{'─' * 111}\n",
+    "unknown": "1 0 0\nsomething else\n",
 }
 
 
@@ -40,90 +37,72 @@ def rig(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Rig:
     return Rig(tmp_path, monkeypatch)
 
 
+def _show(watch: CompactWatch, screen: str) -> None:
+    """What the agent's terminal answers to whoever looks at it."""
+
+    def execute(container: str, cmd: list[str], **kwargs: object) -> str:
+        if "capture-pane" in cmd[-1]:
+            return SCREENS[screen]
+        return watch.execute(container, cmd, **kwargs)
+
+    watch.rig.incus.exec.side_effect = execute
+
+
 @both_roles
-@pytest.mark.parametrize("box", BLOCKED)
-def test_compact_waits_for_an_empty_input_box(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, box: str
+@pytest.mark.parametrize("screen", SCREENS)
+def test_compact_starts_whatever_the_screen_shows(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, screen: str
 ) -> None:
     watch = CompactWatch(rig, monkeypatch, self_target=self_target)
+    _show(watch, screen)
     watch.checkpoint()
     watch.state("idle")
-    watch.box = box
     _advance(watch)
-    assert watch.turns == [] and _notes(watch) == []
-    watch.box = EMPTY
-    _advance(watch, 5)
     assert watch.turns == ["/compact"]
+    watch.complete()
+    _advance(watch)
+    assert len(watch.turns) == 2 and "Continue the tests." in watch.turns[1]
 
 
-@both_roles
-@pytest.mark.parametrize("box", BLOCKED)
-def test_a_draft_that_stays_is_named_as_the_reason(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool, box: str
+@pytest.mark.parametrize("screen", SCREENS)
+def test_fresh_restarts_a_child_whatever_its_screen_shows(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, screen: str
 ) -> None:
-    watch = CompactWatch(rig, monkeypatch, self_target=self_target)
-    watch.checkpoint()
-    watch.state("idle")
-    watch.box = box
-    for _ in range(8):
-        _advance(watch, 10)
-    assert watch.turns == []
-    (note,) = _notes(watch)
-    assert BLOCKED[box] in note
+    watch, done, _ = _fresh_child(rig, monkeypatch)
+    _show(watch, screen)
+    _advance(watch)
+    assert done == ["kill", "launch"]
 
 
 @both_roles
-def test_a_draft_that_returns_after_the_compaction_holds_back_the_continuation(
+def test_a_command_that_joined_a_draft_ends_as_an_unconfirmed_compaction(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, self_target: bool
 ) -> None:
     watch = CompactWatch(rig, monkeypatch, self_target=self_target)
     watch.checkpoint()
     watch.state("idle")
     _advance(watch)
-    watch.box = "stash-restored"
-    watch.complete()
-    _advance(watch)
     assert watch.turns == ["/compact"]
-    watch.box = EMPTY
-    _advance(watch, 5)
-    assert len(watch.turns) == 2 and "Continue the tests." in watch.turns[1]
+    watch.events()
 
-
-@pytest.mark.parametrize("box", BLOCKED)
-def test_fresh_does_not_close_a_child_with_a_draft(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch, box: str
-) -> None:
-    watch, done, _ = _fresh_child(rig, monkeypatch)
-    watch.box = box
+    # The agent answers the message that they became, and is at rest again.
+    append(watch.transcript, [watch.turn.user(watch.now, "please do not del/compact")])
+    append(watch.transcript, watch.turn.request(watch.now))
+    watch.in_turn = True
+    watch.state("busy")
+    _advance(watch)
+    watch.state("idle")
     for _ in range(8):
         _advance(watch, 10)
-    assert done == []
-    (note,) = _notes(watch)
-    assert BLOCKED[box] in note
 
-
-def test_fresh_goes_ahead_once_the_draft_is_gone(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
-    watch, done, _ = _fresh_child(rig, monkeypatch)
-    watch.box = "draft"
-    _advance(watch)
-    assert done == []
-    watch.box = EMPTY
-    _advance(watch, 5)
-    assert done == ["kill", "launch"]
-
-
-def test_the_orchestrators_own_restart_waits_for_its_draft(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    watch, done = _self_fresh(rig, monkeypatch)
-    restart = agent_input.restart_session
-    drafted = agent_input.RestartOutcome(agent_input.INPUT_BLOCKED, DRAFT)
-    monkeypatch.setattr(agent_input, "restart_session", lambda *a, **k: drafted)
-    _advance(watch)
-    assert done == [] and _notes(watch) == []
-    monkeypatch.setattr(agent_input, "restart_session", restart)
-    _advance(watch, 5)
-    assert done == ["restart"]
+    assert watch.turns == ["/compact"]
+    (ended,) = [e for e in watch.events() if str(e["kind"]).startswith("checkpoint")]
+    assert (ended["kind"], ended["stage"], ended["uncertain"]) == (
+        "checkpoint-failed",
+        "completion",
+        True,
+    )
+    assert "timed out waiting for compaction to finish" in str(ended["detail"])
 
 
 @pytest.mark.parametrize("action", ["compact", "compact self", "fresh", "fresh self"])

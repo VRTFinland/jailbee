@@ -152,8 +152,8 @@ acts only at your idle prompt and gives up after 60 seconds. The request names t
   unrecognised process blocks it. Do not checkpoint while a remote agent, a teammate or a
   background MCP call runs: the broker may not notice such work, and with `fresh` it does not.
 
-Text that a user has typed into your input box but not sent also blocks both actions; you
-cannot clear it, so continue or decline.
+The broker does not look at your input box: an unsent draft there can be submitted together
+with the command, or lost at a `fresh` restart.
 
 The JailBee inbox monitor or waiter never blocks. If something else does, let it finish
 first, or defer until it is done, or decline. The broker's note names the blocker; the broker

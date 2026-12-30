@@ -50,7 +50,6 @@ if TYPE_CHECKING:
         LiveAccount,
         Member,
         OfferedTurn,
-        Screen,
         Slot,
         SubmittedCompaction,
     )
@@ -368,14 +367,6 @@ class AccountAdapter(Protocol):
         when unknown: the caller must then refuse. The result is None when it is not
         verified for this agent or its version that background work survives: the
         stricter restart check applies then.
-        """
-        ...
-
-    def input_blocker(self, screen: Screen) -> str | None:
-        """Why text typed into this pane now would not arrive alone, if so.
-
-        Nothing but the main agent's empty input box is clear; an appearance that is not
-        recognised is a blocker too.
         """
         ...
 

@@ -13,8 +13,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from jailbee.accounts.adapters.base import get_adapter, wired_adapters
-from jailbee.accounts.models import Screen
+from jailbee.accounts.adapters.base import wired_adapters
 from jailbee.incus import IncusError
 from jailbee.tmux import runuser
 
@@ -251,7 +250,6 @@ def send(
     model_change: bool = False,
     prepare_seconds: float | None = None,
     buffer: str | None = None,
-    alone: bool = False,
 ) -> Outcome:
     """Deliver a user turn, optionally requiring a final check under the pane lock.
 
@@ -259,8 +257,7 @@ def send(
     ``prepare_seconds`` allows waiting: it bounds everything before the paste,
     that wait included, but never cuts the paste short. ``buffer`` names the tmux
     buffer, for a caller that must find out after a crash what became of the input: see
-    `_submit_at_once`. With ``alone`` nothing is typed unless the input box is empty, so
-    that the text never joins a user's draft; this is checked last.
+    `_submit_at_once`.
     """
     text = sanitize_text(text)
     if not text.strip():
@@ -302,8 +299,6 @@ def send(
                 if current == pane:
                     if before_submit is not None and (refusal := before_submit()) is not None:
                         return refusal
-                    if alone and (blocked := input_blocked(incus, container, pane)) is not None:
-                        return blocked
                     if buffer is not None:
                         return _submit_at_once(
                             incus, container, pane, text, buffer=buffer, timeout=timeout
@@ -315,29 +310,6 @@ def send(
         except BlockingIOError:
             return Outcome("pane_busy", "Another turn is being submitted")
     return Outcome("delivery_error", "Agent pane changed during delivery")
-
-
-INPUT_BLOCKED = "input_blocked"
-"""Outcome code: the input box holds a draft, or it could not be told that it does not."""
-
-
-def input_blocked(incus: Incus, container: str, pane: str) -> Outcome | None:
-    """Why typing into the pane, or closing it, could touch a user's unsent input, if so."""
-    # Only Claude Code sessions get this far: see `_resolve`.
-    adapter = get_adapter("claude")
-    cursor = "#{cursor_flag} #{cursor_x} #{cursor_y}"
-    # `-u`: a tmux client without a UTF-8 locale may replace what is not ASCII.
-    command = f"tmux -u display-message -p -t {pane} '{cursor}' \\; capture-pane -p -e -t {pane}"
-    try:
-        head, _, text = incus.exec(container, runuser(command), timeout=15).partition("\n")
-    except IncusError as exc:
-        return Outcome("delivery_error", f"The agent's screen could not be read: {exc}")
-    shown = re.fullmatch(r"([01]) (\d+) (\d+)", head.strip())
-    if shown is None:
-        return Outcome(INPUT_BLOCKED, "the agent's screen could not be read")
-    visible, x, y = map(int, shown.groups())
-    blocker = adapter.input_blocker(Screen(text, x, y, bool(visible)))
-    return None if blocker is None else Outcome(INPUT_BLOCKED, blocker)
 
 
 _TMUX_REFUSED = 93
@@ -465,10 +437,8 @@ def _same_pane(
 
 
 @contextmanager
-def hold_session(cfg: Config, incus: Incus, container: str, session_id: str) -> Iterator[str]:
+def hold_session(cfg: Config, incus: Incus, container: str, session_id: str) -> Iterator[None]:
     """Keep other turns out of a live session's pane, for a caller that will close it.
-
-    Yields the pane.
 
     LookupError if the session has no pane of its own; BlockingIOError if a turn is
     being submitted right now.
@@ -481,7 +451,7 @@ def hold_session(cfg: Config, incus: Incus, container: str, session_id: str) -> 
     with _pane_lock(container, pane, wait=0.0):
         if not _same_pane(cfg, incus, container, _processes(incus, container), matches[0], pane):
             raise LookupError("the agent's tmux pane changed")
-        yield pane
+        yield
 
 
 def close_session(cfg: Config, incus: Incus, container: str, session_id: str) -> Outcome:
@@ -616,7 +586,6 @@ def restart_session(
     """Replay a live launch in its pane, optionally changing runner or resuming.
 
     ``new_session`` is the id for a session that is not resumed, chosen by the caller.
-    With ``before_restart`` a draft in the input box refuses too: nobody is there to be asked.
     """
     import inspect
 
@@ -794,9 +763,6 @@ print(json.dumps({"version": 1, "source": "capture", "sessions": [row] if row el
                 return RestartOutcome(
                     "no_live_session", "Session changed before restart; nothing closed"
                 )
-            if before_restart is not None:
-                if (blocked := input_blocked(incus, container, pane)) is not None:
-                    return RestartOutcome(blocked.code, blocked.message)
             if before_restart is not None and (refusal := before_restart()) is not None:
                 return RestartOutcome(refusal.code, refusal.message)
             if before_restart is not None:

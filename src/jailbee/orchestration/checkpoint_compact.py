@@ -336,7 +336,6 @@ class _Step:
                 self.session_id,
                 text,
                 before_submit=before_submit,
-                alone=True,
                 expected_process=process,
                 buffer=self.pending.buffer,
             )

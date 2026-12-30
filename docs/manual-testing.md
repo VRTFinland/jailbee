@@ -6245,8 +6245,7 @@ first sample with status `shell` already held 18.
 - **The turn end does not count a background Bash.** The process tree and the
   pane show it, as does `task_status` after a compaction.
 - **The pane is not proof either.** An empty-looking prompt can hold a suggested
-  prompt, and typed text hides `esc to interrupt`. It does tell what the input box
-  holds: see [below](#what-the-input-box-shows).
+  prompt, and typed text hides `esc to interrupt`.
 - **A subagent's own tool call can append a `file-history-snapshot`** after the
   main turn end. The same record opens a prompt or a compaction, so alone it is
   read as unknown. It came at two points while the main prompt was at rest:
@@ -6337,49 +6336,21 @@ in `tests/fixtures/transcripts/claude-compact-commands/`; `tests/test_claude_sub
 - To cut the network, let the session use a local relay in front of the proxy, set
   `CLAUDE_CODE_MAX_RETRIES=0`, and close the relay's connections about 1 s into the compaction.
 
-### What the input box shows
+### Text that joins a draft
 
 Claude Code 2.1.358, Haiku, tmux 3.6, 2026-12-24
 
 Text typed by the broker joins whatever the input box holds: with `please do not del` typed and
-not sent, `/compact` arrived as the user message `please do not del/compact`. Two more
-isolated sessions (the recipe above, `tmux -L draft-probe`), one with the default and one with
-the `fullscreen` renderer, recorded how the box looks. The guard reads the same command
-right before it types:
+not sent, `/compact` arrived as the user message `please do not del/compact`, not as the command.
+JailBee does not look at the box before it types or restarts, because its appearance can
+change with any release of Claude Code.
 
-```bash
-tmux -u display-message -p -t %1 '#{cursor_flag} #{cursor_x} #{cursor_y}' \; capture-pane -p -e -t %1
-```
-
-| Box | Captured | Verdict |
-|---|---|---|
-| Nothing typed | `❯`, a no-break space, nothing else; the cursor in column 2 of that row | empty |
-| Suggested prompt or start-up hint that nobody typed | the same, then text that is wholly faint (SGR 2) | empty |
-| Draft | text that is not faint, also with the cursor moved to its start | draft |
-| Several lines, wrapped text, a paste shown as `[Pasted text #1 +3 lines]` | the same; more rows between the two borders | draft |
-| Only spaces or blank lines | the cursor has moved, or there are more rows | draft |
-| A draft too long for the box | its first rows are gone, and with them the `❯` | draft |
-| Draft stashed with Ctrl+S | looks empty; `draft stashed` above the box. It returns after the next submitted input, `/compact` included | stashed |
-| A subagent's view | looks empty, but input goes to the subagent; `◯ main` below the box | refused |
-| Shell mode, focus on the footer, transcript view, `/btw` | no `❯` in the cursor's row, or no visible cursor | unknown |
-
-A running subagent, a session name or colour, another permission mode, a lost terminal focus,
-tmux copy mode, a pane of 24 by 12 and a finished `/compact` do not change what an empty box looks like.
-The captures are in `tests/fixtures/claude_prompt_2_1_358.json`, cut to the box and what is
-below it; `tests/test_claude_prompt.py` reads them.
-
-Limits:
-
-- **Without colours (`NO_COLOR`) a suggestion looks like a draft** with the cursor at its start,
-  so the guard refuses while one is shown.
-- **A stash is not seen in a pane too narrow** for the notice that names it.
-- **Text typed between the look and the paste** is still joined: one `incus exec` lies between them.
-  Before a restart the gap is longer, since the last checks of the transcript follow the look.
+- **A draft stashed with Ctrl+S returns after the next submitted input**, `/compact` included, so
+  the continuation can join it.
+- **With a subagent's view open, input goes to that subagent.**
 - **A message taken back with Up may leave no record.** One queued into a running turn and
   popped at once left neither `enqueue` nor `popAll`. The transcript alone is therefore no
   proof of an empty box.
-- Other versions, terminals and a screen reader mode were not tried. An unknown appearance
-  refuses.
 
 ## Orchestration over the broker socket (real host)
 
