@@ -16,8 +16,10 @@ from tests_e2e.server import E2EServer
 
 
 @pytest.mark.parametrize("touch", [False, True])
-def test_timeline_card_and_details(server: E2EServer, browser: Browser, touch: bool) -> None:
-    save(server.engine, ["agent_timeline", "network", "git"], ["agent_timeline"])
+def test_timeline_is_a_details_field_and_not_on_the_card(
+    server: E2EServer, browser: Browser, touch: bool
+) -> None:
+    save(server.engine, ["agent_timeline"])
     context = browser.new_context(
         has_touch=touch, viewport={"width": 390 if touch else 1280, "height": 844}
     )
@@ -41,35 +43,7 @@ def test_timeline_card_and_details(server: E2EServer, browser: Browser, touch: b
                 "data-agent", state
             )
         card = page.locator('[data-container="work-main"]')
-        band = card.get_by_role(
-            "button",
-            name="Agent timeline: Working, Waiting, Idle. Use arrow keys to inspect. "
-            "Press Enter to show samples.",
-        )
-        expect(band).to_be_visible()
-        assert band.locator("rect").count() == 2
-        box = band.bounding_box()
-        card_box = card.bounding_box()
-        assert box and box["height"] >= 44
-        assert (
-            box
-            and card_box
-            and abs(box["y"] + box["height"] - (card_box["y"] + card_box["height"])) < 3
-        )
-        for metric in (
-            card.locator('[data-slot="attention"]'),
-            card.get_by_role("group", name="Git", exact=True),
-        ):
-            metric_box = metric.bounding_box()
-            assert box and metric_box and metric_box["y"] + metric_box["height"] <= box["y"]
-        band.focus()
-        page.keyboard.press("ArrowRight")
-        expect(card.locator("output")).to_have_count(0)
-        page.keyboard.press("Enter")
-        expect(card.get_by_role("table", name="Agent timeline history")).to_contain_text("Idle")
-        page.keyboard.press("ArrowRight")
-        expect(card.locator("output")).to_contain_text("Waiting")
-        page.keyboard.press("Escape")
+        expect(card.get_by_label(re.compile("^Agent timeline"))).to_have_count(0)
         link = page.get_by_role("link", name="main", exact=True)
         link.tap() if touch else link.click()
         expect(page).to_have_url(f"{server.url}/#/containers/work-main")
@@ -110,7 +84,7 @@ def test_timeline_card_and_details(server: E2EServer, browser: Browser, touch: b
 def test_shell_timeline_matches_card_mark(
     server: E2EServer, browser: Browser, theme: str, profile: str
 ) -> None:
-    save(server.engine, ["agent", "agent_timeline"], ["agent_timeline"])
+    save(server.engine, ["agent_timeline"])
     context = browser.new_context()
     try:
         page = context.new_page()
@@ -154,11 +128,12 @@ def test_shell_timeline_matches_card_mark(
             )
         card = page.locator('[data-container="work-main"]')
         mark = card.locator('.session-pill[data-state="shell"] .session-pill-glyph')
-        segment = card.locator('rect[data-state="shell"]')
+        mark_color = mark.evaluate("el => getComputedStyle(el).color")
+        page.get_by_role("link", name="main", exact=True).click()
+        page.get_by_role("button", name=re.compile(r"^Details")).click()
+        segment = page.locator('.page rect[data-state="shell"]')
         expect(segment).to_have_count(1)
-        assert segment.evaluate("el => getComputedStyle(el).fill") == mark.evaluate(
-            "el => getComputedStyle(el).color"
-        )
+        assert segment.evaluate("el => getComputedStyle(el).fill") == mark_color
     finally:
         context.close()
 
