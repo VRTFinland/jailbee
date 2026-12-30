@@ -1241,7 +1241,7 @@ selection and folded repositories. In the list, a plain row click moves the curs
 The details pane docks beside the table from 600 px after interface scaling,
 when both surfaces fit. Otherwise **Expand details** opens a drawer. Pane visibility and width are remembered per
 device. Double-click a row to open the container.
-For compact cards, direct card navigation to the container view, shared details panel
+For container cards (hover, focus or long-press a part to inspect it; click or tap opens it), direct card navigation to the container view, shared details panel
 settings (cards themselves are not configurable), and Claude
 context meters, agent timelines and token totals/rate plots, read the
 [web dashboard reference](references/commands.md#web-dashboard). Cards show
@@ -1270,8 +1270,8 @@ activity; Name). The repository
 breadcrumb lists Open repository view, an **Actions** submenu with the repository
 actions, then all repositories (current marked). The title bar's container
 button opens the shared actions with a compact summary. The container breadcrumb
-shows its current card, any Orchestrator or Child containers section, then Other
-containers without repeats. Select a card for its action submenu; its pinned normal
+shows its current container's row, any Orchestrator or Child containers section, then Other
+containers without repeats. Select a row for its action submenu; its pinned
 card opens the container view when its body is selected, while its actionable parts
 act directly. The first action is focused on entry; Up reaches the card's main link,
 and Enter opens it. Menus open on click; hover only highlights. Up/Down move between rows,
@@ -1279,10 +1279,10 @@ Right enters a submenu, Left or Escape goes back, and Escape at the root or an
 outside click closes the menu. Focus returns to the opening row when going back. On phones the repo and session
 triggers are icon-only; the container keeps its short name. Repository rows open
 an in-place submenu with Open repository view,
-compact container cards and New container…; Back returns to the list. There is
+container rows and New container…; Back returns to the list. There is
 no recent cap or More row. Notifications remains in the three-dot menu. Side panels reach the
 window bottom except above an open reader composer or answer panel. The container
-page's Children section also uses compact cards with their own action menus.
+page's Children section also uses container cards with their own action menus.
 Both dashboards call the container merge action **Merge this container into…**.
 
 ## Port forwarding — `jailbee port`

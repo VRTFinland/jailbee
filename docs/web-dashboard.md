@@ -161,15 +161,16 @@ the directory name cannot tell `/home/dev/app-api` from a directory `api` below
 `/home/dev/app`; the working directory recorded in the session itself decides,
 and a repository `app` does not list `app-api`'s sessions.
 
-Front-page and repository container cards have a title row (agent-state ring
-with an icon, an orchestrator icon, or a child icon when the child's orchestrator
-is not listed, the name, state words and an activity-age pill when known, the
-menu) over a row of fixed slots: agent (one state icon per live agent session and
-the context percentage), tokens, CPU/memory, sync, PR, and attention (inbox,
-warnings, loose network). The slots keep a fixed order and column width, so the
-same fact sits in the same place on every card; an empty slot shows a faint dash.
-On a narrow card they wrap into two rows of three shared columns.
-Session icons reuse the ring's state vocabulary, including in the e-ink profile.
+Container cards look the same everywhere: on the front page, the container page
+and its children, in list details, above a container's menu and in the session
+reader. The header holds the container's phase, name (with an orchestrator icon,
+or a child icon when the child's orchestrator is not listed), session pills with
+their activity age, and the menu. Below it, three columns show access (mounts and
+other exceptions, network mode, extra egress), Git (commits and diff against the
+sync target) and usage (context, tokens, CPU, memory). The footer has places for
+the pull request, a conflict, a failed job, active children and unread inbox
+messages. Every fact keeps its place on every card: `?` is unknown and `—` means
+it does not apply.
 In the container list, CPU and memory cells add a compact load bar and open their
 recent history on hover or focus. Agent state and age, non-clean merge state,
 linked pull requests, outbox counts, worktree additions and deletions, and active
@@ -181,10 +182,12 @@ Both values use green below 50% of their container limit, yellow from 50%
 through 90%, and red above 90%, with load words in the e-ink profile. Without a
 limit, the host capacity from the shared snapshot is used; unavailable readings
 remain neutral. Cards show the current values even when history is empty.
-Hold Shift and hover over CPU or memory to preview that metric's history.
-Release Shift or move off the metric to close the preview. With the metric
-focused, press Shift to open the preview and Escape to close it. Click, tap
-or press Enter to go straight to the container's resource history.
+Rest the pointer on a part of a card to see what it is: most parts explain
+themselves after a moment, and CPU and memory preview that metric's history a
+little later. Keyboard focus shows the same without the wait and Escape closes
+it. On a touch screen, long-press a part to inspect it without opening it.
+Click, tap or press Enter to go straight to a part's own page, such as the
+container's resource history; everywhere else the card opens the container.
 The smaller status ring keeps a full-size touch target. The sync slot
 matches the terminal dashboard's SYNC column: an icon naming the
 [sync target](git-bridge.md#sync-target) (host branch, orchestrator, PR head),
@@ -194,18 +197,17 @@ stopped or unseen orchestrator or an unfetched PR head, and the tooltip names
 what is compared. A `?` count means unavailable, not zero. PR and network indicators have their own colours; all
 indicators are black in the e-ink theme or profile. The e-ink profile gives them
 a neutral white backing so they remain legible with a dark theme too.
-The PR slot shows the pull request number when one exists, and the attention slot
+The footer shows the pull request number when one exists, and
 the inbox count only for unread messages. PR state refreshes require `pr.autofetch: true` and follow
 `pr.autofetch_interval`; with autofetch off, the state is unknown until cached
 metadata is available. Conflict and failed-job warnings have labelled error chips;
 loose egress shows as a network warning (strict, the normal mode, leaves no mark). Card bodies stay neutral;
 state and metric indicators carry the colour. Cards no longer repeat the terminal dashboard's column
-headers and cells. A card keeps the same rows whatever data it has: the runner
-line and the metrics row are always drawn, with a dash where a value does not
-apply, so cards do not jump as data arrives. Every user sees the same card:
+headers and cells. A card keeps the same size whatever data it has, so cards do
+not jump as data arrives. Every user sees the same card:
 its fields and sync target are not configurable. Baseline exceptions (loose network, attached
-mounts, extra egress) show in the attention slot as an icon with their count. Activate the icon by click, tap or keyboard to open
-its popover. Mount letters open the mounts editor; egress counts and loose-network markers open the egress panel; CPU and memory open resource history directly; context and tokens open the session. Actionable parts highlight on hover or keyboard focus with a short action tooltip. Hovering over a card does not open a detail panel. Unavailable actions have no affordance. PR badges, session pills and git sync keep their existing behavior. Container phase chips are icon-only, with their state in the
+mounts, extra egress) show in the access column as an icon with their count. Activate the icon by click, tap or keyboard to open
+its popover. Mount letters open the mounts editor; egress counts and loose-network markers open the egress panel; CPU and memory open resource history directly; context and tokens open the session. Actionable parts highlight on hover or keyboard focus. Hovering over a card does not open a detail panel. A part without an action explains itself but does not highlight, and clicking it opens the container. Container phase chips are icon-only, with their state in the
 accessible name and hover or touch-long-press tooltip. E-ink distinguishes states
 by shape rather than colour. An overflowing state strip scrolls sideways with an
 edge fade; session pills still fold into +N. Running containers precede stopped
@@ -353,8 +355,8 @@ chevron on a repository heading to fold or unfold its rows. The column headers
 and container names stay visible while scrolling, and repository headings stay
 at the left. Every enabled column stays in the table; scroll sideways to see
 columns that do not fit. Right-click a row to open its menu at the pointer; the
-always-visible three-dot button opens the same menu next to the button. Both start with a
-compact container card. Ctrl/Shift and touch long-press still select rows, except on a link: a modified click (Ctrl, Ctrl+Alt, Meta, Shift) on a name, PR or section link is left to the browser, for example to open a new tab.
+always-visible three-dot button opens the same menu next to the button. Both start with the
+container's card. Ctrl/Shift and touch long-press still select rows, except on a link: a modified click (Ctrl, Ctrl+Alt, Meta, Shift) on a name, PR or section link is left to the browser, for example to open a new tab.
 
 A plain row click, outside its links, buttons and cell editors, moves the cursor
 and keyboard focus to that row and opens the details: it expands the docked pane,
@@ -675,7 +677,7 @@ are hidden from this session"). The server still refuses to run it.
 Open a container card's action menu, or right-click it on desktop, to start a
 permitted action. The card, container page and transcript reader use one context
 menu tree from the shared dashboard core. Ordinary card menus omit ancestors;
-title-bar menus and compact-card nested menus retain **Repository** and **Global**
+title-bar menus and card nested menus retain **Repository** and **Global**
 below a separator. A reader has a separate **Session** menu for its recent sessions,
 Jump to, Jump to end, Restart session, Restart as… and Close session; it has no ancestors. Restart (`X`) always confirms,
 starts a fresh Claude conversation with the recorded runner and recoverable model,
@@ -722,7 +724,7 @@ shortcut, account quota and notifications. It does not contain a container card.
 Container actions live in the breadcrumb and card menus and, on container-scoped
 pages without a floating card, in the **Container actions for …** title-bar menu.
 Legacy `?details=<name>` links redirect to that container view, preserving the
-section when supplied. The container page also uses compact cards for its Children section, with their own
+section when supplied. The container page also uses container cards for its Children section, with their own
 state and action menus. Both dashboards name the merge action **Merge this container into…**.
 The pull request action uses the dashboard's available evidence for the actual
 push target and head: **Create PR** when no open match is known to exist,
@@ -2190,11 +2192,11 @@ The compact title bar keeps every breadcrumb level. Repository, container and
 session triggers have icons; on phones the repository and session triggers show
 only their icons, while the container keeps its short name. Repository and container
 popups start with **Open repository view** or **Open container view**. The container
-popup then shows the current container's compact card, whose three-dot menu holds
-the container's actions (the popup has no action rows of its own). Family cards
+popup then shows the current container's row, whose submenu holds the container's
+card and actions (the popup has no action rows of its own). Family rows
 precede **Other containers**: a child's **Orchestrator**, when available, and
 an orchestrator's **Child containers**, including stopped children. The remaining
-containers in the repository have their own menus and live links, with no row
+containers in the repository have their own submenus, with no row
 repeated. Category headings across menus use the same style as the
 logo menu. The repository popup starts with **Open repository view** and an
 **Actions** submenu holding the repository actions under their section headings,
@@ -2205,10 +2207,10 @@ Neither list has a recent-repository cap or a More row. Action keys still work a
 the top of the container and repository popups, although the actions sit behind a
 card menu or the Actions submenu. A repository row
 opens a submenu with **Open repository view**, all its containers as
-compact cards in the menu order and **New container…**. Back or Escape returns to
+rows in the menu order and **New container…**. Back or Escape returns to
 the list; the whole popup scrolls within the viewport. A container with children has
-**Child containers (N)** first in its card's menu; it opens compact child cards in
-activity order. Selecting a card opens that child's action submenu. Session popups
+**Child containers (N)** first in its card's menu; it opens the children's rows in
+activity order. Selecting a row opens that child's action submenu. Session popups
 put actions before siblings.
 Escape or an outside press closes a top-level popup; inside a repository submenu,
 Escape returns to the repository list first.
@@ -2241,7 +2243,7 @@ tooltip and the container details; routes still use that full identity. The
 container menu's **Sessions** view has the key `e`. The web repository menu's
 **Remove repo…** runs `jailbee repo rm` through the same action runner and prompt
 channel as the terminal dashboard, retaining the command's confirmation and
-refusals. Compact cards retain their PR and session links, direct-action card
+refusals. Cards retain their PR and session links, direct-action card
 parts, and a three-dot menu with the same container actions as the container view;
 following a link or choosing a command closes the enclosing popup. The container page shows its card and
 extended details inline. In a transcript, the title tooltip shows the agent,

@@ -141,11 +141,13 @@ under each theme and display profile; the visual reference the dashboard is
 checked against.
 _Avoid_: style guide, storybook
 
-**Compact card**:
+**Container card**:
 A small container summary with separate targets for the container, sessions,
 and available details or actions. Every user sees the same fields. Its fixed layout aligns access, Git and
-usage in columns with a reserved indicator footer. Embedded compact cards
+usage in columns with a reserved indicator footer. The container page, its children, list
+details, pinned menu headers and the session reader show the same card; embedded cards
 retain the full container action menu, including applicable ancestors.
+_Avoid_: compact card (an entry in a menu is a menu row, not a card)
 
 **Sync target**:
 The reference a container's committed changes and commit counts are compared

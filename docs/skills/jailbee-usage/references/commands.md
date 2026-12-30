@@ -514,7 +514,7 @@ omitted; toasts stay timestamp-free.
 Panels fill the viewport height except for a visible reader composer.
 One shared context tree groups container actions under Agent, Git & PR, Network
 and Lifecycle after quick-access chips. Ordinary card menus omit ancestors;
-title-bar and compact-card nested menus retain Repository and Global below a
+title-bar and card nested menus retain Repository and Global below a
 separator; the reader has a separate session action list without ancestors. Repository menus end with Global.
 Accounts and Notifications occur only at global level, as do Stop all and Resume. Quick settings
 stay above the hierarchy. The conversation reader keeps the current container's actions on its floating card, or in the title bar when the card is disabled.
@@ -531,7 +531,7 @@ arrows/Enter work too and Escape steps back then closes. Dialogs retain keyboard
 current destination and shows its own menu without ancestors. Repository and
 container popups start with Open view; legacy `?details=<name>` links redirect
 to the container view, preserving the section when supplied; the container popup then shows its current
-compact card (its ⋮ menu holds the container actions; the popup has no action
+container's row (its submenu pins the full card above the container actions; the popup has no action
 rows), then Orchestrator or Child containers when applicable (including stopped
 children), followed by Other containers without repeats. On phones the repository
 and session triggers are icon-only; the container trigger keeps its short name.
@@ -543,7 +543,7 @@ page; the repository breadcrumb lists Open repository view, an Actions submenu
 on narrow/touch), then all repositories with the current one marked. Action
 keys still work from the top of the container and repository popups. Each
 repository opens a submenu:
-Open repository view, all its compact container cards in the menu order, then
+Open repository view, all its containers as rows in the menu order, then
 New container…. Back or Escape returns to the list; the whole popup scrolls.
 **New container…** asks for the new branch and its base in one form. The
 repository's default branch is prefilled; pick a host branch or type another
@@ -588,7 +588,7 @@ initiating tab. A visible toast becomes the result in place if that result type
 is enabled. Open navigates to the target. The ⋮ menu open at its notifications or
 the already visible target suppresses web notification toasts; the terminal
 dashboard suppresses them while its notification panel is open. Existing feeds
-do not replay on connection. Compact cards keep live PR/session links, direct-action
+do not replay on connection. Cards keep live PR/session links, direct-action
 parts and a nested full menu. Links and chosen commands close the enclosing popup
 without stealing the selected target.
 Commands ask their own confirmations and missing values
@@ -849,13 +849,13 @@ visible; its former visibility preference has been removed. No separate floating
 jump control is shown.
 Both dashboards order running containers before stopped ones within repositories
 and orchestrator families; a family follows its orchestrator's state. Front-page
-and repository container cards show a title row (icon-only phase with tooltip and
-accessible name, horizontally scrollable state strip, orchestrator icon or child icon for an unlisted orchestrator's child, name,
-activity age when known, menu) over fixed slots in a fixed order and column width:
-agent (one state icon per live session, also in e-ink, and context %), tokens,
-CPU (top-style percent)/memory, sync, PR, attention (inbox, warnings, loose
-network). An empty slot shows a faint dash; narrow cards wrap them into two rows
-of three columns. Compact rings keep full-size tap targets.
+container cards, container pages, children, list details, pinned menus and the
+session reader use the same fixed card: a header (icon-only phase, name, session
+pills, menu), columns for access (mounts and exceptions, network, extra egress),
+Git (against the sync target) and usage (context, tokens, CPU, memory), and a footer
+(PR, conflict, failed job, active children, unread inbox). Every fact keeps its
+place; `?` is unknown and `—` does not apply. Hover, focus or long-press a part to
+inspect it (CPU and memory preview their history); click or tap opens it.
 In the container list, CPU and memory have compact load bars and hover/focus
 history; agent state and age, non-clean merge state, linked PRs, outbox counts,
 worktree additions/deletions and active children have dedicated cell renderings.
@@ -976,7 +976,7 @@ in a tooltip. AI dots link to individual sessions and show activity, model,
 context and cache details on hover. The conflict warning links to Git and shows
 the description on hover. Git and inbox cells link to their matching sections; Mounts and network cells
 open the Mounts dialog and Network menu directly, even when empty; outbox and child counts open dialogs. Right-click opens the
-table menu at the pointer; its compact card has live links.
+table menu at the pointer; its card has live links.
 
 A plain row click (outside links, buttons and cell editors) moves the cursor and
 focus to the row and opens details: the docked pane, or the drawer when it cannot dock.
@@ -1007,12 +1007,12 @@ a family header naming the orchestrator and child count, without terminal tree
 glyphs. Orchestrator cards show active/total children,
 using the Active filter predicate, with orchestration state counts in the tooltip.
 Their context menus begin with **Child containers (N)**, a submenu of
-compact child cards in activity order; selecting a card opens its action submenu.
+child rows in activity order; selecting a row opens its action submenu.
 Each child shows its state/runner, and absent-parent children remain labelled.
 `orchestrator not listed` means absent from the entire visible snapshot;
 excluded repositories never contribute to counts. Container pages link between
 parent and children across repositories and reset page turns and scroll when
-following those links. Their Children section uses compact cards with live state
+following those links. Their Children section uses container cards with live state
 and each child's own action menu. Activate host load or memory by click, tap,
 Enter or Space to open a 12-hour history chart above the top five running
 containers by CPU or memory. Hover over the chart or focus it and use Left,
