@@ -165,6 +165,13 @@ def test_large_warning_icons_are_separate(
     )
     page.reload()
     show_container_cards(page)
+    assert page.evaluate(
+        """size => innerWidth === 320 && matchMedia('(pointer: coarse)').matches &&
+        getComputedStyle(document.documentElement).getPropertyValue('--font-size-body').trim()
+            === `${size}px` &&
+        getComputedStyle(document.documentElement).zoom === '1.2'""",
+        font_size,
+    )
     card = page.locator('[data-container="work-active"]')
     conflict = card.get_by_role("img", name="Conflict", exact=True)
     failure = card.locator(".fixed-failure")
@@ -173,12 +180,25 @@ def test_large_warning_icons_are_separate(
     a, b = conflict.bounding_box(), failure.bounding_box()
     assert a and b
     assert a["x"] + a["width"] <= b["x"] + 0.1
+    for icon in (conflict, failure):
+        ink = icon.evaluate("""svg => {
+            const path = svg.querySelector('path'), b = path.getBBox(), m = path.getScreenCTM();
+            return [b.width * m.a, b.height * m.d];
+        }""")
+        assert ink[0] >= 16 and ink[1] >= 14
     pr = card.get_by_role("link", name="Pull request 28491: open", exact=True)
+    expect(pr).to_have_text("#28491")
+    assert pr.get_attribute("href") == "https://github.com/example/widgets/pull/28491"
     assert pr.evaluate("""el => { const r = el.getBoundingClientRect();
-        return [1, r.width/2, r.width-1].every(dx => {
-            const hit = document.elementFromPoint(r.x+dx,r.y+r.height/2);
-            return hit === el || el.contains(hit);
-        }); }""")
+        const parent = el.parentElement.getBoundingClientRect();
+        const range = document.createRange(); range.selectNodeContents(el);
+        return [...range.getClientRects()].every(x => x.left >= parent.left - 0.1 &&
+            x.right <= parent.right + 0.1) &&
+            [1, r.width/2, r.width-1].every(dx => {
+                const hit = document.elementFromPoint(r.x+dx,r.y+r.height/2);
+                return hit === el || el.contains(hit);
+            }); }""")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
 @pytest.mark.browser_context_args(has_touch=True, is_mobile=True)
@@ -188,7 +208,13 @@ def test_context_reading_fits_when_tokens_are_hidden(
 ) -> None:
     page = logged_in
     page.set_viewport_size({"width": 320, "height": 900})
-    mark = SessionMark("busy", session_id="one", context_tokens=910000, context_window=1000000)
+    mark = SessionMark(
+        "busy",
+        session_id="one",
+        context_tokens=910000,
+        context_window=1000000,
+        fresh_tokens=9500000,
+    )
     row = container(
         "work-active",
         "work",
@@ -203,6 +229,14 @@ def test_context_reading_fits_when_tokens_are_hidden(
     )
     page.reload()
     show_container_cards(page)
+    assert page.evaluate(
+        """size => innerWidth === 320 && matchMedia('(pointer: coarse)').matches &&
+        getComputedStyle(document.documentElement).getPropertyValue('--font-size-body').trim()
+            === `${size}px` &&
+        getComputedStyle(document.documentElement).zoom === '1.2'""",
+        font_size,
+    )
+    expect(page.locator('[data-container="work-active"] .fixed-tokens')).to_be_visible()
     page.goto(f"{server.url}/#/settings")
     switch = page.get_by_role("switch", name="Tokens on Card")
     if switch.get_attribute("aria-checked") == "true":
@@ -211,6 +245,7 @@ def test_context_reading_fits_when_tokens_are_hidden(
     page.goto(server.url)
     show_container_cards(page)
     card = page.locator('[data-container="work-active"]')
+    expect(card.locator(".fixed-tokens")).to_have_count(0)
     context = card.locator(".fixed-context")
     expect(context).to_contain_text("910k 91%")
     expect(context).to_contain_text("Pressure")
@@ -232,6 +267,67 @@ def test_context_reading_fits_when_tokens_are_hidden(
             && child.scrollWidth <= child.clientWidth + 1;
     })""")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+@pytest.mark.browser_context_args(has_touch=True, is_mobile=True)
+@pytest.mark.parametrize("font_size", [20, 28])
+def test_large_context_target_stays_put_when_tokens_arrive(
+    server: E2EServer, logged_in: Page, font_size: int
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 320, "height": 900})
+    mark = SessionMark("busy", session_id="one", context_tokens=910000, context_window=1000000)
+    row = container(
+        "work-active",
+        "work",
+        agent_status=(AgentSummary("claude", "busy", None, None, 1, sessions=(mark,)),),
+    )
+    server.push(snapshot_of(repo_group("work", row)))
+    page.goto(server.url)
+    page.evaluate(
+        "n => { localStorage.setItem('jailbee.interfaceScale', '120'); "
+        "localStorage.setItem('jailbee.bodyFontSize', String(n)); }",
+        font_size,
+    )
+    page.reload()
+    show_container_cards(page)
+    assert page.evaluate(
+        """size => innerWidth === 320 && matchMedia('(pointer: coarse)').matches &&
+        getComputedStyle(document.documentElement).getPropertyValue('--font-size-body').trim()
+            === `${size}px` && getComputedStyle(document.documentElement).zoom === '1.2'""",
+        font_size,
+    )
+    card = page.locator('[data-container="work-active"]')
+    target = card.locator('[data-session-action="context"]')
+    expect(target).to_be_visible()
+    expect(card.locator(".fixed-tokens")).to_have_count(0)
+    before = target.bounding_box()
+    assert before
+    updated = replace(mark, fresh_tokens=9500000)
+    server.push(
+        snapshot_of(
+            repo_group(
+                "work",
+                replace(
+                    row,
+                    agent_status=(
+                        AgentSummary("claude", "busy", None, None, 1, sessions=(updated,)),
+                    ),
+                ),
+            )
+        )
+    )
+    expect(card.locator(".fixed-tokens")).to_be_visible()
+    after = target.bounding_box()
+    assert after
+    assert [after[k] for k in ("x", "y", "width", "height")] == pytest.approx(
+        [before[k] for k in ("x", "y", "width", "height")],
+        abs=0.1,
+    )
+    assert target.evaluate("""el => { const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return hit === el || el.contains(hit);
+    }""")
 
 
 @pytest.mark.parametrize("width", [390, 1600])

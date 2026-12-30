@@ -533,7 +533,7 @@ function bytes(value: number | null): string {
 .fixed-reading .fixed-context, .fixed-tokens { display: grid; align-content: center; gap: 0; width: 100%; min-width: 0; height: 100%; line-height: 1.15; }
 .fixed-context > span, .fixed-tokens > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fixed-footer {
-    grid-template-columns: minmax(var(--md-container-card-pr-min), 20fr) minmax(0, 10fr) minmax(0, 10fr) minmax(0, 32fr) minmax(0, 14fr) minmax(0, 14fr);
+    grid-template-columns: minmax(var(--md-container-card-pr-min), 20fr) minmax(var(--md-icon-small), 10fr) minmax(var(--md-icon-small), 10fr) minmax(0, 32fr) minmax(0, 14fr) minmax(0, 14fr);
     height: var(--md-container-card-footer);
     border-block-start: 1px solid var(--md-hairline);
 }
