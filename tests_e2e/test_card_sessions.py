@@ -118,7 +118,7 @@ def test_modified_and_middle_clicks_open_the_transcript_in_a_new_tab(
     position = None if part == "pill" else card_body(card)
     for click in ({"modifiers": ["ControlOrMeta"]}, {"button": "middle"}):
         with page.context.expect_page() as opened:
-            target.click(position=position, **click)  # type: ignore[arg-type]  # one of two shapes
+            target.click(position=position, **click)
         expect(opened.value).to_have_url(f"{cards.url}/#/repos/work/sessions/claude/{IDS['fix']}")
         opened.value.close()
         assert page.url == url
