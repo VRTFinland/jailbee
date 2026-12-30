@@ -170,7 +170,7 @@ def _model_route(model: str | None, aliases: Mapping[str, ModelRoute]) -> ModelR
 
 
 def fullest_context(summaries: Iterable[AgentSummary]) -> SessionMark | None:
-    """The live session holding the most tokens, matching the compact card."""
+    """The live session holding the most tokens, the one a container card shows."""
     return max(
         (
             mark

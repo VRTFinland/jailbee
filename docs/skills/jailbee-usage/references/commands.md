@@ -926,9 +926,9 @@ process model suffix `[1m]` or context above 200k implies 1M; otherwise a
 readable process means 200k. An unreadable process leaves the window unknown
 unless the >200k rule applies. Context excludes subagents and falls after compaction.
 Agent timeline, a ten-minute state band, is a panel field and not shown on cards.
-Tokens are on cards and, by default, in the panel: fresh-token total,
-separate cache-read total, and a fresh-token rate sparkline in tokens per second; the card shows
-`1.2M tok`. Fresh means input + cache creation + output, including subagents and
+Tokens are, by default, in the panel: fresh-token total, separate cache-read total,
+and a fresh-token rate sparkline in tokens per second. On a card the fresh-token
+total is in the context meter's explanation (hover, focus or long-press). Fresh means input + cache creation + output, including subagents and
 counting each assistant message once. Totals cover live sessions only; ended
 sessions can lower them. The server calculates rates only from sessions present
 in both samples, excluding a joining session's history. Negative changes and

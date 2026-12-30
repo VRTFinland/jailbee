@@ -203,9 +203,10 @@ shared dashboard's text.
 
 Cards count CPU in cores (`1.35/2`). The list shows a top-style percentage (380%
 means 3.8 cores). Memory is bytes in use.
-Both values use green below 50% of their container limit, yellow from 50%
-through 90%, and red above 90%, with load words in the e-ink profile. Without a
-limit, the host capacity from the shared snapshot is used; unavailable readings
+The list colours both values green below 50% of their container limit, yellow
+from 50% through 90%, and red above 90%, with load words in the e-ink profile.
+A card draws a meter instead, neutral until it turns amber and red at the same
+limits; the part's explanation gives the load in words. Without a limit, the host capacity from the shared snapshot is used; unavailable readings
 remain neutral. Cards show the current values even when history is empty.
 Rest the pointer on a part of a card to see what it is: most parts explain
 themselves after a moment, and CPU and memory preview that metric's history a
@@ -213,8 +214,12 @@ little later. Keyboard focus shows the same without the wait and Escape closes
 it. On a touch screen, long-press a part to inspect it without opening it.
 Click, tap or press Enter to go straight to a part's own page, such as the
 container's resource history; everywhere else the card opens its agent session.
-The smaller status ring keeps a full-size touch target. The sync slot
-matches the terminal dashboard's SYNC column: an icon naming the
+The phase icon opens the container's lifecycle actions, and right-clicking a card
+opens its whole menu, wherever the card is: in the grid, on a container's page, in
+the details or inside another menu. Where cards cannot be marked, a touch long
+press on the card's body opens the menu too.
+
+The Git column of the card starts with the terminal dashboard's SYNC reading: an icon naming the
 [sync target](git-bridge.md#sync-target) (host branch, orchestrator, PR head) and
 arrows for commits ahead of and behind it in distinct colours; a `?` after the icon marks the host branch standing in for a
 stopped or unseen orchestrator or an unfetched PR head, and the tooltip names
@@ -368,8 +373,8 @@ rows read `Context usage unknown`):
 - **Agent timeline** is a details field, not shown on cards. A state band covers the same
   ten-minute window as resource history, with the existing waiting/error/working/
   shell/idle states and gaps when no session exists. The aggregate uses the same state precedence
-  as the status ring, so working wins over idle.
-- **Tokens** is on cards and, by default, in details. Details show fresh-token and cache-read
+  as the container's agent state, so working wins over idle.
+- **Tokens** are in the explanation of a card's context meter and, by default, in details. Details show fresh-token and cache-read
   totals, plus a fresh-token rate plot in tokens per second. Fresh tokens are input, cache creation
   and output; cache reads stay separate so they do not flatten the plot. Totals
   include subagents and count each assistant message once. They sum live sessions,
@@ -728,7 +733,7 @@ explains the switch; the container menu then offers only **Files** and **Session
 
 In a container-scoped view, the borderless, fully rounded container button beside
 Quick settings matches its neighbouring icon buttons. It opens the container menu
-with its existing compact summary and actions, not a pinned full card. In a
+with the container's card and actions. In a
 breadcrumb popup or child-container menu, click a container
 card to open its action submenu. The normal container card stays pinned at the top
 while the actions scroll, and each of its parts does what it does elsewhere. Its three-dot

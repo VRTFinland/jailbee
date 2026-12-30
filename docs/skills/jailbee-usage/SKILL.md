@@ -1241,11 +1241,11 @@ selection and folded repositories. In the list, a plain row click moves the curs
 The details pane docks beside the table from 600 px after interface scaling,
 when both surfaces fit. Otherwise **Expand details** opens a drawer. Pane visibility and width are remembered per
 device. Double-click a row to open the container.
-For container cards (hover, focus or long-press a part to inspect it; click or tap opens it), agent sessions from the card's surface and pill, the container view from its name, shared details panel
+For container cards (hover, focus or long-press a part to inspect it; click or tap opens it), agent sessions from the card's surface and pill, the container view from its name, lifecycle actions from its phase icon, the whole menu by right-click or its menu button, shared details panel
 settings (cards themselves are not configurable), and Claude
 context meters, agent timelines and token totals/rate plots, read the
 [web dashboard reference](references/commands.md#web-dashboard). Cards show
-context and tokens; the timeline is in the details panel only. Family cards
+context, with fresh tokens in the meter's explanation; the timeline is in the details panel only. Family cards
 use equal-size tiles under an orchestrator header, without terminal tree glyphs.
 The reader's context strip shows agent activity, cooling or cold cache idle minutes,
 weekly quota and five-hour quota when tighter or at least 70%. The quota figures

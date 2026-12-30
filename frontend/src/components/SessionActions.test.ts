@@ -15,7 +15,7 @@ import CommandQuestions from './CommandQuestions.vue'
 config.global.stubs.DialogPortal = {template: '<slot />'}
 afterEach(() => { document.body.innerHTML = '' })
 
-it('keeps container commands on the compact card and displays their shared confirmation', async () => {
+it('keeps container commands on the container card and displays their shared confirmation', async () => {
     reloadSettings()
     let handlers!: SocketHandlers
     const sent: ClientMessage[] = []

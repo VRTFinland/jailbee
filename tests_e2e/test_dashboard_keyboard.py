@@ -363,7 +363,7 @@ def test_reader_context_chord_opens_quick_settings_and_session_ancestors(
     expect(reader_popup.get_by_role("button", name="Recent sessions", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
     expect(reader_popup).not_to_be_visible()
-    # The container's compact card now lives in its breadcrumb menu: its PR link and
+    # The container's card now lives in its breadcrumb menu: its PR link and
     # its actions close that menu, as they closed the Quick settings menu before.
     breadcrumb = page.get_by_role("navigation", name="Breadcrumb")
     breadcrumb.get_by_role("button", name="1", exact=True).click()
