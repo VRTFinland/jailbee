@@ -133,6 +133,23 @@ describe("SessionContainerCard", () => {
         expect(document.body.textContent).toContain('Minimize card')
     })
 
+    it.each([false, true])("stays with its last known values when the connection is lost (minimized: %s), and goes with the sign-in", async minimized => {
+        localStorage.setItem('jailbee.readerCardCollapsed.large', minimized ? '1' : '0')
+        const dashboard = dashboardWith("alpha-1")
+        const wrapper = await mountCard("alpha-1", dashboard)
+        const element = card(wrapper).element, text = card(wrapper).text()
+        const boundary = () => card(wrapper).get(minimized ? '.minimized' : '.card').classes()
+        expect(boundary()).not.toContain('stale')
+        dashboard.state.connected = false
+        await flushPromises()
+        expect(card(wrapper).element).toBe(element)
+        expect(card(wrapper).text()).toBe(text)
+        expect(boundary()).toContain('stale')
+        dashboard.stop()
+        await flushPromises()
+        expect(card(wrapper).exists()).toBe(false)
+    })
+
     it("is hidden when the container is unknown or the session has none", async () => {
         expect(card(await mountCard("ghost")).exists()).toBe(false)
         expect(card(await mountCard(null)).exists()).toBe(false)

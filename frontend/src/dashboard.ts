@@ -758,7 +758,8 @@ export class Dashboard {
         return blocked === null ? null : blocked === NOT_CONNECTED ? NOT_CONNECTED_NOTICE : `Nothing was sent: ${blocked}.`
     }
 
-    private refuseRun(): boolean {
+    /** Say why a run is refused now; false when it may be sent. */
+    refuseRun(): boolean {
         const refusal = this.runRefusal()
         if (refusal !== null) this.reportActionNotice(refusal)
         return refusal !== null

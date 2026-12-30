@@ -6,6 +6,7 @@ import json
 import re
 from collections.abc import Callable
 from datetime import timedelta
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -19,6 +20,8 @@ from tests.web_fakes import START, FakeClock, container, repo_group, snapshot_of
 from tests_e2e.browser_errors import BrowserErrors
 from tests_e2e.flows import log_in_with_pin, show_container_cards
 from tests_e2e.server import E2EServer
+from tests_e2e.test_embedded_cards import open_orchestrator, pinned_in_breadcrumb, pinned_in_menu
+from tests_e2e.test_session_container_card import open_with_container
 
 if TYPE_CHECKING:
     from jailbee.state_service.protocol import Snapshot
@@ -243,3 +246,79 @@ def test_a_new_sign_in_with_less_scope_sees_nothing_of_the_old_one(
     expect(loose).to_have_attribute("aria-disabled", "true")
     assert page.evaluate("window.__leaks") == 0
     assert server.snapshots.made[-1].runs == []
+
+
+def test_grid_shortcuts_run_nothing_and_keep_the_marks_and_focus(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server(action_policy=FULL)
+    card = _open(server, page, _state())
+    source = server.snapshots.only
+    expect(card.get_by_role("button", name="Actions for main", exact=True)).to_be_visible()
+    card.focus()
+    source.disconnect()
+    expect(_notice(page)).to_be_visible()
+    expect(card).to_be_focused()
+    # Restart's letter on a card, then the bulk one with a mark.
+    page.keyboard.press("R")
+    feedback = page.get_by_label("Action feedback")
+    expect(feedback).to_contain_text("Nothing was sent")
+    page.keyboard.press("Space")
+    bar = page.get_by_role("toolbar", name="Selected containers")
+    expect(bar).to_contain_text("1")
+    page.keyboard.press("ArrowRight")
+    expect(page.locator('[data-container="work-next"]')).to_be_focused()
+    source.reconnect()
+    server.push(_state())
+    expect(_notice(page)).to_have_count(0)
+    expect(bar.get_by_role("button", name="Restart", exact=True)).to_be_enabled()
+    source.disconnect()
+    expect(bar.get_by_role("button", name="Restart", exact=True)).to_be_disabled()
+    expect(bar).to_contain_text("1")
+    assert source.runs == []
+
+
+@pytest.mark.parametrize("opened", [pinned_in_breadcrumb, pinned_in_menu])
+def test_an_embedded_card_goes_stale_in_the_open_menu(
+    make_server: Callable[..., E2EServer], page: Page, opened: Callable[[Page], Any]
+) -> None:
+    server = open_orchestrator(page, make_server)
+    source = server.snapshots.only
+    popup, _row = opened(page)
+    card = popup.locator('.ui-menu-card-header [data-container="work-task"]')
+    expect(card).to_have_css("border-top-style", "solid")
+    before = card.bounding_box()
+    source.disconnect()
+    expect(card).to_have_css("border-top-style", "dashed")
+    assert card.bounding_box() == before
+    card.get_by_role("button", name="Actions for task", exact=True).click()
+    own = page.get_by_role("menu", name="Actions for task", exact=True)
+    own.get_by_role("menuitem", name="Lifecycle", exact=True).click()
+    expect(page.get_by_role("menuitem", name="Restart", exact=True)).to_have_attribute(
+        "aria-disabled", "true"
+    )
+    assert source.runs == []
+
+
+@pytest.mark.parametrize("minimized", [False, True], ids=["full", "minimized"])
+def test_the_reader_card_stays_in_its_place_while_the_server_is_away(
+    make_server: Callable[..., E2EServer],
+    page: Page,
+    tmp_path: Path,
+    browser_errors: BrowserErrors,
+    minimized: bool,
+) -> None:
+    server = open_with_container(page, make_server, tmp_path)
+    card = page.locator("[data-session-container-card]")
+    if minimized:
+        card.get_by_role("button", name="Minimize card", exact=True).click()
+    frame = card.locator(".minimized" if minimized else ".card")
+    expect(frame).to_have_css("border-top-style", "solid")
+    before = card.bounding_box()
+    _stop(server, page, browser_errors)
+    expect(frame).to_have_css("border-top-style", "dashed")
+    expect(_notice(page)).to_contain_text("Disconnected")
+    assert card.bounding_box() == before
+    server.start()
+    expect(frame).to_have_css("border-top-style", "solid")
+    assert card.bounding_box() == before

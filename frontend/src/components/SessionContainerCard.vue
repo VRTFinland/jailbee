@@ -17,8 +17,8 @@ import {viewportBounds, viewportListeners} from "./ui/viewportPlacement"
 const props = defineProps<{container: string | null; preview?: 'expanded' | 'minimized'; previewOpacity?: number}>()
 const emit = defineEmits<{constrained: [value: boolean]}>()
 const dashboard = useDashboard()
-const repo = computed(() => (props.preview || dashboard?.state.connected) ?
-    dashboard?.state.view?.repos.find(entry => entry.containers.some(row => row.name === props.container)) : undefined)
+// The last known card stays through a lost connection; a lock or a sign-out clears the view itself.
+const repo = computed(() => dashboard?.state.view?.repos.find(entry => entry.containers.some(row => row.name === props.container)))
 const row = computed(() => repo.value?.containers.find(entry => entry.name === props.container))
 const actionsAvailable = computed(() => !!row.value && !!dashboard)
 const card = ref<HTMLElement>()
@@ -98,7 +98,7 @@ onBeforeUnmount(() => {
             :style="{'--card-x': `${position.x * 100}%`, '--card-y': `${position.y * 100}%`, '--card-opacity': `${preview ? previewOpacity ?? 100 : settings.readerCardOpacity}%`}"
             data-session-container-card aria-label="Container" @dragstart.prevent @pointerdown.capture="down" @click.capture="click"
             @touchmove.capture="touchmove" @contextmenu.capture="contextmenu">
-            <div v-if="collapsed" class="minimized">
+            <div v-if="collapsed" class="minimized" :class="{stale: !!dashboard?.staleReason}">
                 <CardTarget action class="restore" data-card-size :label="`Expand card, ${row.short_name}`" :hint="agents.join('\n')" @activate="toggleDirectly">
                     <span class="mini-name"><span>{{ name[0] }}</span><span v-if="name[1]">{{ name[1] }}</span></span>
                     <AgentPill class="mini-agents" :sessions="sessions.map(session => ({state: session.state, age: session.state_age_seconds ?? null, recentIdle: session.recent_idle}))" :unknown="!row.card" brief />
@@ -174,6 +174,7 @@ onBeforeUnmount(() => {
     background: var(--md-surface-container-lowest);
     color: var(--md-on-surface);
 }
+.minimized.stale { border-style: dashed; border-color: var(--md-outline); }
 .restore { gap: var(--md-space-8); min-height: var(--md-target-min); padding-inline: var(--md-space-12) var(--md-space-4); border-radius: var(--md-shape-full); }
 .mini-name { display: flex; min-width: 0; font: var(--md-type-title-small-weight) var(--md-type-title-small-size) / var(--md-type-title-small-line-height) var(--md-font-mono); white-space: nowrap; }
 .mini-name > span { overflow: hidden; text-overflow: ellipsis; }

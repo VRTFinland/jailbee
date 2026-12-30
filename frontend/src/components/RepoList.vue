@@ -10,10 +10,11 @@ import RepoHeading from "./RepoHeading.vue"
 import type {ContainerRow} from "../protocol"
 import {useDashboard} from "../dashboard"
 import type {RowSelectionGesture} from "../composables/useContainerRowGestures"
+import {isBlockedRun} from '../blockedRuns'
 import {createGridMover, GRID_STOP, handleDashboardKey, openMenu, rootHotkey} from '../dashboardKeyboard'
 import {useOrderHold} from '../composables/useOrderHold'
 import {containerActions, presentContextActions} from '../composables/contextActions'
-import {actionMenuEntries} from './ui/menuTree'
+import {actionMenuEntries, flatMenuItems} from './ui/menuTree'
 const dashboard = useDashboard()
 const emit = defineEmits<{cursor: [name: string]; open: [name: string]; showDetails: [name: string, section?: string]; selectionHeight: [height: number]}>()
 
@@ -190,7 +191,8 @@ function submitMerge() {
     const cursor = currentCursor()
     const targets = mergeTargets.value.length ? mergeTargets.value
         : cursor?.kind === 'container' && mergeEligible.value.has(cursor.id) ? [cursor.id] : []
-    if (!targets.length || !dashboard) return
+    // Refused with the marks and picks kept, for when the state is current again.
+    if (!targets.length || !dashboard || dashboard.refuseRun()) return
     dashboard.runMerge([...selected.value], targets)
     closeSelection()
 }
@@ -295,7 +297,7 @@ const marked = computed(() => selecting.value && selected.value.length > 0)
 const bulkMenuOpen = ref(false)
 function runBulk(verb: string) {
     // The marks' actions (and their verbs) belong to the previous marks until the reply arrives.
-    if (dashboard?.state.bulkActionsPending) return
+    if (dashboard?.state.bulkActionsPending || dashboard?.refuseRun()) return
     if (verb === 'merge') beginMerge()
     else dashboard?.runBulkAction(verb, selected.value)
 }
@@ -325,7 +327,12 @@ function menuKey(key: string): boolean {
     }
     const row = focusedRow()
     if (!row || !dashboard) return false
-    if (key !== 'Enter' && !rootHotkey(rowMenu(row), key)) return false
+    if (key !== 'Enter' && !rootHotkey(rowMenu(row), key)) {
+        // A letter whose run is closed only for now says so instead of doing nothing.
+        const items = row.kind === 'repository' ? dashboard.state.repositoryMenus[row.id] : dashboard.state.actionMenus[row.id]
+        const closed = flatMenuItems(items ?? []).some(item => item.hotkey === key && isBlockedRun(item))
+        return closed && dashboard.refuseRun()
+    }
     const trigger = rowMenuTrigger(row)
     if (!trigger) return false
     openMenu(trigger, key === 'Enter' ? undefined : key)
@@ -485,7 +492,7 @@ onBeforeUnmount(() => {
     <footer v-if="showHeadings && selection?.aggregate && (selection.aggregate.hidden_repositories || selection.aggregate.quiet_containers)" class="muted">
         <template v-if="selection.aggregate.hidden_repositories">{{ selection.aggregate.hidden_repositories }} {{ selection.aggregate.hidden_repositories === 1 ? 'repository' : 'repositories' }} hidden</template><template v-if="selection.aggregate.quiet_containers"><template v-if="selection.aggregate.hidden_repositories"> · </template>{{ selection.aggregate.quiet_containers }} quiet {{ selection.aggregate.quiet_containers === 1 ? 'container' : 'containers' }}</template><template v-if="selection.aggregate.stopped"> · {{ selection.aggregate.stopped }} stopped</template> · <Button variant="text" @click="updateSettings({containerFilter: 'all'})">show all</Button>
     </footer>
-    <div v-if="selecting && dashboard && !dashboard.state.actionsDisabled" class="selection-space"><div ref="selectionBar" class="floating-selection" data-list-keys :data-bulk-selection="marked || undefined"><SelectionBar v-model:menu-open="bulkMenuOpen" :count="selected.length" :actions="dashboard.state.bulkActions" :pending="dashboard.state.bulkActionsPending" :merge="mergePicks === null ? undefined : {targets: mergeTargets.length}" @close="mergePicks === null ? closeSelection() : (mergePicks = null)" @select="runBulk" @merge="submitMerge" /></div></div>
+    <div v-if="selecting && dashboard && !dashboard.state.actionsDisabled" class="selection-space"><div ref="selectionBar" class="floating-selection" data-list-keys :data-bulk-selection="marked || undefined"><SelectionBar v-model:menu-open="bulkMenuOpen" :count="selected.length" :blocked="dashboard.mutationsBlocked" :actions="dashboard.state.bulkActions" :pending="dashboard.state.bulkActionsPending" :merge="mergePicks === null ? undefined : {targets: mergeTargets.length}" @close="mergePicks === null ? closeSelection() : (mergePicks = null)" @select="runBulk" @merge="submitMerge" /></div></div>
 </template>
 
 <style scoped>

@@ -283,3 +283,47 @@ describe("RepoList merge-target mode", () => {
         expect(wrapper.emitted("cursor")!.at(-1)).toEqual(["alpha-2"])
     })
 })
+
+describe("RepoList while the state is only the last known one", () => {
+    beforeEach(() => reloadSettings())
+    const stale = {...view, seq: 2, stale: true, stale_reason: "waiting for the state service"}
+
+    it("keeps the marks and picks, closes the bar and refuses the merge until the state is current", async () => {
+        const {merges, rowOf, chooseMerge, handlers, dashboard} = await setup()
+        const page = async (next: FrontPageView) => { handlers.onMessage({type: "front_page", v: PROTOCOL_VERSION, view: next}); await flushPromises() }
+        await page(view)
+        await chooseMerge()
+        await rowOf("alpha-4").trigger("click")
+        await page(stale)
+        const merge = () => getByRole<HTMLButtonElement>(document.body, "button", {name: "Merge"})
+        expect(merge().disabled).toBe(true)
+        document.body.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}))
+        await flushPromises()
+        expect(dashboard.state.actionNotice).toContain("waiting for the state service")
+        expect(rowOf("alpha-4").classes()).toContain("selected")
+        await page({...view, seq: 3})
+        expect(merges()).toEqual([])
+        merge().click()
+        await flushPromises()
+        expect(merges()).toMatchObject([{sources: ["alpha-1"], targets: ["alpha-4"]}])
+    })
+
+    it("answers bulk and row letters with the reason and runs nothing", async () => {
+        const {runs, handlers, dashboard, wrapper, send} = await setup("cards")
+        handlers.onMessage({type: "action_menus", v: PROTOCOL_VERSION, disabled: false,
+            containers: {"alpha-1": [{id: "stop-1", label: "Stop", section: "", danger: false, hotkey: "H"}]}})
+        handlers.onMessage({type: "front_page", v: PROTOCOL_VERSION, view: stale})
+        await flushPromises()
+        expect(getByRole<HTMLButtonElement>(document.body, "button", {name: "Stop"}).disabled).toBe(true)
+        const press = async (key: string) => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", {key, bubbles: true, cancelable: true})); await flushPromises() }
+        await press("H")
+        expect(dashboard.state.actionNotice).toContain("Nothing was sent")
+        await press("Escape")
+        dashboard.state.actionNotice = null
+        wrapper.get<HTMLElement>('[data-container="alpha-1"]').element.focus()
+        await press("H")
+        expect(dashboard.state.actionNotice).toContain("Nothing was sent")
+        expect(runs()).toEqual([])
+        expect(send.mock.calls.filter(([message]) => message.type === "run_menu_item")).toEqual([])
+    })
+})

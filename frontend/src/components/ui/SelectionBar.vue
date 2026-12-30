@@ -7,7 +7,9 @@ import Menu from './Menu.vue'
 import type {MenuItem} from './menuTree'
 const props = defineProps<{count: number; actions: {verb: string; label: string; danger?: boolean; hotkey?: string}[]; pending?: boolean
     /** Merge-target mode: the marked containers are the sources, `targets` the rows picked so far. */
-    merge?: {targets: number}}>()
+    merge?: {targets: number}
+    /** Why no verb can run now; the marks and the verbs keep their places. */
+    blocked?: string | null}>()
 defineEmits<{select: [verb: string]; close: []; merge: []}>()
 /** The bulk menu: the list's Enter opens it while containers are marked. */
 const menuOpen = defineModel<boolean>('menuOpen', {default: false})
@@ -16,20 +18,20 @@ const primary = computed(() => ['start', 'restart', 'stop']
 // The whole bulk menu, primary verbs included, as the terminal dashboard's
 // "N selected" list: each verb with its letter, Destroy last.
 const more = computed<MenuItem[]>(() => [...props.actions.filter(action => action.verb !== 'destroy'), ...props.actions.filter(action => action.verb === 'destroy')]
-    .map(action => ({value: action.verb, label: action.label, ...(action.hotkey ? {hotkey: action.hotkey} : {}), variant: action.danger || action.verb === 'destroy' ? 'danger' : undefined})))
+    .map(action => ({value: action.verb, label: action.label, ...(props.blocked ? {disabled: true, hint: `Unavailable: ${props.blocked}`} : {}), ...(action.hotkey ? {hotkey: action.hotkey} : {}), variant: action.danger || action.verb === 'destroy' ? 'danger' : undefined})))
 </script>
 
 <template>
     <div v-if="merge" class="selection-bar" role="toolbar" aria-label="Merge targets">
         <span role="status">Merge {{ count }} into {{ merge.targets ? `${merge.targets} picked` : 'the cursor row' }}</span>
         <div class="verbs"><span class="hint">Click or Space picks targets</span></div>
-        <Button narrow variant="primary" @click="$emit('merge')">Merge</Button>
+        <Button narrow variant="primary" :disabled="!!blocked" :title="blocked ?? undefined" @click="$emit('merge')">Merge</Button>
         <IconButton icon="close" label="Cancel merge" @click="$emit('close')" />
     </div>
     <div v-else class="selection-bar" role="toolbar" aria-label="Selected containers">
         <span role="status" :aria-label="`${count} selected`">{{ count }}<span class="count-label" aria-hidden="true"> selected</span></span>
         <div class="verbs">
-            <Button v-for="action in primary" :key="action.verb" narrow variant="text" @click="$emit('select', action.verb)">{{ action.label }}</Button>
+            <Button v-for="action in primary" :key="action.verb" narrow variant="text" :disabled="!!blocked" :title="blocked ?? undefined" @click="$emit('select', action.verb)">{{ action.label }}</Button>
             <Menu v-if="more.length" v-model:open="menuOpen" label="More selected container actions" :items="more" @select="$emit('select', $event)">
                 <template #trigger><Button narrow variant="text">More<Icon name="expand" size="small" /></Button></template>
             </Menu>
