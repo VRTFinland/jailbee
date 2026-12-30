@@ -300,6 +300,112 @@ def test_large_warning_icons_are_separate(
 
 
 @pytest.mark.browser_context_args(has_touch=True, is_mobile=True)
+@pytest.mark.parametrize("width", [294, 300, 310, 315, 320])
+def test_narrow_touch_child_count_fits_its_slot(
+    server: E2EServer, logged_in: Page, width: int
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": width, "height": 900})
+    row = replace(
+        container("work-active", "work"),
+        pr_number=28491,
+        pr_state="open",
+        pr_slug="example/widgets",
+        git_status=GitStatus("clean", "clean", "1", "conflict", unread_inbox=128),
+        job_kind="create",
+        job_phase="failed",
+        grant=GrantView(4, (), (), False, ()),
+    )
+    children = [
+        container(
+            f"work-child-{i}",
+            "work",
+            child=ChildView(row.name, "working", (), False, ()),
+            agent_status=(AgentSummary("claude", "busy", None, None, 1),),
+        )
+        for i in range(64)
+    ]
+    server.push(snapshot_of(repo_group("work", row, *children[:1])))
+    page.goto(server.url)
+    page.evaluate("""() => {
+        localStorage.setItem('jailbee.interfaceScale', '120');
+        localStorage.setItem('jailbee.bodyFontSize', '28');
+    }""")
+    page.reload()
+    show_container_cards(page)
+    assert page.evaluate(
+        """width => innerWidth === width &&
+        matchMedia('(pointer: coarse)').matches &&
+        getComputedStyle(document.documentElement).zoom === '1.2' &&
+        getComputedStyle(document.documentElement).getPropertyValue('--font-size-body').trim()
+            === '28px'
+    """,
+        width,
+    )
+    card = page.locator('[data-container="work-active"]')
+    footer = card.get_by_role("group", name="Card indicators", exact=True)
+    pr = card.get_by_role("link", name="Pull request 28491: open", exact=True)
+    conflict = card.get_by_role("img", name="Conflict", exact=True)
+    failure = card.get_by_role("img", name="Failed job", exact=True)
+    inbox = card.get_by_label("128 unread inbox messages", exact=True)
+    pill = card.locator("[data-child-count]")
+    expect(pr).to_be_visible()
+    expect(pr).to_have_text("#28491")
+    expect(conflict).to_be_visible()
+    expect(failure).to_be_visible()
+    expect(inbox).to_have_text("99+")
+    stable = None
+    for count in (1, 10, 64):
+        server.push(snapshot_of(repo_group("work", row, *children[:count])))
+        expect(pill).to_have_text(f"⎈ {count}/{count}")
+        expect(pill).to_have_attribute("aria-label", f"{count} active · {count} working")
+        expect(pill).to_be_visible()
+        footer.scroll_into_view_if_needed()
+        metrics = footer.evaluate("""el => {
+            const pill = el.querySelector('[data-child-count]');
+            const inbox = el.querySelector('[aria-label="128 unread inbox messages"]');
+            const box = r => [r.left, r.right, r.top, r.bottom];
+            const range = document.createRange(); range.selectNodeContents(pill);
+            return {pill: box(pill.getBoundingClientRect()),
+                slot: box(pill.parentElement.getBoundingClientRect()),
+                inbox: box(inbox.getBoundingClientRect()),
+                ink: [...range.getClientRects()].map(box),
+                rows: new Set([...el.children].map(c =>
+                    Math.round(c.getBoundingClientRect().top))).size};
+        }""")
+        p, slot, other = metrics["pill"], metrics["slot"], metrics["inbox"]
+        assert metrics["rows"] == 2, metrics
+        assert p[0] >= slot[0] - 0.1 and p[1] <= slot[1] + 0.1, metrics
+        assert p[2] >= slot[2] - 0.1 and p[3] <= slot[3] + 0.1, metrics
+        assert (
+            p[1] <= other[0] + 0.1
+            or other[1] <= p[0] + 0.1
+            or (p[3] <= other[2] + 0.1 or other[3] <= p[2] + 0.1)
+        ), metrics
+        assert metrics["ink"] and all(
+            x[1] > x[0]
+            and x[3] > x[2]
+            and x[0] >= p[0] - 0.1
+            and x[1] <= p[1] + 0.1
+            and x[2] >= p[2] - 0.1
+            and x[3] <= p[3] + 0.1
+            for x in metrics["ink"]
+        ), metrics
+        boxes = [locator.bounding_box() for locator in (footer, pr, conflict, failure, inbox, pill)]
+        assert all(box is not None for box in boxes)
+        origin = boxes[0]["y"]  # type: ignore[index]
+        relative = [
+            (box["x"], box["y"] - origin, box["width"], box["height"])
+            for box in boxes
+            if box is not None
+        ]
+        if stable is None:
+            stable = relative
+        else:
+            assert relative == stable
+
+
+@pytest.mark.browser_context_args(has_touch=True, is_mobile=True)
 @pytest.mark.parametrize("font_size", [20, 28])
 def test_context_reading_fits_when_tokens_are_hidden(
     server: E2EServer, logged_in: Page, font_size: int

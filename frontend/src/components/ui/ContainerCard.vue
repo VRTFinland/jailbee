@@ -549,6 +549,7 @@ function bytes(value: number | null): string {
 .fixed-children { grid-area: children; }
 .fixed-children :deep([data-child-count]) {
     width: 3.5rem;
+    max-inline-size: 100%;
     justify-content: center;
     padding-inline: 0;
 }
