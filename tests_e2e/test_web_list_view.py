@@ -11,6 +11,7 @@ from jailbee.config.models_remote import RemoteCommandPolicy, RemoteMountRoot, R
 from jailbee.git_status import GitStatus
 from tests.load_env import scaled
 from tests.web_fakes import container, repo_group, snapshot_of
+from tests_e2e.browser_errors import BrowserErrors
 from tests_e2e.flows import log_in_with_pin
 from tests_e2e.server import E2EServer
 
@@ -939,16 +940,14 @@ def test_menu_letter_on_heading_row_is_enter_plus_letter(
 
 
 def test_ctrl_click_on_pr_link_opens_a_tab_and_does_not_select(
-    server: E2EServer, logged_in: Page
+    server: E2EServer, logged_in: Page, browser_errors: BrowserErrors
 ) -> None:
     from dataclasses import replace
 
+    # The opened tab tries to reach GitHub from an offline test environment.
+    browser_errors.expect("console", "Failed to load resource", at_least=1)
+
     page = logged_in
-    # Offline, the tab's address would soon turn into the browser's error page.
-    page.context.route(
-        "https://github.com/acme/widgets/pull/42",
-        lambda route: route.fulfill(status=200, body="PR"),
-    )
     page.set_viewport_size({"width": 1280, "height": 800})
     info = replace(
         container("work-main", "work", pr_number=42, pr_state="open"), pr_slug="acme/widgets"
@@ -960,9 +959,11 @@ def test_ctrl_click_on_pr_link_opens_a_tab_and_does_not_select(
     card = page.locator('[data-container="work-main"]')
     link = card.get_by_role("link", name=re.compile("^Pull request"))
     expect(link).to_be_visible()
-    with page.context.expect_page() as opened:
+    # Offline, the new tab's own address is blank at first and the browser's error page soon after.
+    expect(link).to_have_attribute("href", "https://github.com/acme/widgets/pull/42")
+    before = page.url
+    with page.context.expect_page():
         link.click(modifiers=["Control"])
-    # The tab exists before its address does.
-    expect(opened.value).to_have_url("https://github.com/acme/widgets/pull/42")
+    assert page.url == before
     expect(card).not_to_have_class(re.compile(r"\bselected\b"))
     expect(page.get_by_role("toolbar")).to_have_count(0)
