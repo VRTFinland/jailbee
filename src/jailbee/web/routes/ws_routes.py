@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from starlette.concurrency import run_in_threadpool
 
+from jailbee.dashboard.commands import refusal_reason
 from jailbee.web import assets, card_settings
 from jailbee.web.actions import BrowserActions
 from jailbee.web.agent_sessions import (
@@ -395,11 +396,23 @@ async def _push(
                     ended=ctx.ended_sessions(snapshot),
                     session_options=lambda group, row: row_session_options(ctx, group, row),
                     stale_reason=stale_reason,
+                    job_log_readable=_job_log_readable(ctx),
                 )
             )
             if page != last_view:
                 last_view = page
                 await outbox.send(page)
+
+
+def _job_log_readable(ctx: WebContext) -> bool:
+    """Whether the policy in force lets this server's viewers open a job log."""
+    refusal = refusal_reason(
+        ["job", "log", "any"],
+        ctx.deps.action_policy.policy,
+        transport="web",
+        excluded_prefixes=ctx.scope.excluded,
+    )
+    return refusal is None
 
 
 async def _host_history(ctx: WebContext, request: HostHistoryRequest, outbox: _Outbox) -> None:

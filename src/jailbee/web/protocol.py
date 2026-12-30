@@ -1058,7 +1058,8 @@ class ContainerJob(BaseModel):
     # The operation (create, boot, autostart, stop, destroy) and its phase as recorded.
     kind: str | None = None
     phase: str | None = None
-    # Why it failed, in one bounded line without host directories.
+    # Why it failed, in one bounded line without credentials or host directories;
+    # a viewer who may not open the job log is told only that it failed.
     error: str | None = None
 
 

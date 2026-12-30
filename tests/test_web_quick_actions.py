@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import timedelta
 from typing import Any
 
@@ -474,3 +475,16 @@ def test_a_hidden_repositorys_job_log_id_is_refused() -> None:
         assert "secret-one" not in card.menus()["card"]
         assert card.run(foreign)["type"] == "action_rejected"
         assert card.commands == []
+
+
+def test_the_jobs_error_is_sent_only_while_the_policy_permits_its_log() -> None:
+    def error(allow: str) -> str:
+        policy = RemoteWebConfig(commands=RemoteCommandPolicy(mode="allowlist", allow=[allow]))
+        with browser(job(job_error="base image missing"), policy) as card:
+            # The page came before the first reply; a push brings another.
+            card.push(replace(job(job_error="base image missing"), seq=2))
+            page = receive(card.ws, "front_page")
+            return str(page["view"]["repos"][0]["containers"][0]["job"]["error"])
+
+    assert error("job log") == "base image missing"
+    assert error("ls") == "The job failed; reading its log is not permitted here"

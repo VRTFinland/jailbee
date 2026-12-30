@@ -13,7 +13,6 @@ WebSocket message.
 from __future__ import annotations
 
 import json
-import re
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -49,6 +48,7 @@ from jailbee.lifecycle import (
     is_recent_idle,
 )
 from jailbee.transcripts.base import is_generic_title, session_display_title
+from jailbee.web.error_text import WITHHELD, error_line
 from jailbee.web.orchestrators import Orchestrators
 from jailbee.web.protocol import (
     AccountQuotaView,
@@ -113,7 +113,13 @@ def front_page_view(
     ended: Mapping[str, EndedSession] | None = None,
     session_options: Callable[[RepoGroup, ContainerInfo], NewSessionOptions | None] | None = None,
     stale_reason: str | None = None,
+    job_log_readable: bool = False,
 ) -> FrontPageView:
+    """``snapshot`` as one viewer may see it.
+
+    ``job_log_readable`` is the viewer's right to open a job's log; without it a
+    failure is told without its text.
+    """
     allowed = [g for g in snapshot.groups if scope.allows(g.prefix)]
     groups = visible_repo_groups(allowed, show_empty_repos=True, hidden_repos=frozenset())
     enabled = state.columns if state and state.columns else default_columns()
@@ -202,6 +208,7 @@ def front_page_view(
                     snapshot,
                     visible,
                     session_options=session_options,
+                    job_log_readable=job_log_readable,
                 ),
             )
             for group in groups
@@ -642,32 +649,18 @@ def _warnings(info: ContainerInfo) -> list[CardWarning]:
     return found
 
 
-_ERROR_LIMIT = 240
-_QUOTED_PATH = re.compile(r"""(["'`])/(?:[^/\n]+/)+([^/\n]*?)/?\1""")
-_PATH = re.compile(r"(?<![\w./…-])/(?:[^\s/'\"`:]+/)+([^\s/'\"`:]*)")
-
-
-def error_line(text: str | None) -> str | None:
-    """A recorded failure as one bounded line, each absolute path cut to its last part."""
-    line = " ".join((text or "").split())
-    if not line:
-        return None
-    line = _QUOTED_PATH.sub(r"\1…/\2\1", line)
-    line = _PATH.sub(r"…/\1", line)
-    return line if len(line) <= _ERROR_LIMIT else line[: _ERROR_LIMIT - 1] + "…"
-
-
 def _job_visible(info: ContainerInfo, snapshot: Snapshot) -> bool:
     from jailbee.state_service.dismissed_jobs import fingerprint
 
     return fingerprint(info) not in snapshot.dismissed_jobs
 
 
-def _job(info: ContainerInfo) -> ContainerJob | None:
+def _job(info: ContainerInfo, *, log_readable: bool) -> ContainerJob | None:
     """The lifecycle job of ``info``, the row the terminal queue lists for it."""
     from jailbee.state_service.dismissed_jobs import fingerprint
 
     row = job_row(info)
+    error = error_line(info.job_error)
     return (
         None
         if row is None
@@ -677,7 +670,7 @@ def _job(info: ContainerInfo) -> ContainerJob | None:
             identity=fingerprint(info),
             kind=info.job_kind,
             phase=info.job_phase,
-            error=error_line(info.job_error),
+            error=error if log_readable or error is None else WITHHELD,
         )
     )
 
@@ -714,6 +707,7 @@ def _rows(
     visible: CardScope,
     *,
     session_options: Callable[[RepoGroup, ContainerInfo], NewSessionOptions | None] | None,
+    job_log_readable: bool,
 ) -> list[ContainerRow]:
     containers = group.containers
     layout = fork_layout(containers)
@@ -764,7 +758,7 @@ def _rows(
             unknown_child_count=needs.get(info.name, Counter())["unknown"],
             child_states=dict(child_states.get(info.name, {})),
             child=_child_relation(info, visible.orchestrators),
-            job=_job(info) if _job_visible(info, snapshot) else None,
+            job=_job(info, log_readable=job_log_readable) if _job_visible(info, snapshot) else None,
         )
         for info in containers
     ]

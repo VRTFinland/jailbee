@@ -330,9 +330,9 @@ def test_outbox_proposals_are_unavailable_when_either_store_is(pr, issue, expect
     assert card(page(repo_group("alpha", info))).outbox_pending == expected
 
 
-def job_of(**fields: Any) -> ContainerJob:
+def job_of(*, readable: bool = True, **fields: Any) -> ContainerJob:
     info = container("alpha-one", job_pid=7, job_started_at=START, **fields)
-    job = rows(page(repo_group("alpha", info)))["alpha-one"].job
+    job = rows(page(repo_group("alpha", info), job_log_readable=readable))["alpha-one"].job
     assert job is not None
     return job
 
@@ -349,6 +349,51 @@ def test_a_failed_job_says_what_failed_without_host_directories():
     assert job.error == (
         "Cannot read …/config.yaml: '…/base image' missing, see https://example.test/docs/errors/12"
     )
+
+
+def failure(error: str, **options: Any) -> str | None:
+    return job_of(
+        job_kind="create", job_phase="failed", job_live=False, job_error=error, **options
+    ).error
+
+
+IN_THE_LOG = "The job failed; its log has the details"
+
+
+@pytest.mark.parametrize(
+    ("error", "shown"),
+    [
+        (
+            "clone of https://user:ghp_tok@github.com/x failed",
+            "clone of https://…@github.com/x failed",
+        ),
+        ("cannot open file:///home/u/secret/repo", "cannot open …/repo"),
+        ("cannot open file://nas/home/u/secret/repo", "cannot open …/repo"),
+        ("step failed: token=abc123", IN_THE_LOG),
+        ('GITHUB_TOKEN="abc 123 def" was refused', IN_THE_LOG),
+        ("Authorization: Bearer abc.def.ghi", IN_THE_LOG),
+        ("curl --password hunter2 failed", IN_THE_LOG),
+        ("bad key sk-ant-api03-abcdef", IN_THE_LOG),
+        ("login as user:hunter2@db.example.test failed", IN_THE_LOG),
+        ("key aB3dE5fG7hI9jK1lM3nO5pQ7 refused", IN_THE_LOG),
+        ('"/home/u/My Docs/secret plan/x" missing', '"…/x" missing'),
+        ("/home/u/My Docs/secret plan/x missing", IN_THE_LOG),
+        ("file:///home/u/My Docs/secret plan/x missing", IN_THE_LOG),
+        # Ordinary failures stay readable.
+        ("couldn't find remote ref origin/topic", "couldn't find remote ref origin/topic"),
+        ("fatal: Authentication failed for origin", "fatal: Authentication failed for origin"),
+        (f"no such commit {'0a' * 20}", f"no such commit {'0a' * 20}"),
+        ("git@github.com:org/repo.git: denied", "git@github.com:org/repo.git: denied"),
+    ],
+)
+def test_a_job_error_never_carries_credentials_or_directories(error: str, shown: str):
+    assert failure(error) == shown
+
+
+def test_a_viewer_who_may_not_read_the_job_log_is_told_only_that_it_failed():
+    withheld = "The job failed; reading its log is not permitted here"
+    assert failure("base image missing", readable=False) == withheld
+    assert job_of(readable=False, job_kind="create", job_phase="failed").error is None
 
 
 def test_a_job_error_is_bounded_and_absent_without_one():
