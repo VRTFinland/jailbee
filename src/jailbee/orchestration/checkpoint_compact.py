@@ -1,7 +1,7 @@
 """The two inputs of a `compact` checkpoint: the command, and later the continuation.
 
-The command is typed once and alone. The continuation follows only when the agent's own
-records confirm that very command, and only while nothing newer has taken over.
+The command is typed once, as an input of its own. The continuation follows only when the
+agent's own records confirm that very command, and only while nothing newer has taken over.
 """
 
 from __future__ import annotations
@@ -336,7 +336,6 @@ class _Step:
                 self.session_id,
                 text,
                 before_submit=before_submit,
-                alone=True,
                 expected_process=process,
                 buffer=self.pending.buffer,
             )

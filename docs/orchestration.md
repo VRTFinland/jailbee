@@ -1103,13 +1103,11 @@ Survival across `/compact` was [tested on Claude Code 2.1.357](manual-testing.md
 Later 2.1 releases are trusted to behave the same; a record or count they add refuses until
 JailBee learns it. Any other version gets the `fresh` rules for `compact` as well.
 
-Both actions also need an empty input box, on every version. Typed text would join a draft that
-the user has not sent, and a restart would lose it. JailBee looks at the agent's terminal just
-before it types, or before the final checks of a restart. A suggested prompt that nobody typed
-does not count. A draft, a draft stashed with Ctrl+S, an open view of a subagent, and a screen
-that is not recognised all block the action, each with its own reason. The limits are listed with
-[what the input box shows](manual-testing.md#what-the-input-box-shows). Queued input that the user took back with Up may
-be in the box as well: it blocks until the user's next message.
+Neither action looks at the agent's input box: an unsent draft there can be submitted together
+with the command, or lost at a `fresh` restart. A command that joined a draft is an ordinary
+message, so no compaction follows; the broker types no continuation and reports the compaction as
+unconfirmed at the end of `completion_timeout`. If the transcript shows that the user took queued
+input back with Up, both actions are blocked until the user's next message.
 
 A task that finishes is new work: before the command it cancels the checkpoint, and
 after the command it [takes the place of the continuation](#continuation-after-a-compact). A blocked action is checked again until

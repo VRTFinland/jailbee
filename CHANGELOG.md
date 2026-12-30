@@ -48,8 +48,8 @@ before editing `## Unreleased`.
     ([#282](https://github.com/VRTFinland/jailbee/issues/282)), and is followed by
     a separate continuation with the checkpoint text once the compaction is
     confirmed, unless newer work has started. `fresh` still needs an idle agent.
-    Neither touches a message that the user has typed but not sent: the action waits
-    for an empty input box, and names the draft as the reason if it cannot start.
+    Neither looks at the input box: a message that the user has typed but not sent can
+    be submitted together with the command, or lost at a `fresh` restart.
   - `orchestration.checkpoint` sets the actions (`action`, `self_action`) and
     their limits: `response_timeout` (10 minutes), `completion_timeout` (30
     minutes) and `max_attempts` (3). A missed reply, a cancelled checkpoint or an

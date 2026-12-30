@@ -142,8 +142,10 @@ any other version, need them stopped. A running workflow, a Monitor command of y
 a background command of a subagent or an unrecognised process blocks both actions. Do not
 checkpoint while a WebSocket Monitor, a remote agent, a teammate or a background MCP call runs:
 the broker may not notice such work, and with `fresh` it does not. If you have such work, let it finish first, or defer until it is
-done, or decline. Text that the user has typed into your input box but not sent blocks both
-actions too. The broker's note names the blocker; the broker does not switch actions.
+done, or decline. The broker's note names the blocker; the broker does not switch actions.
+
+The broker does not look at your input box: an unsent draft there can be submitted together
+with the command, or lost at a `fresh` restart.
 
 ### Decline or defer
 
