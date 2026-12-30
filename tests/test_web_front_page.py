@@ -23,7 +23,9 @@ from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.dashboard import format as dfmt
 from jailbee.dashboard.columns import default_columns, visible_fields
 from jailbee.db import get_engine
+from jailbee.git_status import GitStatus
 from jailbee.global_config import PromptCacheTtl
+from jailbee.host_target import SyncTarget
 from jailbee.remote_ssh.repo_scope import RemoteRepoScope
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
@@ -1304,16 +1306,24 @@ def test_excluded_orchestrator_is_redacted_from_a_visible_child(
 ) -> None:
     from jailbee.orchestration.view import ChildView
 
+    target = SyncTarget("parent", "orch", "f" * 40, "", parent="orch")
+    git = GitStatus("clean", "?", "1", "ok", target_diff="+1 -0", sync_target=target)
     snap = snapshot_of(
         repo_group(
             "alpha",
-            container("alpha-task", child=ChildView("secret-orch", "working", (), False, ())),
+            container(
+                "alpha-task",
+                child=ChildView("secret-orch", "working", (), False, ()),
+                git_status=git,
+            ),
         ),
         repo_group("secret", container("secret-orch", repo="secret")),
     )
     for client, token in open_client(factory, frozenset({"secret"})):
         raw = first_page(client, token, factory, snap)
     assert "secret" not in raw
+    row = json.loads(raw)["view"]["repos"][0]["containers"][0]
+    assert row["card"]["git"]["ref_label"] == "vs hidden orchestrator"
     relation = json.loads(raw)["view"]["repos"][0]["containers"][0]["child"]
     assert relation["orchestrator"] is None
     assert relation["orchestrator_short_name"] == "hidden orchestrator"

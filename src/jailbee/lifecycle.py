@@ -4500,25 +4500,23 @@ SYNC_FIELDS = ("sync", "target_diff", "ahead_count", "behind_count", "conflict")
 """The columns that compare with the sync target (only SYNC carries a marker)."""
 
 
-def sync_target_text(status: GitStatus | None) -> str:
-    """What the sync columns compare with, as one plain sentence."""
+def sync_target_text(status: GitStatus | None, *, hidden_parent: bool = False) -> str:
+    """What the sync columns compare with, as one plain sentence.
+
+    ``hidden_parent`` is for a reader who may not know the orchestrator's name.
+    """
     target = status.sync_target if status is not None else None
     if target is None:
         return "vs the host branch"
     if target.kind == "pr":
         return f"vs {target.label} head"
     if target.kind == "parent":
-        return f"vs orchestrator {target.label}"
+        return "vs hidden orchestrator" if hidden_parent else f"vs orchestrator {target.label}"
+    orchestrator = "hidden orchestrator" if hidden_parent else f"orchestrator {target.parent}"
     if target.fallback and target.parent is not None and target.parent_unknown:
-        return (
-            f"vs host branch {target.label} "
-            f"(orchestrator {target.parent} head unknown outside the dashboard)"
-        )
+        return f"vs host branch {target.label} ({orchestrator} head unknown outside the dashboard)"
     if target.fallback and target.parent is not None:
-        return (
-            f"vs host branch {target.label} "
-            f"(orchestrator {target.parent} not running or not seen yet)"
-        )
+        return f"vs host branch {target.label} ({orchestrator} not running or not seen yet)"
     if target.fallback:
         return f"vs host branch {target.label} (PR head not fetched)"
     return f"vs host branch {target.label}"

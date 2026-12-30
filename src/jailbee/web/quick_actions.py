@@ -20,7 +20,6 @@ from jailbee.background import JOB_STOP, clearable
 from jailbee.dashboard import actions as dact
 from jailbee.dashboard.model import RepoTarget
 from jailbee.git_status import BEHIND_UNKNOWN
-from jailbee.lifecycle import sync_target_text
 from jailbee.state_service.dismissed_jobs import fingerprint
 from jailbee.web.menu_layout import SESSIONS_VERB
 
@@ -29,6 +28,7 @@ if TYPE_CHECKING:
 
     from jailbee.dashboard.model import RepoGroup
     from jailbee.lifecycle import ContainerInfo
+    from jailbee.web.orchestrators import Orchestrators
 
 QUICK_PREFIX = "quick:"
 MOUNTS_VERB = "view:mounts"
@@ -77,6 +77,7 @@ def quick_actions(
     refused: Sequence[tuple[str, str, str]],
     refusal: Callable[[Sequence[str]], str | None],
     mounts_refusal: str | None,
+    orchestrators: Orchestrators,
 ) -> list[QuickAction]:
     """The card's quick actions for ``info``, unavailable ones with their reason.
 
@@ -141,12 +142,13 @@ def quick_actions(
             "autostart-status", "Autostart status", dact.autostart_status_argv(info.name), stopped
         )
 
-    target_reason, tree_reason = _diff_reasons(info)
+    against = orchestrators.sync_text(info)
+    target_reason, tree_reason = _diff_reasons(info, against)
     git = info.git_status
     sync = git.sync_target if git is not None else None
     command(
         "diff-target",
-        f"Committed diff {sync_target_text(git)}" if sync is not None else "Committed diff",
+        f"Committed diff {against}" if sync is not None else "Committed diff",
         ["git", "diff", "--against", (sync.sha if sync else None) or "", info.name],
         target_reason,
     )
@@ -159,7 +161,7 @@ def job_digest(info: ContainerInfo) -> str:
     return hashlib.sha256((fingerprint(info) or "").encode()).hexdigest()[:16]
 
 
-def _diff_reasons(info: ContainerInfo) -> tuple[str | None, str | None]:
+def _diff_reasons(info: ContainerInfo, against: str) -> tuple[str | None, str | None]:
     """Why the committed and the working tree diff cannot be shown; None when they can.
 
     The committed diff is only ever against the card's own sync target: a target
@@ -178,5 +180,5 @@ def _diff_reasons(info: ContainerInfo) -> tuple[str | None, str | None]:
     if git.behind_count == BEHIND_UNKNOWN:
         return "The container does not have the commit to compare with yet", tree
     if git.target_diff == "clean":
-        return f"No committed changes {sync_target_text(git)}", tree
+        return f"No committed changes {against}", tree
     return None, tree

@@ -31,6 +31,7 @@ from jailbee.web.auth import SessionInfo, token_hash
 from jailbee.web.context import WebContext
 from jailbee.web.deps import anonymous_session, get_context
 from jailbee.web.orchestration import edit_orchestration
+from jailbee.web.orchestrators import Orchestrators
 from jailbee.web.protocol import (
     CLOSE_BAD_MESSAGE,
     CLOSE_INTERNAL_ERROR,
@@ -491,7 +492,15 @@ async def _details(ctx: WebContext, request: ContainerDetailsRequest, outbox: _O
                     info,
                     reply.snapshot,
                     ctx.deps.clock(),
-                    CardScope.of(reply.snapshot, ctx.scope, ctx.ended_sessions(reply.snapshot)),
+                    CardScope.of(
+                        reply.snapshot,
+                        ctx.scope,
+                        ctx.ended_sessions(reply.snapshot),
+                        # The reply carries no groups to look the orchestrator up in.
+                        orchestrators=Orchestrators.of(
+                            latest.groups if (latest := ctx.hub.latest()) else [], ctx.scope
+                        ),
+                    ),
                 ),
                 history=[
                     HistorySample(

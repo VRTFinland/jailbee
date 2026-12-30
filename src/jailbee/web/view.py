@@ -47,9 +47,9 @@ from jailbee.lifecycle import (
     agent_compact_marks,
     format_duration_coarse,
     is_recent_idle,
-    sync_target_text,
 )
 from jailbee.transcripts.base import is_generic_title, session_display_title
+from jailbee.web.orchestrators import Orchestrators
 from jailbee.web.protocol import (
     AccountQuotaView,
     CardContext,
@@ -120,10 +120,6 @@ def front_page_view(
     sort = SortSpec(state.sort_field, state.sort_desc) if state else DEFAULT_SORT
     groups = sort_groups(groups, sort, enabled, now=now)
     containers = [c for g in groups for c in g.containers]
-    prefixes = sorted(
-        {g.prefix for g in snapshot.groups} | set(scope.excluded), key=len, reverse=True
-    )
-    parent_repos = {c.name: g.prefix for g in snapshot.groups for c in g.containers}
     child_counts = Counter(c.child.orchestrator for c in containers if c.child is not None)
     active_children = Counter(
         c.child.orchestrator
@@ -198,13 +194,10 @@ def front_page_view(
                 containers=_rows(
                     group,
                     specs,
-                    prefixes,
-                    parent_repos,
                     child_counts,
                     active_children,
                     child_states,
                     needs,
-                    scope,
                     now,
                     snapshot,
                     visible,
@@ -263,24 +256,12 @@ def host_status(system: SystemStatus | None) -> HostStatus | None:
     return HostStatus(segments=segments) if segments else None
 
 
-def _child_relation(
-    info: ContainerInfo,
-    prefixes: list[str],
-    parent_repos: dict[str, str],
-    scope: RemoteRepoScope,
-) -> ChildRelation | None:
+def _child_relation(info: ContainerInfo, orchestrators: Orchestrators) -> ChildRelation | None:
     if info.child is None:
         return None
-    parent = info.child.orchestrator
-    prefix = parent_repos.get(parent)
-    if prefix is None:
-        prefix = next((p for p in prefixes if parent.startswith(f"{p}-")), info.repo)
-    hidden = not scope.allows(prefix)
     return ChildRelation(
-        orchestrator=None if hidden else parent,
-        orchestrator_short_name=(
-            "hidden orchestrator" if hidden else parent.removeprefix(f"{prefix}-")
-        ),
+        orchestrator=orchestrators.name(info),
+        orchestrator_short_name=orchestrators.short_name(info),
         state=info.child.state,
         runner=info.child.runner,
     )
@@ -415,6 +396,7 @@ def card_context(judgment: ContextJudgment | None) -> CardContext | None:
 class CardScope:
     """What a card needs from beyond its own container, over the visible ones only."""
 
+    orchestrators: Orchestrators
     live: frozenset[SessionKey] = frozenset()
     ambiguous: frozenset[SessionKey] = frozenset()
     ended: Mapping[str, EndedSession] = field(default_factory=dict)
@@ -428,10 +410,13 @@ class CardScope:
         snapshot: Snapshot,
         scope: RemoteRepoScope,
         ended: Mapping[str, EndedSession] | None = None,
+        *,
+        orchestrators: Orchestrators | None = None,
     ) -> CardScope:
         allowed = [g for g in snapshot.groups if scope.allows(g.prefix)]
         seen = _live_sessions(allowed)
         return cls(
+            orchestrators=orchestrators or Orchestrators.of(snapshot.groups, scope),
             live=frozenset(seen),
             ambiguous=frozenset(key for key, count in seen.items() if count > 1),
             ended=ended or {},
@@ -564,7 +549,7 @@ def container_card(
         else "loose"
         if info.network == "loose"
         else None,
-        git=_card_git(info),
+        git=_card_git(info, visible.orchestrators),
         exceptions=_card_exceptions(info, now),
     )
 
@@ -606,7 +591,7 @@ def _diff_text(value: str) -> str | None:
     return value if value not in ("?", "—", "") else None
 
 
-def _card_git(info: ContainerInfo) -> CardGit:
+def _card_git(info: ContainerInfo, orchestrators: Orchestrators) -> CardGit:
     """The SYNC column's facts from the gathered git status; nothing is probed here."""
     gs = info.git_status
     # A mount-mode container has no clone: its Git facts do not exist.
@@ -628,7 +613,7 @@ def _card_git(info: ContainerInfo) -> CardGit:
         target=target,
         fallback=sync is not None and sync.fallback,
         diff=_diff_text(gs.target_diff),
-        ref_label=sync_target_text(gs) if sync is not None else None,
+        ref_label=orchestrators.sync_text(info) if sync is not None else None,
         applicable=True,
         wt=_diff_text(gs.wt),
         target_missing=gs.behind_count == BEHIND_UNKNOWN,
@@ -720,13 +705,10 @@ def _child_needs(groups: Iterable[RepoGroup]) -> dict[str, Counter[str]]:
 def _rows(
     group: RepoGroup,
     specs: list[FieldSpec[ContainerInfo]],
-    prefixes: list[str],
-    parent_repos: dict[str, str],
     child_counts: Counter[str],
     active_children: Counter[str],
     child_states: dict[str, Counter[str]],
     needs: Mapping[str, Counter[str]],
-    scope: RemoteRepoScope,
     now: datetime,
     snapshot: Snapshot,
     visible: CardScope,
@@ -781,7 +763,7 @@ def _rows(
             error_child_count=needs.get(info.name, Counter())["error"],
             unknown_child_count=needs.get(info.name, Counter())["unknown"],
             child_states=dict(child_states.get(info.name, {})),
-            child=_child_relation(info, prefixes, parent_repos, scope),
+            child=_child_relation(info, visible.orchestrators),
             job=_job(info) if _job_visible(info, snapshot) else None,
         )
         for info in containers

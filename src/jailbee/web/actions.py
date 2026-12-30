@@ -58,6 +58,7 @@ from jailbee.web.menu_layout import (
     icon_key,
     repository_section,
 )
+from jailbee.web.orchestrators import Orchestrators
 from jailbee.web.protocol import (
     ActionMenus,
     ActionOutput,
@@ -402,9 +403,11 @@ class BrowserActions:
             }
         from jailbee.dashboard.context_menu import MenuNode, context_menu_tree
 
+        orchestrators = self.orchestrators()
+
         def quick_wire(info: ContainerInfo, group: RepoGroup) -> list[dict[str, Any]]:
             items = []
-            for quick in self.quick_actions(info, group, card_leaves, card_refused):
+            for quick in self.quick_actions(info, group, card_leaves, card_refused, orchestrators):
                 (item,) = wire(
                     "container",
                     info.name,
@@ -621,12 +624,18 @@ class BrowserActions:
             ],
         )
 
+    def orchestrators(self) -> Orchestrators:
+        """Which orchestrators' names this server's viewers may read."""
+        snapshot = self.ctx.hub.latest()
+        return Orchestrators.of(snapshot.groups if snapshot else [], self.ctx.scope)
+
     def quick_actions(
         self,
         info: ContainerInfo,
         group: RepoGroup,
         leaves: Mapping[str, list[tuple[str, str]]],
         refused: Mapping[str, list[tuple[str, str, str]]],
+        orchestrators: Orchestrators,
     ) -> list[QuickAction]:
         """``info``'s card actions under the current policy."""
         from jailbee.state_service.action_views import check_view_policy
@@ -646,6 +655,7 @@ class BrowserActions:
                 argv, policy, transport="web", excluded_prefixes=self.ctx.scope.excluded
             ),
             mounts_refusal=mounts_refusal,
+            orchestrators=orchestrators,
         )
 
     def _run_quick(self, message: RunMenuItem, name: str, verb: str) -> ActionStarted:
@@ -662,7 +672,8 @@ class BrowserActions:
         if found is None:
             raise ValueError("Unknown or stale menu item")
         group, info = found
-        action = next((a for a in self.quick_actions(info, group, {}, {}) if a.verb == verb), None)
+        offered = self.quick_actions(info, group, {}, {}, self.orchestrators())
+        action = next((a for a in offered if a.verb == verb), None)
         if action is None and verb.startswith(JOB_LOG_VERB):
             raise ValueError("That job is no longer the container's current one")
         if action is None or action.argv is None:

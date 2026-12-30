@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import timedelta
@@ -17,6 +18,7 @@ from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from jailbee.db import get_engine
 from jailbee.git_status import GitStatus
 from jailbee.host_target import SyncTarget
+from jailbee.orchestration.view import ChildView
 from jailbee.remote_ssh.repo_scope import RemoteRepoScope
 from jailbee.state_service.protocol import Snapshot
 from jailbee.web.app import WebDeps, create_app
@@ -250,6 +252,50 @@ def test_the_two_diffs_compare_the_cards_own_target_and_head() -> None:
             ["git", "diff", "--against", SHA, "alpha-one"],
             ["git", "diff", "--wt", "alpha-one"],
         ]
+
+
+@pytest.mark.parametrize("target_diff", ["+3 -1", "clean"])
+@pytest.mark.parametrize(
+    ("sync", "text"),
+    [
+        (SyncTarget("parent", "boss", SHA, "", parent="boss"), "vs hidden orchestrator"),
+        (
+            SyncTarget("host", "main", SHA, "refs/x", fallback=True, parent="boss"),
+            "vs host branch main (hidden orchestrator not running or not seen yet)",
+        ),
+        (
+            SyncTarget(
+                "host", "main", SHA, "refs/x", fallback=True, parent="boss", parent_unknown=True
+            ),
+            "vs host branch main (hidden orchestrator head unknown outside the dashboard)",
+        ),
+    ],
+)
+def test_the_sync_target_does_not_name_an_orchestrator_hidden_from_the_viewer(
+    sync: SyncTarget, text: str, target_diff: str
+) -> None:
+    child = container(
+        "alpha-one",
+        git_status=synced(sync_target=sync, target_diff=target_diff),
+        child=ChildView("secret-boss", "working", (), False, ()),
+    )
+    # The orchestrator is gone from the snapshot too: only its name tells its repository.
+    with browser(snapshot_of(repo_group("alpha", child)), full(), excluded=("secret",)) as card:
+        diff = card.actions()["diff-target"]
+        said = diff["reason"] if target_diff == "clean" else diff["label"]
+        assert (
+            said
+            == f"{'No committed changes' if target_diff == 'clean' else 'Committed diff'} {text}"
+        )
+        if target_diff == "clean":
+            assert card.run(diff)["reason"] == said
+        assert "boss" not in json.dumps(card.menus())
+        send(card.ws, "container_details", request_id="d", name="alpha-one")
+        details = receive(card.ws, "container_details")
+        assert details["details"]["card"]["git"]["ref_label"] == text
+        assert "boss" not in json.dumps(details)
+    with browser(snapshot_of(repo_group("alpha", child)), full()) as card:
+        assert "orchestrator boss" in json.dumps(card.actions()["diff-target"])
 
 
 def test_the_committed_diff_follows_the_target_the_card_shows_when_it_runs() -> None:
