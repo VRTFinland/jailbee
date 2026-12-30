@@ -1270,7 +1270,16 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
     gap: var(--md-space-4);
 }
 /* Do not let the fixed card's preferred width grow the sample's grid track. */
-[data-group="container-card-fixed"] .rows { grid-template-columns: minmax(0, 1fr); }
+[data-group="container-card-fixed"] .rows {
+    grid-template-columns: minmax(0, 1fr);
+    /* Round gallery tracks, not the cards, so subsequent groups stay pixel-aligned. */
+    grid-auto-rows: round(up, calc(var(--md-container-card-header) + 2 * var(--md-container-card-data-row) + var(--md-container-card-footer) + 2 * var(--md-container-card-inset) + 2px), 1px);
+}
+@media (pointer: coarse) {
+    [data-group="container-card-fixed"] .rows {
+        grid-auto-rows: round(up, calc(4 * var(--md-container-card-touch-target) + 2 * var(--md-container-card-touch-inset) + 2px), 1px);
+    }
+}
 .row-line {
     margin: var(--md-space-4) 0 0;
 }
