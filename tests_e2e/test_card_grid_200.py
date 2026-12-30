@@ -531,6 +531,42 @@ def test_fine_pointer_narrow_grid_remains_usable(
         assert abs(box["height"] - 124 * zoom / 0.9) <= 2 * zoom
 
 
+def test_narrow_fine_full_footer_fits(server: E2EServer, logged_in: Page) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 390, "height": 900})
+    row = replace(
+        container("work-active", "work"),
+        pr_number=28491,
+        pr_state="open",
+        pr_slug="example/widgets",
+        git_status=GitStatus("clean", "clean", "1", "conflict", unread_inbox=128),
+        job_kind="create",
+        job_phase="failed",
+        grant=GrantView(4, (), (), False, ()),
+    )
+    child = container("work-child", "work", child=ChildView(row.name, "working", (), False, ()))
+    server.push(snapshot_of(repo_group("work", row, child)))
+    page.goto(server.url)
+    show_container_cards(page)
+    page.locator("html").evaluate("el => el.style.zoom = '1.5'")
+    card = page.locator('[data-container="work-active"]')
+    footer = card.get_by_role("group", name="Card indicators", exact=True)
+    expect(card.get_by_label("128 unread inbox messages", exact=True)).to_have_text("99+")
+    assert footer.evaluate("""el => {
+        const f = el.getBoundingClientRect();
+        const items = [...el.children].map(c => c.firstElementChild).filter(Boolean);
+        return items.every((x, i) => {
+            const r = x.getBoundingClientRect();
+            return r.left >= f.left - 0.1 && r.right <= f.right + 0.1 &&
+                items.slice(i + 1).every(y => {
+                    const s = y.getBoundingClientRect();
+                    return r.right <= s.left + 0.1 || s.right <= r.left + 0.1 ||
+                        r.bottom <= s.top + 0.1 || s.bottom <= r.top + 0.1;
+                });
+        });
+    }""")
+
+
 def test_narrow_scaled_busy_card_keeps_readings_and_targets_separate(
     server: E2EServer, logged_in: Page
 ) -> None:

@@ -549,8 +549,8 @@ function bytes(value: number | null): string {
 .fixed-children { grid-area: children; }
 .fixed-inbox { grid-area: inbox; }
 .fixed-outbox { grid-area: outbox; }
-/* Reserve both rows independent of which indicators happen to be present. */
-@container (max-width: 18rem) {
+/* Large text needs two reserved rows, independent of indicator state. */
+@container (max-width: calc(18rem - 120px)) {
     .fixed-footer {
         height: auto;
         grid-template-areas: 'pr conflict failure failure' 'children inbox inbox outbox';
