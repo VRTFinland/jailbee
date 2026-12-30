@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import re
-import time
 from collections.abc import Callable
 from pathlib import Path
 from unittest.mock import Mock
@@ -20,7 +19,7 @@ from jailbee.state_service.protocol import ActionEntry
 from tests.load_env import scaled
 from tests.web_fakes import container, repo_group, snapshot_of, wait_until
 from tests_e2e.browser_errors import BrowserErrors
-from tests_e2e.flows import log_in_with_pin, pause_reader_follow
+from tests_e2e.flows import log_in_with_pin, pause_reader_follow, wait_for_browser_event
 from tests_e2e.server import E2EServer
 from tests_e2e.test_answer_panel import TRACK_CHAT_READY, open_questions, wait_for_chat_ready
 from tests_e2e.test_session_reading import SESSION, TITLE, open_transcript, record
@@ -668,10 +667,14 @@ def test_pending_model_disappearing_shows_request_lost(
 
 
 def _advance(page: Page, ms: int) -> None:
-    """Run the fake clock in steps so each poll's real fetch can land between them."""
+    """Run the fake clock in steps so each poll's real fetch can land between them.
+
+    The pause must pump Playwright: a plain sleep leaves the route's handler,
+    and with it the poll's answer, waiting for the next call into the page.
+    """
     for _ in range(ms // 500):  # timing-policy: Pace fake time to let real fetches settle.
         page.clock.run_for(500)
-        time.sleep(scaled(0.05))
+        page.wait_for_timeout(scaled(50))  # timing-policy: Let the poll's answer land.
     page.clock.run_for(ms % 500)
 
 
@@ -715,12 +718,12 @@ def test_idle_model_state_is_polled_slowly(
 ) -> None:
     _state, polls = _model_state_route(page)
     _open_live_session(page, make_server, tmp_path, monkeypatch)
-    wait_until(lambda: len(polls) >= 1)
+    wait_for_browser_event(page, lambda: len(polls) >= 1, "model polls")
     before = len(polls)
     _advance(page, 10_000)
     assert len(polls) - before <= 1
     _advance(page, 15_000)
-    wait_until(lambda: len(polls) - before >= 1)
+    wait_for_browser_event(page, lambda: len(polls) - before >= 1, "model polls")
 
 
 def test_pending_model_state_from_another_device_is_polled_quickly(
@@ -731,13 +734,13 @@ def test_pending_model_state_from_another_device_is_polled_quickly(
 ) -> None:
     state, polls = _model_state_route(page)
     _open_live_session(page, make_server, tmp_path, monkeypatch)
-    wait_until(lambda: len(polls) >= 1)
+    wait_for_browser_event(page, lambda: len(polls) >= 1, "model polls")
     state.update(code="model_deferred", message="Waiting for dialog", model="opus", request_id="r1")
     _advance(page, 25_000)
     expect(page.get_by_role("status").filter(has_text="Waiting for dialog")).to_be_visible()
     before = len(polls)
     _advance(page, 6_500)
-    wait_until(lambda: len(polls) - before >= 3)
+    wait_for_browser_event(page, lambda: len(polls) - before >= 3, "model polls")
 
 
 def test_hidden_reader_pauses_model_polling(
@@ -748,7 +751,7 @@ def test_hidden_reader_pauses_model_polling(
 ) -> None:
     state, polls = _model_state_route(page)
     _open_live_session(page, make_server, tmp_path, monkeypatch)
-    wait_until(lambda: len(polls) >= 1)
+    wait_for_browser_event(page, lambda: len(polls) >= 1, "model polls")
     # Polling fast while pending, so a hidden page's silence is meaningful.
     state.update(code="model_deferred", message="Waiting for dialog", model="opus", request_id="r1")
     _advance(page, 25_000)
@@ -772,7 +775,7 @@ def test_hidden_reader_pauses_model_polling(
     _advance(page, 30_000)
     assert len(polls) == before
     set_visibility(False)
-    wait_until(lambda: len(polls) > before)
+    wait_for_browser_event(page, lambda: len(polls) > before, "model polls")
 
 
 def test_chat_availability_does_not_flash_checking_after_browser_reload(
