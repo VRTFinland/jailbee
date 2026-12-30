@@ -247,6 +247,18 @@ CARD_SAMPLES.push({...CARD_SAMPLES[0], name: "sample-sessions", agent: "waiting"
         {agent: "claude", state: "waiting", activity_age_seconds: 360},
     ]}})
 
+const FIXED_CARD_SAMPLES: ContainerRow[] = [
+    {...CARD_SAMPLES[0]!, name: 'fixed-access', short_name: 'feature-access-and-session-history-with-a-long-suffix',
+        orchestrator: true, child_count: 7, active_child_count: 3, child_states: {working: 2, waiting: 1, done: 4},
+        card: {...CARD_SAMPLES[0]!.card!, inbox_unread: 128, pr: {number: 28491, state: 'draft', slug: 'example/widgets'},
+            cpu: {percent: 135, limit_cores: 2, load_level: 'ok'}, git: {target: 'orchestrator', ahead: 35, behind: 6, diff: '+124780 -8427', ref_label: 'vs orchestrator'},
+            sessions: [{...CARD_SAMPLES[0]!.card!.sessions[0]!, agent: 'claude', session_id: 'access', cache_state: 'cooling'}]}},
+    {...CARD_SAMPLES[6]!, name: 'fixed-busy', short_name: 'history-ingestion', create_phase: 'cloning',
+        card: {...CARD_SAMPLES[6]!.card!, git: {target: 'host', ahead: 0, behind: 0, diff: 'clean'},
+            cpu: {percent: 0, limit_cores: 2, load_level: 'ok'}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok'}}},
+    {...CARD_SAMPLES[2]!, name: 'fixed-child', short_name: 'child', card: undefined},
+]
+
 const LIST_CELL_SAMPLE: ContainerRow = {
     ...CARD_SAMPLES[0], child_count: 2, active_child_count: 1, child_states: {working: 1, done: 1},
     card: {...CARD_SAMPLES[0].card!, memory: {used_bytes: 1073741824, limit_bytes: 2147483648, load_level: 'ok'},
@@ -734,6 +746,14 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         </div>
                         <h4 class="sample-title">Compact card</h4>
                         <ul class="rows"><ContainerCard :row="{...CARD_SAMPLES[0]!, child: {orchestrator: null, orchestrator_short_name: 'orch', state: 'working', runner: 'codex/opus'}}" prefix="sample" runner="codex/opus" compact /></ul>
+                    </div>
+
+                    <div class="group" data-group="container-card-fixed">
+                        <h3 class="group-title">Fixed container cards</h3>
+                        <p>Busy data, a running operation, and a child awaiting readings.</p>
+                        <GalleryDashboard :view="GALLERY_VIEW" :menus="{'fixed-access': [{id: 'mounts', label: 'Mounts', section: '', danger: false, view: 'mounts'}]}" :sections="CONTEXT_MENU_SECTIONS" :settings="GALLERY_VIEW_SETTINGS">
+                            <ul class="rows"><ContainerCard v-for="sample in FIXED_CARD_SAMPLES" :key="sample.name" :row="sample" prefix="sample" :child-marker="!!sample.child" fixed /></ul>
+                        </GalleryDashboard>
                     </div>
 
                     <div class="group" data-group="card-part-hover">
@@ -1248,6 +1268,17 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
     padding: 0;
     display: grid;
     gap: var(--md-space-4);
+}
+/* Do not let the fixed card's preferred width grow the sample's grid track. */
+[data-group="container-card-fixed"] .rows {
+    grid-template-columns: minmax(0, 1fr);
+    /* Round gallery tracks, not the cards, so subsequent groups stay pixel-aligned. */
+    grid-auto-rows: round(up, calc(var(--md-container-card-header) + 2 * var(--md-container-card-data-row) + var(--md-container-card-footer) + 2 * var(--md-container-card-inset) + 2px), 1px);
+}
+@media (pointer: coarse) {
+    [data-group="container-card-fixed"] .rows {
+        grid-auto-rows: round(up, calc(4 * var(--md-container-card-touch-target) + 2 * var(--md-container-card-touch-inset) + 2px), 1px);
+    }
 }
 .row-line {
     margin: var(--md-space-4) 0 0;

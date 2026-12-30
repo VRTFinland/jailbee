@@ -58,7 +58,7 @@ def test_timeline_card_and_details(server: E2EServer, browser: Browser, touch: b
         )
         for metric in (
             card.locator('[data-slot="attention"]'),
-            card.get_by_label("Git", exact=False),
+            card.get_by_role("group", name="Git", exact=True),
         ):
             metric_box = metric.bounding_box()
             assert box and metric_box and metric_box["y"] + metric_box["height"] <= box["y"]
@@ -244,7 +244,7 @@ def test_optimization_and_pressure_look_different_on_a_1m_window(
         log_in_with_pin(page, server.url, server.pin.current)
         show_container_cards(page)
         metric = page.locator('[data-container="work-main"] .metric.context')
-        expect(metric).to_have_text(re.compile(rf"ctx {percent}%\s*{word}"))
+        expect(metric).to_have_text(re.compile(rf"{tokens // 1000}k {percent}%\s*{word}"))
         expect(metric.get_by_text(word, exact=True)).to_be_visible()
         # A narrow card moves the word below the figure as a whole; neither one breaks.
         lines = metric.evaluate(

@@ -119,14 +119,12 @@ def test_nested_eink_rows_keep_phase_chips_distinct(server: E2EServer, logged_in
     expect(rest.locator(".status-chip:not([data-plain]):not([data-status-menu])")).to_have_count(0)
     # A running card's own status is the icon-only lifecycle trigger, with no words beside it.
     expect(rest.locator(".status-chip[data-status-menu]")).to_have_text("")
-    expect(job.locator('.status-chip[data-status="job"]')).to_have_attribute(
-        "aria-label", "job, lifecycle of job"
-    )
-    expect(boot.locator('.status-chip[data-status="booting"]')).to_have_attribute(
-        "aria-label", "booting, lifecycle of boot"
-    )
-    assert job.locator(".phase svg:visible path").get_attribute("d") != boot.locator(
-        ".phase svg:visible path"
+    job_phase = job.get_by_role("button", name="job, lifecycle of job", exact=True)
+    boot_phase = boot.get_by_role("button", name="booting, lifecycle of boot", exact=True)
+    expect(job_phase).to_be_visible()
+    expect(boot_phase).to_be_visible()
+    assert job_phase.locator("svg:visible path").get_attribute("d") != boot_phase.locator(
+        "svg:visible path"
     ).get_attribute("d")
     family = page.locator('[data-family="work-orch"]')
     expect(family.locator(".family-heading")).to_contain_text("3 children")

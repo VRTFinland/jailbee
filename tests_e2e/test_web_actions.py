@@ -56,7 +56,13 @@ def test_container_actions_button_meets_card_right_edge(
     card_box = card.bounding_box()
     button_box = button.bounding_box()
     assert card_box is not None and button_box is not None
-    assert abs(card_box["x"] + card_box["width"] - button_box["x"] - button_box["width"]) <= 2
+    inset = card.evaluate("""el => {
+        const style = getComputedStyle(el);
+        return (parseFloat(style.paddingRight) + parseFloat(style.borderRightWidth))
+            * el.currentCSSZoom;
+    }""")
+    right_gap = card_box["x"] + card_box["width"] - button_box["x"] - button_box["width"]
+    assert right_gap == pytest.approx(inset, abs=1)
 
 
 @pytest.mark.parametrize("width", [390, 1280], ids=["sheet", "drawer"])
@@ -1185,10 +1191,11 @@ def test_merge_target_mode_picks_in_the_table_and_the_cli_asks_through_the_tab(
     def row(name: str) -> Locator:
         return page.locator(f'tr[data-container="alpha-{name}"]')
 
-    expect(row("one")).to_be_visible()
+    expect(row("one").get_by_role("button", name="Actions for one", exact=True)).to_be_enabled()
     # A plain cell: the state cell's chip opens a menu of its own.
     row("one").locator("td").nth(3).click(modifiers=["Control"])
     bar = page.get_by_role("toolbar", name="Selected containers")
+    expect(bar).to_be_visible()
     bar.get_by_role("button", name="More", exact=True).click()
     page.get_by_role("menuitem", name="Merge into…").click()
     expect(page.get_by_role("toolbar", name="Merge targets")).to_be_visible()

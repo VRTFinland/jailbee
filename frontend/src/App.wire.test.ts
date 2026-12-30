@@ -33,7 +33,7 @@ describe("front page snapshots", () => {
         expect(row("main")).toBeDefined()
 
         await server.deliver(snapshotOf([repoGroup("work", container("work-main", "work", {state: "Stopped"}), container("work-next", "work"))], {seq: 2}))
-        expect(row("main")!.get(".phase").attributes("aria-label")).toBe("stopped")
+        expect(row("main")!.get('[role="img"][aria-label="stopped"]').attributes('data-status')).toBe('stopped')
         expect(row("next")).toBeDefined()
 
         await server.deliver(snapshotOf([repoGroup("work", container("work-next", "work"))], {seq: 3}))
@@ -57,8 +57,8 @@ describe("card git counts", () => {
         await server.deliver({type: "front_page", view: page as never})
         const facts = wrapper.findAll("[aria-label^='Git']")
         const fact = (label: RegExp) => facts.filter(f => label.test(f.attributes("aria-label")!))
-        expect(fact(/^Git.*: ahead 1, behind 123$/).map(f => f.text())).toEqual([expect.stringContaining("↑1 ↓123")])
-        expect(fact(/^Git.*: ahead 123, behind 2$/).map(f => f.text())).toEqual([expect.stringContaining("↑123 ↓2")])
+        expect(fact(/^Git.*: ahead 1, behind 123$/).map(f => f.text())).toEqual([expect.stringMatching(/↑1\s*↓123/)])
+        expect(fact(/^Git.*: ahead 123, behind 2$/).map(f => f.text())).toEqual([expect.stringMatching(/↑123\s*↓2/)])
     })
 })
 

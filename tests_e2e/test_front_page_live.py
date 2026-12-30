@@ -118,10 +118,11 @@ def test_front_page_gutter_and_family_overhang(
     cards = family.get_by_role("listitem")
     expect(cards).to_have_count(2)
     # The family background overhangs on phones; the cards stay inside the page gutters.
-    card_width = min(26 * 16, width / zoom - 2 * gutter)
+    assert zoom == pytest.approx(0.9)
+    card_width = min(377, width - 2 * gutter * zoom)
     for card in cards.all():
         card_box = card.bounding_box()
-        assert card_box and card_box["width"] / zoom == pytest.approx(card_width, abs=1)
+        assert card_box and card_box["width"] == pytest.approx(card_width, abs=1)
 
 
 def test_dark_eink_gallery_indicators_have_accessible_background(
@@ -424,8 +425,10 @@ def test_title_row_stays_on_one_line_with_a_long_name_cut_short(
         row.evaluate("(el, w) => { el.style.width = w + 'px' }", card_width)
     label = row.locator(".name")
     expect(label).to_have_attribute("title", f"work-{name}")
-    assert label.evaluate("el => el.scrollWidth > el.clientWidth"), "the name is cut short"
-    assert label.evaluate("el => getComputedStyle(el).textOverflow") == "ellipsis"
+    front = label.locator("span").first
+    assert front.evaluate("el => el.scrollWidth > el.clientWidth > 0"), "the name is cut short"
+    expect(front).to_have_css("text-overflow", "ellipsis")
+    expect(label.locator("span").last).to_have_text(name[-7:])
     title = row.locator(".list-row-title").bounding_box()
     menu = row.get_by_role("button", name=re.compile("^Actions for")).bounding_box()
     pill = row.locator(".session-pill").first.bounding_box()
@@ -444,7 +447,7 @@ def test_title_row_stays_on_one_line_with_a_long_name_cut_short(
         "els => els.map(el => el.getBoundingClientRect().height)"
     )
     assert len(set(heights)) == 1, heights
-    metrics = row.locator(".metrics").bounding_box()
+    metrics = row.get_by_role("group", name="Usage", exact=True).bounding_box()
     assert metrics and title["y"] + title["height"] <= metrics["y"]
     assert logged_in.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
@@ -509,10 +512,9 @@ def test_row_phases_have_distinct_icons_and_labels_in_the_eink_theme(
             has=logged_in.get_by_role("link", name=name, exact=True)
         )
         expect(row).to_be_visible()
-        expect(row.locator(".phase.status-chip, .phase .status-chip")).to_have_attribute(
-            "aria-label", f"{label}, lifecycle of {name}"
-        )
-        path = row.locator(".phase svg:visible path")
+        phase = row.get_by_role("button", name=f"{label}, lifecycle of {name}", exact=True)
+        expect(phase).to_be_visible()
+        path = phase.locator("svg:visible path")
         assert path.evaluate("el => el.getBBox().width > 0")
         icons.add(path.get_attribute("d") or "")
         expect(row).to_have_css("opacity", "1")

@@ -27,7 +27,7 @@ function select(id: string, containerName?: string) {
 <template>
     <span @click.stop @pointerdown.stop>
         <Menu v-model:open="open" :label="label" :items="entries" :pointer="pointer" :viewport-anchor="viewportAnchor" @select="select">
-            <template #trigger><slot name="trigger" :running="running"><MenuButton data-row-menu icon="menu" :label="running ? `${label}, working` : label" :running="running" title="Context menu (Ctrl+K / Cmd+K)" /></slot></template>
+            <template #trigger><slot name="trigger" :running="running" :label="label"><MenuButton data-row-menu icon="menu" :label="running ? `${label}, working` : label" :running="running" title="Context menu (Ctrl+K / Cmd+K)" /></slot></template>
             <template #leading="slotProps"><slot name="leading" v-bind="slotProps" /></template>
             <template #children="slotProps"><slot name="children" v-bind="slotProps" /></template>
             <template #container="slotProps"><slot name="container" v-bind="slotProps" /></template>

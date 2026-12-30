@@ -23,6 +23,16 @@
     --md-layout-image-full-height: 70dvh;
     --md-layout-details-width: 24rem;
     --md-layout-card-max: 26rem;
+    /* Fixed container card at the default 16px root: 377 × 124, or 184px tall on touch. */
+    --md-container-card-width: calc(23.5625rem / 0.9);
+    --md-container-card-header: calc(2.25rem / 0.9);
+    --md-container-card-data-row: calc(1.75rem / 0.9);
+    --md-container-card-footer: calc(1.625rem / 0.9);
+    --md-container-card-inset: calc(0.125rem / 0.9);
+    --md-container-card-touch-inset: 0.1875rem;
+    --md-container-card-touch-target: max(2.75rem, var(--md-target-min));
+    --md-container-card-figure: 0.625rem;
+    --md-container-card-pr-min: 5rem;
     --md-layout-list-table-min: calc(var(--md-target-min) * 7);
     --md-layout-list-table-compact-min: calc(var(--md-target-min) * 6);
     /* Under a bottom details pane the table keeps a header and five rows; the pane keeps its own minimum. */
@@ -153,6 +163,11 @@
 @media (pointer: coarse) {
     :root {
         --md-target-row: 56px;
+        --md-container-card-width: 23.5625rem;
+        --md-container-card-header: 2.25rem;
+        --md-container-card-data-row: 1.75rem;
+        --md-container-card-footer: 1.625rem;
+        --md-container-card-inset: 0.125rem;
     }
 }
 

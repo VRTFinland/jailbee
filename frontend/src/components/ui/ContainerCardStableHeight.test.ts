@@ -86,6 +86,55 @@ describe("Stable card height", () => {
     })
 })
 
+describe("Fixed layout", () => {
+    it('keeps the name, creation text, context and signed Git readings available', async () => {
+        const r = router()
+        await r.push('/')
+        const shortName = 'feature-very-long-container-name-tailend'
+        const wrapper = mount(ContainerCard, {props: {fixed: true, row: {...bare, name: `work-${shortName}`, short_name: shortName, create_phase: 'cloning', card: {
+            ...full, context: {context_tokens: 910000, context_window: 1000000, context_percent: 91,
+                context_urgency: 'pressure', context_label: 'Pressure', context_reason: null},
+            git: {ahead: 0, behind: 0, diff: '+124780 -8427'},
+        }}}, global: {plugins: [r]}})
+        const name = wrapper.get(`a[aria-label="${shortName}"]`)
+        expect(name.attributes('href')).toBe(`/containers/work-${shortName}`)
+        expect(name.text()).toContain(shortName)
+        expect(wrapper.get('[role="status"]').text()).toBe('Creating · cloning')
+        const usage = wrapper.get('[role="group"][aria-label="Usage"]')
+        expect(usage.text()).toMatch(/910k.*91%.*Pressure/)
+        const git = wrapper.get('[role="group"][aria-label="Git"]')
+        expect(git.text()).toMatch(/\+125k.*−8\.4k/)
+        expect(git.get('[title]').attributes('title')).toContain('+124780 -8427')
+        await wrapper.setProps({row: {...bare, card: {...full, git: {ahead: 0, behind: 0, diff: 'clean'}}}})
+        expect(git.text()).toMatch(/\+0.*−0/)
+        wrapper.unmount()
+    })
+
+    it("keeps named columns and footer slots in place as readings arrive", async () => {
+        const r = router()
+        await r.push('/')
+        const wrapper = mount(ContainerCard, {props: {row: bare, fixed: true},
+            global: {plugins: [r], provide: {[DASHBOARD as symbol]: dashboardWith(ALL)}}})
+        const region = (name: string) => wrapper.get(`[role="group"][aria-label="${name}"]`)
+        const groups = ['Access', 'Git', 'Usage', 'Card indicators']
+        const before = groups.map(name => region(name).element)
+        expect(region('Usage').text()).toContain('?')
+        expect(region('Card indicators').find('a').exists()).toBe(false)
+        await wrapper.setProps({row: {...bare, card: {...full, cpu: {...full.cpu, percent: 0}}}})
+        expect(groups.map(name => region(name).element)).toEqual(before)
+        expect(region('Usage').text()).toContain('0%')
+        expect(wrapper.find('[role="button"][aria-label^="Agent timeline:"]').exists()).toBe(true)
+        await region('Usage').get('[role="link"][aria-label^="CPU 0%:"]').trigger('click')
+        await flushPromises()
+        expect(r.currentRoute.value.fullPath).toBe('/containers/alpha?section=activity')
+        expect(wrapper.emitted('navigate')).toHaveLength(1)
+        expect(region('Usage').text()).toContain('—')
+        expect(region('Git').text()).toContain('↑0')
+        expect(region('Card indicators').get('a').attributes('href')).toBe('https://github.com/o/r/pull/7')
+        wrapper.unmount()
+    })
+})
+
 describe("Exceptions in the attention slot", () => {
     async function render(data: ContainerCardData, fields = ALL) {
         const r = router()

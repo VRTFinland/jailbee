@@ -117,6 +117,17 @@ it.each([['repo', 'Open session · Optimize: reached 300k tokens; a smaller cont
     card.unmount()
 })
 
+it('inspects exact fixed-card context without inventing a missing window', async () => {
+    const context = {...CONTEXT_SAMPLES.normal, context_tokens: 910001, context_window: null, context_percent: null}
+    const card = mount(ContainerCard, {attachTo: document.body, props: {row: {...row, card: {...row.card!, context}}, fixed: true}, global: {plugins: [stubRouter()]}})
+    const reading = card.get('.fixed-reading[aria-label]')
+    expect(reading.attributes('title')).toContain('910001 tokens')
+    expect(reading.attributes('title')).not.toContain(' / ')
+    await reading.trigger('focus')
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain('910001 tokens')
+    card.unmount()
+})
+
 it('does not offer disabled mount and egress actions', async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
     dashboard.state.actionMenus = {alpha: [

@@ -177,8 +177,11 @@ def test_context_chord_opens_the_reader_container_actions(
     page.keyboard.press("Control+k")
     menu = page.get_by_role("menu", name="Actions for work-1", exact=True)
     expect(menu).to_be_visible(timeout=5000)
-    menu.get_by_role("menuitem", name="Lifecycle", exact=True).press("Enter")
-    menu.get_by_role("menuitem", name="Restart", exact=True).press("Enter")
+    lifecycle = menu.get_by_role("menuitem", name="Lifecycle", exact=True)
+    lifecycle.press("Enter")
+    restart = menu.get_by_role("menuitem", name="Restart", exact=True)
+    expect(restart).to_be_focused()
+    page.keyboard.press("Enter")
     wait_until(lambda: bool(server.snapshots.only.runs))
     assert [run.argv for run in server.snapshots.only.runs] == [["restart", "work-1"]]
 
