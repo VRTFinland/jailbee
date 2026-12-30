@@ -37,6 +37,7 @@ def _cards() -> list[ContainerInfo]:
             grant=GrantView(4, (), (), False, ()),
         ),
         pr_slug="acme/widgets",
+        inbox_unread=2,
         git_status=GitStatus(
             "clean",
             "clean",

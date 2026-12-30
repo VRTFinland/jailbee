@@ -554,6 +554,7 @@ def test_card_resource_values_are_independent_of_terminal_cells() -> None:
         "fresh_tokens": None,
         "cache_read_tokens": None,
         "history": [],
+        "latest_session": None,
         "sessions": [],
         "cpu": {"percent": 380.0, "limit_cores": 4, "load_level": "hi"},
         "memory": {"used_bytes": 4 * 1024**3, "limit_bytes": 8 * 1024**3, "load_level": "mid"},
@@ -564,12 +565,29 @@ def test_card_resource_values_are_independent_of_terminal_cells() -> None:
             "fallback": False,
             "diff": None,
             "ref_label": None,
+            "applicable": True,
+            "wt": "clean",
+            "target_missing": False,
+            "predicted_conflict": False,
+            "unmerged": None,
+            "in_progress": None,
         },
         "pr": None,
         "inbox_unread": None,
+        "outbox_pending": None,
+        "context_session": None,
         "warnings": [],
         "network": "strict",
-        "exceptions": {"loose": False, "loose_seconds_left": None, "mounts": [], "egress": []},
+        "exceptions": {
+            "loose": False,
+            "loose_seconds_left": None,
+            "mounts": [],
+            "egress": [],
+            "egress_known": True,
+            "loose_expiry_known": True,
+            "mounts_known": True,
+            "mounts_access": "live",
+        },
     }
 
 
@@ -716,6 +734,12 @@ def test_missing_readings_and_unknown_git_counts_are_not_reported_as_zero() -> N
         "fallback": False,
         "diff": None,
         "ref_label": None,
+        "applicable": True,
+        "wt": None,
+        "target_missing": True,
+        "predicted_conflict": None,
+        "unmerged": None,
+        "in_progress": None,
     }
 
 
@@ -748,6 +772,12 @@ def test_card_git_names_a_host_branch_sync_target_with_diff_and_ref() -> None:
         "fallback": False,
         "diff": "+120 -4",
         "ref_label": "vs host branch dev",
+        "applicable": True,
+        "wt": "clean",
+        "target_missing": False,
+        "predicted_conflict": False,
+        "unmerged": None,
+        "in_progress": None,
     }
 
 
@@ -1210,15 +1240,36 @@ def test_row_carries_the_shared_row_phase(
     [
         (
             {"job_kind": "autostart", "job_phase": "services#2", "job_pid": 1, "job_live": True},
-            {"label": "autostart:services#2", "failed": False, "identity": None},
+            {
+                "label": "autostart:services#2",
+                "failed": False,
+                "identity": None,
+                "kind": "autostart",
+                "phase": "services#2",
+                "error": None,
+            },
         ),
         (
             {"job_kind": "create", "job_phase": "creating", "job_pid": 1, "job_live": False},
-            {"label": "creating (dead)", "failed": True, "identity": None},
+            {
+                "label": "creating (dead)",
+                "failed": True,
+                "identity": None,
+                "kind": "create",
+                "phase": "creating",
+                "error": None,
+            },
         ),
         (
             {"job_kind": "boot", "job_phase": "failed", "job_pid": 1},
-            {"label": "failed", "failed": True, "identity": None},
+            {
+                "label": "failed",
+                "failed": True,
+                "identity": None,
+                "kind": "boot",
+                "phase": "failed",
+                "error": None,
+            },
         ),
         ({"job_kind": "snapshot", "job_phase": "x", "job_pid": 1, "job_live": True}, None),
         ({}, None),
@@ -1480,6 +1531,10 @@ def test_card_exceptions_are_empty_at_baseline() -> None:
         "loose_seconds_left": None,
         "mounts": [],
         "egress": [],
+        "egress_known": True,
+        "loose_expiry_known": True,
+        "mounts_known": True,
+        "mounts_access": "live",
     }
 
 
@@ -1514,6 +1569,8 @@ def test_card_exceptions_list_mounts_with_the_terminal_letters_and_ttl_levels() 
             "configured": True,
             "seconds_left": 42 * 60,
             "level": "hour",
+            "mode": None,
+            "expiry_known": True,
         },
         {
             "kind": "dev-certs",
@@ -1522,6 +1579,8 @@ def test_card_exceptions_list_mounts_with_the_terminal_letters_and_ttl_levels() 
             "configured": True,
             "seconds_left": None,
             "level": "off",
+            "mode": None,
+            "expiry_known": True,
         },
         {
             "kind": "ssh",
@@ -1530,6 +1589,8 @@ def test_card_exceptions_list_mounts_with_the_terminal_letters_and_ttl_levels() 
             "configured": True,
             "seconds_left": None,
             "level": "unbounded",
+            "mode": None,
+            "expiry_known": True,
         },
         {
             "kind": "npm",
@@ -1538,6 +1599,8 @@ def test_card_exceptions_list_mounts_with_the_terminal_letters_and_ttl_levels() 
             "configured": True,
             "seconds_left": 5 * 60,
             "level": "short",
+            "mode": None,
+            "expiry_known": True,
         },
         {
             "kind": "kube",
@@ -1546,6 +1609,8 @@ def test_card_exceptions_list_mounts_with_the_terminal_letters_and_ttl_levels() 
             "configured": True,
             "seconds_left": 2 * 3600,
             "level": "hours",
+            "mode": None,
+            "expiry_known": True,
         },
         {
             "kind": "gh",
@@ -1554,6 +1619,8 @@ def test_card_exceptions_list_mounts_with_the_terminal_letters_and_ttl_levels() 
             "configured": True,
             "seconds_left": 5 * 3600,
             "level": "long",
+            "mode": None,
+            "expiry_known": True,
         },
         {
             "kind": "legacy",
@@ -1562,6 +1629,8 @@ def test_card_exceptions_list_mounts_with_the_terminal_letters_and_ttl_levels() 
             "configured": False,
             "seconds_left": None,
             "level": "unbounded",
+            "mode": None,
+            "expiry_known": True,
         },
     ]
 

@@ -163,6 +163,22 @@ from jailbee.web.container_sessions import NewSessionOptions
 # 84 (#287) retires card customization: card settings carry only the panel
 #    selection (no ``card``, ``sync`` or per-field card defaults), and
 #    ``CardGit`` drops the host-branch counts of the sync override.
+#    It also adds the fixed card's facts. ``CardSession`` gains ``identity``,
+#    ``profile``, ``title_is_fallback``, ``title_is_generic`` and ``route``.
+#    ``ContainerCard.latest_session`` names the last active session, ended included.
+#    ``CardMount`` gains ``mode`` and ``expiry_known`` and a nullable
+#    ``configured``; ``CardExceptions`` gains ``mounts_known`` and
+#    ``mounts_access``. A ``mounts`` view row has ``category``, ``attached`` and
+#    ``mode``, and lists permanent and no longer configured mounts too.
+#    ``CardExceptions`` gains ``egress_known`` and ``loose_expiry_known``.
+#    ``ActionMenus.card`` holds the card's direct actions, each with a ``quick`` key.
+#    ``CardGit`` gains ``applicable``, ``wt``, ``target_missing``,
+#    ``predicted_conflict``, ``unmerged`` and ``in_progress``. The ``conflict``
+#    warning is only the predicted one; open conflicts are ``unresolved``.
+#    ``ContainerCard`` gains ``context_session`` and ``outbox_pending``, and
+#    ``inbox_unread`` is 0 or None (unavailable) also for a container that is not
+#    running. ``ContainerJob`` gains ``kind``, ``phase`` and ``error``.
+#    ``ContainerRow`` counts waiting, failing and unread children.
 PROTOCOL_VERSION = 84
 
 CLOSE_UNAUTHORIZED = 4001
@@ -445,9 +461,16 @@ class StopAction(_Message):
 
 
 class ActionMenus(_Message):
+    """``card`` holds each container's direct card actions (`web.quick_actions`).
+
+    Each is a menu item with a ``quick`` key that names it; an unavailable one
+    is ``disabled`` with a ``reason``, and one that does not apply is absent.
+    """
+
     type: Literal["action_menus"] = "action_menus"
     disabled: bool
     containers: dict[str, list[dict[str, Any]]] | None = None
+    card: dict[str, list[dict[str, Any]]] | None = None
     repositories: dict[str, list[dict[str, Any]]] | None = None
     global_actions: list[dict[str, Any]] | None = None
     own_repositories: dict[str, list[dict[str, Any]]] | None = None
@@ -743,7 +766,7 @@ class ChildRelation(BaseModel):
 
 LoadLevel = Literal["ok", "mid", "hi"]
 PrState = Literal["open", "draft", "merged", "closed"]
-WarningKind = Literal["conflict", "failed_job"]
+WarningKind = Literal["unresolved", "conflict", "failed_job"]
 NetworkMode = Literal["strict", "loose"]
 
 
@@ -759,7 +782,26 @@ class CardContext(BaseModel):
     context_reason: str | None
 
 
+class CardRoute(BaseModel):
+    """What the observed model id names (`agent_status.ModelRoute`); never the backend."""
+
+    model_config = ConfigDict(frozen=True)
+    source: Literal["native", "route", "current_mapping", "unresolved"]
+    # The route key as configured; None for a native id and an unresolved alias.
+    route: str | None = None
+    # The profile a tier alias names; None unless ``source`` is ``current_mapping``.
+    profile: str | None = None
+    # A route JailBee ships: only these keys may be shortened for display.
+    builtin: bool = False
+
+
 class CardSession(BaseModel):
+    """One live session.
+
+    ``identity`` says whether ``session_id`` may be opened: ``missing`` has no
+    id, ``ambiguous`` is live in several visible containers.
+    """
+
     model_config = ConfigDict(frozen=True)
     agent: str
     state: str
@@ -778,6 +820,15 @@ class CardSession(BaseModel):
     cache_age_seconds: float | None = None
     model: str | None = None
     quota_account: tuple[str, str, str | None] | None = None
+    identity: Literal["unique", "missing", "ambiguous"] = "missing"
+    # The gateway profile recorded at launch; None when none was.
+    profile: str | None = None
+    # The agent gave no title: ``title`` is the first prompt or a generic label.
+    title_is_fallback: bool = True
+    # ``title`` is only the generic "<Profile> session": it identifies no work.
+    title_is_generic: bool = True
+    # None while no model was observed.
+    route: CardRoute | None = None
 
 
 class CardCPU(BaseModel):
@@ -794,6 +845,25 @@ class CardMemory(BaseModel):
     load_level: LoadLevel
 
 
+class CardLatestSession(BaseModel):
+    """The visible container's most recently active session, live or ended.
+
+    ``prefix``, ``agent`` and ``session_id`` open exactly the transcript
+    ``title`` names.
+    """
+
+    model_config = ConfigDict(frozen=True)
+    prefix: str
+    agent: str
+    session_id: str
+    title: str
+    title_is_fallback: bool
+    title_is_generic: bool
+    # None when the container's live agents could not be read: it may still run.
+    live: bool | None
+    activity_age_seconds: float
+
+
 class CardGit(BaseModel):
     """The terminal dashboard's SYNC column as facts: counts and diff against the sync target.
 
@@ -801,7 +871,13 @@ class CardGit(BaseModel):
     host branch stands in for it (a stopped or unseen orchestrator, an
     unfetched PR head) and the counts are against the host branch. None when
     no target is known. ``diff`` is the committed-tree diff (``"+12 -3"`` or
-    ``"clean"``), ``ref_label`` the sentence naming what is compared.
+    ``"clean"``), ``ref_label`` the sentence naming what is compared. ``wt`` is
+    the tracked working tree against HEAD in the same form.
+
+    None is unknown throughout. ``applicable`` False is a container that works in
+    the host's checkout: it has no Git state of its own to know. With
+    ``target_missing`` the container lacks the target's commit, so it is behind by
+    an unknown number.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -811,6 +887,15 @@ class CardGit(BaseModel):
     fallback: bool = False
     diff: str | None = None
     ref_label: str | None = None
+    applicable: bool = True
+    wt: str | None = None
+    target_missing: bool = False
+    # Whether merging with the target would conflict: a prediction, nothing was merged.
+    predicted_conflict: bool | None = None
+    # Files with conflicts open in the container right now.
+    unmerged: int | None = None
+    # merge, rebase, cherry-pick or revert; "" when no operation is open.
+    in_progress: str | None = None
 
 
 class CardPr(BaseModel):
@@ -831,23 +916,32 @@ class CardMount(BaseModel):
     """One mount kind with the terminal MOUNT column's letter and TTL bucket.
 
     The letter and level come from the shared dashboard core; the browser
-    never re-derives them. ``seconds_left`` is None when off or unbounded.
+    never re-derives them. ``seconds_left`` is None when off or unbounded, and
+    0 once the deadline passed. With ``expiry_known`` False a deadline is set but
+    unreadable, so ``seconds_left`` and ``level`` say nothing.
     """
 
     model_config = ConfigDict(frozen=True)
     kind: str
     letter: str
     attached: bool
-    configured: bool
+    # In the repository's configuration; None when that could not be read.
+    configured: bool | None
     seconds_left: float | None
     level: MountLevel
+    # From the attached device itself; None when off or unreadable.
+    mode: Literal["ro", "rw"] | None = None
+    expiry_known: bool = True
 
 
 class CardExceptions(BaseModel):
     """Deviations from the container's baseline: loose network, mounts, extra egress.
 
     ``loose_seconds_left`` is None while strict or loose without a deadline.
-    ``mounts`` lists every kind (off ones too) whenever there is any;
+    ``mounts`` lists every kind (off ones too) whenever there is any. With
+    ``mounts_known`` False the container's devices were not read: every
+    ``attached`` is unknown, not off. ``mounts_access`` is ``configured`` for a
+    container that is not running: what it will have when it starts.
     ``egress`` the container's own extra egress entries.
     """
 
@@ -856,6 +950,12 @@ class CardExceptions(BaseModel):
     loose_seconds_left: float | None = None
     mounts: list[CardMount] = []
     egress: list[str] = []
+    # False: the extra egress label is unreadable, so ``egress`` is unknown, not empty.
+    egress_known: bool = False
+    # False: the network is loose with an unreadable deadline, not without one.
+    loose_expiry_known: bool = True
+    mounts_known: bool = False
+    mounts_access: Literal["live", "configured"] = "live"
 
 
 class ContainerCard(BaseModel):
@@ -863,14 +963,22 @@ class ContainerCard(BaseModel):
 
     model_config = ConfigDict(frozen=True)
     sessions: list[CardSession]
+    # None without trustworthy data, also while the newest session has no openable identity.
+    latest_session: CardLatestSession | None = None
     context: CardContext | None = None
+    # The position in ``sessions`` of the session ``context`` is read from: its
+    # cache state and age belong beside it. A busy session has no cache reading.
+    context_session: int | None = None
     fresh_tokens: int | None = None
     cache_read_tokens: int | None = None
     cpu: CardCPU
     memory: CardMemory
     git: CardGit
     pr: CardPr | None
+    # Actionable unread items; None when unavailable, 0 when there are none.
     inbox_unread: int | None
+    # Unpublished PR and issue proposals together; None when either is unavailable.
+    outbox_pending: int | None = None
     warnings: list[CardWarning]
     network: NetworkMode | None
     exceptions: CardExceptions = CardExceptions()
@@ -946,6 +1054,11 @@ class ContainerJob(BaseModel):
     label: str
     failed: bool
     identity: str | None = None
+    # The operation (create, boot, autostart, stop, destroy) and its phase as recorded.
+    kind: str | None = None
+    phase: str | None = None
+    # Why it failed, in one bounded line without host directories.
+    error: str | None = None
 
 
 class ContainerRow(BaseModel):
@@ -977,6 +1090,12 @@ class ContainerRow(BaseModel):
     orchestrator: bool = False
     child_count: int = 0
     active_child_count: int = 0
+    # Children with a session waiting for an answer, and with one stopped by an
+    # error; a child counts once in each. ``unknown_child_count`` running children
+    # have agents that could not all be read, so a 0 beside it is no answer.
+    waiting_child_count: int = 0
+    error_child_count: int = 0
+    unknown_child_count: int = 0
     child_states: dict[str, int] = Field(default_factory=dict)
     child: ChildRelation | None = None
     job: ContainerJob | None = None

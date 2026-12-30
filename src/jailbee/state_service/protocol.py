@@ -138,7 +138,9 @@ from jailbee.update_check import UpdateNotice
 #    the dashboard's advisory PR push match.
 # 99 (#283) adds SessionMark.context, the shared judgment of a measured context.
 # 100 adds swap, pool and root host history metrics and pool identity.
-PROTOCOL = 100
+# 101 (#287) carries the web container card's facts: SessionMark.route and
+#    title_is_fallback.
+PROTOCOL = 101
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024

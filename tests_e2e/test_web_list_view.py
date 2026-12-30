@@ -639,7 +639,7 @@ def test_cursor_frame_and_selection_mark_cover_long_name(
     row = page.locator("tr[data-container]").first
     expect(row).to_be_visible()
     name = row.locator("[data-row-link]")
-    warning = row.get_by_role("img", name="Conflict", exact=True).first
+    warning = row.get_by_role("img", name="Predicted merge conflict", exact=True).first
     expect(warning).to_be_visible()
     assert name.evaluate("el => el.scrollWidth > el.clientWidth")
     assert warning.evaluate("el => el.getBoundingClientRect().width") > 0

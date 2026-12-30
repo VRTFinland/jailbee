@@ -11,11 +11,12 @@ from pathlib import Path
 import pytest
 
 from jailbee.accounts.models import ActivityEvent, AgentActivity, AgentApiError
-from jailbee.agent_status import AgentSummary, SessionMark
+from jailbee.agent_status import AgentSummary, ModelRoute, SessionMark
 from jailbee.dashboard.model import AppMenuEntry, RepoAdvisory, RepoGroup
 from jailbee.git_status import GitStatus, OtherBranch, SubmoduleChange
 from jailbee.host_target import SyncTarget
 from jailbee.lifecycle import ContainerInfo, ServiceState
+from jailbee.mounts import PermanentMount
 from jailbee.orchestration.view import ChildView, GrantView
 from jailbee.procstat import ProcessActivity, ProcessMemory
 from jailbee.state_service import protocol
@@ -111,6 +112,7 @@ def _full_snapshot() -> Snapshot:
             uuid="u-alpha",
             outbox_pr=2,
             outbox_issue=1,
+            inbox_unread=3,
             memory_usage=1024,
             init_pid=4242,
             cpu_usage_ns=99,
@@ -136,6 +138,7 @@ def _full_snapshot() -> Snapshot:
                             model="claude-opus-4-1",
                             first_model="claude-sonnet-4-1",
                             session_title="Review deployment",
+                            session_title_is_fallback=False,
                             cache_write_ttl_seconds=3600.0,
                             fresh_tokens=456,
                             cache_read_tokens=789,
@@ -167,7 +170,16 @@ def _full_snapshot() -> Snapshot:
                             ),
                         )
                     ),
-                    sessions=(SessionMark("waiting", T0, "session-1", title="Deploy plan"),),
+                    sessions=(
+                        SessionMark(
+                            "waiting",
+                            T0,
+                            "session-1",
+                            title="Deploy plan",
+                            title_is_fallback=True,
+                            route=ModelRoute("current_mapping", "sol-high", "codex", True),
+                        ),
+                    ),
                 ),
             ),
             git_status=git,
@@ -183,7 +195,14 @@ def _full_snapshot() -> Snapshot:
             optional_mounts=("ssh",),
             configured_mounts=("ssh", "gpg"),
             mount_until={"ssh": T0 + timedelta(minutes=15)},
+            mount_until_unreadable=("gpg",),
+            mounts_known=True,
+            configured_mounts_known=True,
+            mount_modes={"ssh": "ro"},
+            permanent_mounts=(PermanentMount("/srv/data", "Host mount", "rw"),),
             egress_extra=("api.example.com",),
+            egress_known=True,
+            loose_until_unreadable=True,
             alias="login",
             fork_of="alpha-y",
             grant=GrantView(
@@ -239,6 +258,7 @@ def _full_snapshot() -> Snapshot:
             sent_count=4,
             unavailable_repo_root="/unavailable",
             cache_aliases={"jb.codex.capable": "chatgpt/gpt-6.2-sol"},
+            alias_routes={"jb.codex.capable": ModelRoute("route", "sol-high")},
             push_action_default="merge",
             push_source_default="branch",
             column_notice="note",
@@ -534,7 +554,7 @@ def test_wire_schema_leaves_out_docstrings_and_titles():
 # PROTOCOL fails below: a client of another version would misread it. A pydantic
 # upgrade that only reshapes its schema output trips this too; a bump is then
 # harmless (a protocol mismatch makes the dashboard replace the state service).
-WIRE_SCHEMA = (100, "a34ecd1dcba81610418b3b1d145ab0fc78440b321d80fc72aae83d15d1b044df")
+WIRE_SCHEMA = (101, "c25f030edad82715041d1ce8ec97c32c3505892587e9d43a868d875d3f067df5")
 
 
 def test_a_wire_schema_change_bumps_the_protocol():

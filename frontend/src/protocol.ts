@@ -9,7 +9,15 @@
 // and a card session nests one as context.
 // 83 adds swap and disk history, including pool identity.
 // 84 retires card customization: card settings carry only the panel selection,
-// and CardGit drops the host-branch counts of the sync override.
+// and CardGit drops the host-branch counts of the sync override. It also adds
+// the fixed card's facts: CardSession.identity, profile, title_is_fallback,
+// title_is_generic and route; ContainerCardData.latest_session;
+// CardMount.mode, expiry_known and a nullable configured; CardExceptions.mounts_known
+// and mounts_access; MountRow.category, attached and mode;
+// CardExceptions.egress_known and loose_expiry_known; ActionMenus.card; CardGit.applicable, wt, target_missing,
+// predicted_conflict, unmerged and in_progress; the warning kind "unresolved";
+// ContainerCardData.context_session and outbox_pending; ContainerJob.kind, phase and
+// error; ContainerRow.waiting_child_count, error_child_count, unknown_child_count.
 export const PROTOCOL_VERSION = 84
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
@@ -123,7 +131,11 @@ export interface ActionMenuGroup {label: string; icon?: string; hotkey?: string;
 export type ActionMenuEntry = ActionMenuItem | ActionMenuGroup
 /** How a slash-separated item `section` path renders: an inline group (heading, dividers) or a submenu. */
 export interface MenuSection {path: string; label: string; icon: string; kind: "group" | "submenu"}
-export interface ActionMenus {type: "action_menus"; v: number; disabled: boolean; containers?: Record<string, ActionMenuEntry[]>; repositories?: Record<string, ActionMenuEntry[]>; global_actions?: ActionMenuEntry[]; own_repositories?: Record<string, ActionMenuEntry[]>; own_sessions?: Record<string, ActionMenuEntry[]>; sections?: MenuSection[]}
+/** A card's direct action (`web/quick_actions.py`): run or open it as any menu item, find it by `quick`. */
+export type QuickKey = "start" | "restart" | "stop" | "destroy" | "net-strict" | "net-loose-15m" | "net-loose-1h" | "net-loose-never" | "egress" | "git-pull" | "git-push" | "git-push-pr" | "diff-target" | "diff-wt" | "outbox" | "job-log" | "job-clear" | "autostart-status" | "mounts" | "sessions"
+export interface QuickAction extends ActionMenuItem {quick: QuickKey}
+/** `card`: each container's direct actions. A disabled one has its `reason`; an absent one does not apply. */
+export interface ActionMenus {type: "action_menus"; v: number; disabled: boolean; card?: Record<string, QuickAction[]>; containers?: Record<string, ActionMenuEntry[]>; repositories?: Record<string, ActionMenuEntry[]>; global_actions?: ActionMenuEntry[]; own_repositories?: Record<string, ActionMenuEntry[]>; own_sessions?: Record<string, ActionMenuEntry[]>; sections?: MenuSection[]}
 /** `targets`: on the merge entry only, the rows its sources may merge into (#267). */
 export interface BulkVerb {verb: string; label: string; danger?: boolean; targets?: string[]; /** The terminal dashboard's letter for the verb. */ hotkey?: string}
 export interface GetBulkActions {type: 'get_bulk_actions'; v: number; request_id: string; targets: string[]}
@@ -159,7 +171,10 @@ export interface OutboxView {publish_confirmation?: OutboxPublishConfirmation | 
 export interface GetActionView {type: 'get_action_view'; v: number; request_id: string; view: 'accounts' | 'egress' | 'orchestration' | 'outbox' | 'mounts' | 'quota'; name?: string; dialog_id?: string; intent?: string; key?: OutboxKey | null; value?: string}
 export interface AccountRow {agent: string; account: string | null; group: string | null; state: string; repos: string[]; containers: string[]; quota: {container: string; kind: string; detail: string; resets_at: string | null}[]}
 export interface EgressRow {entry: string; source: string; redundant: boolean; remove?: ActionMenuItem | null}
-export interface MountRow {kind: string; description: string; path: string; mount: ActionMenuItem | null; mount_reason: string | null; unmount: ActionMenuItem | null; unmount_reason: string | null}
+/** One mount of a container. `permanent`: always there; `unconfigured`: attached, but its kind left the configuration.
+ * `kind` is unique in the view (a permanent mount's is its container `path`). `attached` null: not read.
+ * `mode`: the attached device's own; null when not attached or unreadable. Absent facts: an older server. */
+export interface MountRow {kind: string; category?: "optional" | "unconfigured" | "permanent"; attached?: boolean | null; mode?: "ro" | "rw" | null; description: string; path: string; mount: ActionMenuItem | null; mount_reason: string | null; unmount: ActionMenuItem | null; unmount_reason: string | null}
 export interface ActionView {type: 'action_view'; v: number; request_id: string; rows: (AccountRow | EgressRow | MountRow)[]; error: string | null; add: ActionMenuItem | null; editor?: OrchestrationEditor | null}
 /** A switch row of the orchestration editor: an operation, a mount kind, an issue or board action. `implied`: on through another right. */
 export interface EditorToggle {name: string; on: boolean; implied?: boolean}
@@ -264,12 +279,37 @@ export interface CardGit {
     diff?: string | null
     /** Sentence naming what is compared, e.g. "vs PR #7 head". */
     ref_label?: string | null
+    /** False: the container works in the host's checkout, so it has no Git state of its own. */
+    applicable?: boolean
+    /** Tracked working-tree changes against HEAD: "+12 -3" or "clean"; null is unknown. */
+    wt?: string | null
+    /** The container lacks the target's commit: behind by an unknown number. */
+    target_missing?: boolean
+    /** Merging with the target would conflict: a prediction, nothing was merged. Null is unknown. */
+    predicted_conflict?: boolean | null
+    /** Files with conflicts open in the container right now; null is unknown. */
+    unmerged?: number | null
+    /** merge, rebase, cherry-pick or revert; "" when none is open, null when unknown. */
+    in_progress?: string | null
 }
 
 /** A mount kind's state by time left, bucketed by the terminal MOUNT column's rule. */
 export type MountLevel = "off" | "short" | "hour" | "hours" | "long" | "unbounded"
 /** One mount kind; the server assigns the letter (the terminal formatter's rule). */
-export interface CardMount {kind: string; letter: string; attached: boolean; configured: boolean; seconds_left: number | null; level: MountLevel}
+export interface CardMount {
+    kind: string
+    letter: string
+    attached: boolean
+    /** In the repository's configuration; null when that could not be read. */
+    configured: boolean | null
+    /** Null when off or unbounded; 0 once the deadline passed. */
+    seconds_left: number | null
+    level: MountLevel
+    /** From the attached device itself; null when off or unreadable. */
+    mode?: "ro" | "rw" | null
+    /** False: a deadline is set but unreadable, so `seconds_left` and `level` say nothing. */
+    expiry_known?: boolean
+}
 /** Deviations from the container's baseline (see `CardExceptions` in protocol.py). */
 export interface CardExceptions {
     loose: boolean
@@ -279,20 +319,84 @@ export interface CardExceptions {
     mounts: CardMount[]
     /** The container's own extra egress entries. */
     egress: string[]
+    /** False: the extra egress label is unreadable, so `egress` is unknown, not empty. */
+    egress_known?: boolean
+    /** False: loose with an unreadable deadline, not without one. */
+    loose_expiry_known?: boolean
+    /** False: the container's devices were not read, so every `attached` is unknown, not off. */
+    mounts_known?: boolean
+    /** `configured`: not running, so this is what it will have when it starts. */
+    mounts_access?: "live" | "configured"
+}
+
+/** What a session's observed model id names (see `CardRoute` in protocol.py); never proof of the backend. */
+export interface CardRoute {
+    /** `current_mapping`: a tier alias read through today's configuration, not what ran. */
+    source: "native" | "route" | "current_mapping" | "unresolved"
+    route: string | null
+    profile: string | null
+    /** A route JailBee ships: only these keys may be shortened for display. */
+    builtin: boolean
+}
+/** One live session of a card (see `CardSession` in protocol.py). */
+export interface CardSession {
+    agent: string
+    state: string
+    activity_age_seconds: number | null
+    state_age_seconds?: number | null
+    session_id?: string | null
+    /** Whether `session_id` may be opened; absent (a hand-built row) means unknown. */
+    identity?: "unique" | "missing" | "ambiguous"
+    latest_task?: string | null
+    title?: string | null
+    /** The agent gave no title: it is the first prompt or a generic label. */
+    title_is_fallback?: boolean
+    /** Only the "<Profile> session" label: identifies no work. */
+    title_is_generic?: boolean
+    context?: CardContext | null
+    recent_idle?: boolean
+    cache_state?: CacheState | null
+    cache_age_seconds?: number | null
+    /** The model id last observed in the transcript, verbatim. */
+    model?: string | null
+    route?: CardRoute | null
+    profile?: string | null
+    quota_account?: QuotaAccountKey | null
+}
+
+/** The container's most recently active session; `prefix`, `agent` and `session_id` open what `title` names. */
+export interface CardLatestSession {
+    prefix: string
+    agent: string
+    session_id: string
+    title: string
+    title_is_fallback: boolean
+    title_is_generic: boolean
+    /** False: ended. Null: the live agents could not be read. */
+    live: boolean | null
+    activity_age_seconds: number
 }
 
 export interface ContainerCardData {
     history?: HistorySample[]
-    sessions: {agent: string; state: string; activity_age_seconds: number | null; state_age_seconds?: number | null; session_id?: string | null; latest_task?: string | null; title?: string | null; context?: CardContext | null; recent_idle?: boolean; cache_state?: CacheState | null; cache_age_seconds?: number | null; model?: string | null; quota_account?: QuotaAccountKey | null}[]
+    sessions: CardSession[]
+    /** Null without trustworthy data, also while the newest session cannot be opened. */
+    latest_session?: CardLatestSession | null
     context?: CardContext | null
+    /** The position in `sessions` of the session `context` is read from; its cache state belongs beside it. */
+    context_session?: number | null
     fresh_tokens?: number | null
     cache_read_tokens?: number | null
     cpu: {percent: number | null; limit_cores: number | null; load_level: LoadLevel}
     memory: {used_bytes: number | null; limit_bytes: number | null; load_level: LoadLevel}
     git: CardGit
     pr?: {number: number; state: "open" | "draft" | "merged" | "closed" | null; slug?: string | null} | null
+    /** Actionable unread items: 0 is none, null unavailable. */
     inbox_unread?: number | null
-    warnings?: {kind: "conflict" | "failed_job"; label: string}[]
+    /** Unpublished PR and issue proposals together; null when either is unavailable. */
+    outbox_pending?: number | null
+    /** `conflict` is predicted, `unresolved` open now. Each kind at most once, the more pressing first. */
+    warnings?: {kind: "unresolved" | "conflict" | "failed_job"; label: string}[]
     network?: "strict" | "loose" | null
     exceptions?: CardExceptions
 }
@@ -317,9 +421,16 @@ export interface ContainerRow {
     orchestrator: boolean
     child_count: number
     active_child_count?: number
+    /** Children with a session waiting for an answer; each child once. */
+    waiting_child_count?: number
+    /** Children with a session stopped by an error; each child once. */
+    error_child_count?: number
+    /** Running children whose agents could not all be read: a 0 above is then no answer. */
+    unknown_child_count?: number
     child_states?: Record<string, number>
-    /** The create, boot, autostart or destroy job in flight or failed (the terminal queue's job row). */
-    job?: {label: string; failed: boolean; identity?: string | null} | null
+    /** The create, boot, autostart or destroy job in flight or failed (the terminal queue's job row).
+     *  `kind` names which; `phase` as recorded; `error` one bounded line without host directories. */
+    job?: {label: string; failed: boolean; identity?: string | null; kind?: string | null; phase?: string | null; error?: string | null} | null
     child: {
         orchestrator: string | null
         orchestrator_short_name: string

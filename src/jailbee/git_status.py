@@ -423,12 +423,15 @@ fi
 
 # Worktree diffs use `git diff-index`: porcelain `git diff` rewrites the index
 # (taking .git/index.lock) on stat-dirty entries even with GIT_OPTIONAL_LOCKS=0.
-WT_UNSTAGED=$(git diff-index --shortstat --ignore-submodules=dirty HEAD 2>/dev/null) \
-  || WT_UNSTAGED=""
-WT_STAGED=$(git diff --cached --shortstat --ignore-submodules=dirty 2>/dev/null) || WT_STAGED=""
+# Against HEAD, so staged work is in the figure once. A failed command prints "?",
+# which makes the whole field unknown: it never reads as clean. Each repository's
+# line is its own; dirty submodule content is counted in the submodule only.
+WT_SUPER=$(git diff-index --shortstat --ignore-submodules=dirty HEAD 2>/dev/null) || WT_SUPER="?"
 SUB_WT=$(git submodule foreach --recursive --quiet \
-  'git diff-index --shortstat HEAD || :' 2>/dev/null) || SUB_WT=""
-WT="${WT_STAGED}${WT_UNSTAGED}${SUB_WT}"
+  'git diff-index --shortstat --ignore-submodules=dirty HEAD 2>/dev/null || echo "?"' \
+  2>/dev/null) || SUB_WT="?"
+WT="${WT_SUPER}
+${SUB_WT}"
 
 if [ -n "$BASE" ]; then
   COMMITTED=$(git diff --shortstat --ignore-submodules=all "${BASE}" HEAD 2>/dev/null) \
@@ -557,7 +560,8 @@ if [ -n "$BASE" ]; then
   )
 fi
 SUB_WT_STRUCT=$(git submodule foreach --recursive --quiet \
-  'ss=$(git diff-index --shortstat HEAD 2>/dev/null || :); printf "%s\t%s\n" "$displaypath" "$ss"' \
+  'ss=$(git diff-index --shortstat --ignore-submodules=dirty HEAD 2>/dev/null) || ss="?"
+   printf "%s\t%s\n" "$displaypath" "$ss"' \
   2>/dev/null) || SUB_WT_STRUCT=""
 
 # --- fields 7-10: head sha, remote containment, LOCAL diff vs the host ---
@@ -591,6 +595,7 @@ fi
 # `.git` may be a FILE (linked worktree, submodule), so resolve the real dir.
 GIT_DIR=$(git rev-parse --git-dir 2>/dev/null) || GIT_DIR=""
 IN_PROGRESS=""
+[ -n "$GIT_DIR" ] || IN_PROGRESS="?"
 if [ -n "$GIT_DIR" ]; then
   # Rebase is tested first: a conflicted `git rebase --merge` also writes
   # the ref checked next, and "rebasing" is the more specific, more useful
@@ -608,8 +613,12 @@ fi
 # `git ls-files --unmerged` prints one line per stage: "<mode> <object>
 # <stage>\t<path>". `cut -f2` splits on that tab, so a path containing a
 # space is not truncated (unlike splitting on all whitespace).
-UNMERGED=$(git ls-files --unmerged 2>/dev/null \
-  | cut -f2 | sort -u | wc -l | tr -d '[:space:]')
+# Listed before counting: a pipeline would hide a failed listing behind `wc`'s 0.
+if UNMERGED=$(git ls-files --unmerged 2>/dev/null); then
+  UNMERGED=$(printf '%s' "$UNMERGED" | cut -f2 | sort -u | grep -c .)
+else
+  UNMERGED="?"
+fi
 case "$UNMERGED" in '' | *[!0-9]*) UNMERGED="?" ;; esac
 
 # --- field 16: other local branches, one "name<TAB>sha<TAB>remote" line each ---

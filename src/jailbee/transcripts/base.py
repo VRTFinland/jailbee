@@ -12,6 +12,7 @@ not need the web dashboard to do so.
 from __future__ import annotations
 
 import os
+import re
 import threading
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
@@ -239,6 +240,17 @@ def session_display_title(
     if not title or (fallback and title == default):
         return f"{(profile or agent).capitalize()} session"
     return title
+
+
+_GENERIC_TITLE_RE = re.compile(r"[\w-]+ session")
+
+
+def is_generic_title(title: str, *, fallback: bool) -> bool:
+    """Whether ``title`` is only the "<Agent or profile> session" label, which identifies no work.
+
+    A two-word first prompt of that form counts too: it says no more than the label.
+    """
+    return not title or (fallback and _GENERIC_TITLE_RE.fullmatch(title) is not None)
 
 
 @dataclass(frozen=True)

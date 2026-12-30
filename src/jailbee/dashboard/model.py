@@ -17,6 +17,7 @@ from pydantic import Field
 from pydantic.json_schema import SkipJsonSchema
 
 from jailbee import agent_status, git, notices
+from jailbee.agent_status import ModelRoute
 from jailbee.autostart_profiles import profile_names
 from jailbee.config import (
     format_ttl,
@@ -237,6 +238,10 @@ class RepoGroup:
     unavailable_repo_root: str | None = None
     # Used only before the gatherer publishes the resolved TTLs.
     cache_aliases: SkipJsonSchema[Annotated[dict[str, str], Field(exclude=True)]] = field(
+        default_factory=dict, repr=False, compare=False
+    )
+    # Used only before the gatherer publishes the resolved routes.
+    alias_routes: SkipJsonSchema[Annotated[dict[str, ModelRoute], Field(exclude=True)]] = field(
         default_factory=dict, repr=False, compare=False
     )
 
@@ -528,7 +533,7 @@ def _gather_rows(
     parent_heads: Mapping[str, ParentHead] | None = None,
 ) -> list[RepoGroup]:
     from jailbee.apps import resolve_apps
-    from jailbee.litellm_render import cache_aliases
+    from jailbee.litellm_render import alias_routes, cache_aliases
     from jailbee.remote_ssh.mount_policy import grantable_kinds
 
     groups: list[RepoGroup] = []
@@ -577,6 +582,7 @@ def _gather_rows(
         for c in containers:
             c.pr_slug = slug
             c.configured_mounts = tuple(cfg.optional_mounts)
+            c.configured_mounts_known = True
             profile = (
                 c.autostart_profile
                 if c.autostart_profile in profile_names(cfg.autostart)
@@ -642,6 +648,7 @@ def _gather_rows(
                 checkpoint_self_action=orch_view.repo.checkpoint.self_action,
                 agent_label=_agent_label(cfg, runner),
                 cache_aliases=cache_aliases(gcfg.litellm, litellm_view),
+                alias_routes=alias_routes(gcfg.litellm, litellm_view),
                 runner_profiles=tuple(sorted(litellm_config.effective_profiles()))
                 if litellm_config.enabled
                 else (),

@@ -10,7 +10,7 @@ database round trip. Only sessions the latest gather reported are remembered.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable, Mapping
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -134,3 +134,40 @@ def recorded_keys(engine: Engine) -> set[tuple[str, str]]:
     with Session(engine) as s:
         rows = s.exec(select(ContainerSession.agent, ContainerSession.session_id).distinct()).all()
     return {(agent, sid) for agent, sid in rows}
+
+
+def ended_sessions(
+    engine: Engine, live: Mapping[str, Collection[tuple[str, str]]], *, limit: int
+) -> dict[str, list[tuple[str, str]]]:
+    """Each container instance's ``(agent, session_id)`` keys, most recently seen first.
+
+    ``live`` maps an instance uuid to the keys running there now, which are left
+    out. A session recorded in several instances belongs to the one that saw it
+    last, whether or not that one was asked about; seen last by two at once, it
+    belongs to neither.
+    """
+    if not live:
+        return {}
+    newest: dict[tuple[str, str], tuple[datetime, str | None]] = {}
+    with Session(engine) as s:
+        rows = s.exec(
+            select(
+                ContainerSession.container_uuid,
+                ContainerSession.agent,
+                ContainerSession.session_id,
+                ContainerSession.last_seen,
+            )
+        ).all()
+    for uuid, agent, sid, seen in rows:
+        held = newest.get((agent, sid))
+        if held is None or seen > held[0]:
+            newest[(agent, sid)] = (seen, uuid)
+        elif seen == held[0] and uuid != held[1]:
+            newest[(agent, sid)] = (seen, None)
+    found: dict[str, list[tuple[str, str]]] = {}
+    for key, (_seen, owner) in sorted(newest.items(), key=lambda item: item[1][0], reverse=True):
+        if owner and owner in live and key not in live[owner]:
+            keys = found.setdefault(owner, [])
+            if len(keys) < limit:
+                keys.append(key)
+    return found

@@ -398,9 +398,22 @@ class FakeSourceFactory:
 
 
 def container(name: str, repo: str = "alpha", **fields: Any) -> ContainerInfo:
+    """A container as a gather reads it: every fact known, whatever is not given empty."""
     info = ContainerInfo(
-        name=name, state="Running", network="strict", ip=None, memory_limit=None, repo=repo
+        name=name,
+        state="Running",
+        network="strict",
+        ip=None,
+        memory_limit=None,
+        repo=repo,
+        egress_known=True,
+        mounts_known=True,
+        configured_mounts_known=True,
+        permanent_mounts=(),
     )
+    # A gather reads the store once for both; tests often give only the Git copy.
+    git_status = fields.get("git_status")
+    info.inbox_unread = git_status.unread_inbox if git_status is not None else None
     for key, value in fields.items():
         setattr(info, key, value)
     return info

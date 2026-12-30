@@ -1,0 +1,419 @@
+"""The structured facts behind the web container card, through the state wire and the projection."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from typing import Any
+
+import pytest
+
+pytest.importorskip("fastapi")
+
+from jailbee.agent_status import AgentSummary, SessionMark
+from jailbee.config.models_litellm import LiteLLMConfig, LiteLLMRepoView
+from jailbee.dashboard.model import RepoGroup
+from jailbee.git_status import GitStatus
+from jailbee.lifecycle import ContainerInfo
+from jailbee.litellm_render import alias_routes
+from jailbee.orchestration.view import ChildView
+from jailbee.remote_ssh.repo_scope import RemoteRepoScope
+from jailbee.state_service.gatherer import Cadence, Gatherer
+from jailbee.state_service.protocol import Snapshot, decode, encode
+from jailbee.web.protocol import (
+    CardGit,
+    CardSession,
+    ContainerCard,
+    ContainerJob,
+    ContainerRow,
+    FrontPageView,
+)
+from jailbee.web.view import front_page_view
+from tests.web_fakes import START, container, repo_group, snapshot_of
+
+ALL = RemoteRepoScope(frozenset())
+
+
+def page(*groups: RepoGroup, excluded: tuple[str, ...] = (), **options: Any) -> FrontPageView:
+    return front_page_view(
+        snapshot_of(*groups), RemoteRepoScope(frozenset(excluded)), START, **options
+    )
+
+
+def rows(view: FrontPageView) -> dict[str, ContainerRow]:
+    return {row.name: row for repo in view.repos for row in repo.containers}
+
+
+def card(view: FrontPageView, name: str = "alpha-one") -> ContainerCard:
+    return rows(view)[name].card
+
+
+def claude(*marks: SessionMark) -> tuple[AgentSummary, ...]:
+    return (
+        AgentSummary(
+            "claude",
+            marks[0].state,
+            marks[0].since,
+            None,
+            len(marks),
+            session_ids=tuple(m.session_id for m in marks if m.session_id),
+            sessions=marks,
+        ),
+    )
+
+
+# ---- sessions: identity, title, route ----
+
+
+def test_session_identity_is_missing_unique_or_ambiguous_across_visible_containers():
+    view = page(
+        repo_group(
+            "alpha",
+            container(
+                "alpha-one",
+                agent_status=claude(
+                    SessionMark("busy", session_id="shared"),
+                    SessionMark("idle", session_id="own"),
+                    SessionMark("idle"),
+                ),
+            ),
+            container("alpha-two", agent_status=claude(SessionMark("busy", session_id="shared"))),
+            container("alpha-three", agent_status=(AgentSummary("codex", "busy", None, None, 1),)),
+        )
+    )
+    assert [s.identity for s in card(view).sessions] == ["ambiguous", "unique", "missing"]
+    assert [s.identity for s in card(view, "alpha-two").sessions] == ["ambiguous"]
+    assert [s.identity for s in card(view, "alpha-three").sessions] == ["missing"]
+
+
+def test_a_hidden_repository_neither_makes_a_session_ambiguous_nor_is_disclosed():
+    def groups() -> tuple[RepoGroup, RepoGroup]:
+        mark = SessionMark("busy", session_id="shared")
+        return (
+            repo_group("alpha", container("alpha-one", agent_status=claude(mark))),
+            repo_group("secret", container("secret-one", "secret", agent_status=claude(mark))),
+        )
+
+    assert card(page(*groups())).sessions[0].identity == "ambiguous"
+    assert card(page(*groups(), excluded=("secret",))).sessions[0].identity == "unique"
+
+
+def test_one_session_seen_twice_in_one_container_is_not_ambiguous():
+    marks = claude(SessionMark("busy", session_id="s"), SessionMark("idle", session_id="s"))
+    view = page(repo_group("alpha", container("alpha-one", agent_status=marks)))
+    assert [s.identity for s in card(view).sessions] == ["unique", "unique"]
+
+
+def test_sessions_carry_their_profile_and_say_where_the_title_came_from():
+    marks = claude(
+        SessionMark("busy", session_id="a", profile="codex", title="Fix the login bug"),
+        SessionMark(
+            "idle",
+            session_id="p",
+            profile="codex",
+            title="why does it fail?",
+            title_is_fallback=True,
+        ),
+        SessionMark(
+            "idle", session_id="b", profile="codex", title="Codex session", title_is_fallback=True
+        ),
+        SessionMark("idle", session_id="c"),
+    )
+    view = page(repo_group("alpha", container("alpha-one", agent_status=marks)))
+    assert [
+        (s.profile, s.title, s.title_is_fallback, s.title_is_generic) for s in card(view).sessions
+    ] == [
+        ("codex", "Fix the login bug", False, False),
+        ("codex", "why does it fail?", True, False),
+        ("codex", "Codex session", True, True),
+        (None, "Claude session", True, True),
+    ]
+
+
+HOST = LiteLLMConfig.model_validate(
+    {
+        "routes": {
+            "kimi": {
+                "model": "openrouter/moonshotai/kimi-k3",
+                "context_window": 200000,
+                "api_key": "OPENROUTER_KEY",
+            }
+        }
+    }
+)
+
+
+def gathered(model: str | None, view: LiteLLMRepoView, profile: str | None = None) -> CardSession:
+    """A session's card facts after a real gather tick and the state wire."""
+    mark = SessionMark("idle", START, session_id="s", model=model, profile=profile)
+    group = repo_group("alpha", container("alpha-one", agent_status=claude(mark)))
+    group.alias_routes = alias_routes(HOST, view)
+
+    class Activity:
+        def __call__(self, groups: list[RepoGroup], *_: object) -> None:
+            groups[0].containers[0].agent_status = claude(mark)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("jailbee.state_service.gatherer.sample_activity", Activity())
+        result = Gatherer(
+            None,  # type: ignore[arg-type]  # the gather below never calls Incus
+            Cadence(1.0, 1.0, False),
+            gather=lambda *a, **k: [group],
+            sleep=lambda _: None,
+            wall_clock=lambda: START,
+            update=lambda: None,
+            quota_read=lambda _: [],
+        ).tick(active=True, refresh=True, roots=[])
+    assert isinstance(result, Snapshot)
+    wire = encode(result)
+    assert b"alias_routes" not in wire
+    received = decode(wire)
+    assert isinstance(received, Snapshot)
+    return front_page_view(received, ALL, START).repos[0].containers[0].card.sessions[0]
+
+
+def remapped(**tiers: str) -> LiteLLMConfig:
+    return LiteLLMConfig.model_validate({"profiles": {"codex": tiers}})
+
+
+@pytest.mark.parametrize(
+    ("model", "view", "expected"),
+    [
+        # A native id names itself.
+        ("claude-opus-5-5", LiteLLMRepoView(), ("native", None, None, False)),
+        ("gpt-6.2-sol", LiteLLMRepoView(), ("native", None, None, False)),
+        # A route alias names its route whatever the profiles map today.
+        ("jb-default-sol-high", LiteLLMRepoView(), ("route", "sol-high", None, True)),
+        ("jb-alpha.sol-high", LiteLLMRepoView(HOST, "alpha"), ("route", "sol-high", None, True)),
+        ("jb-default-kimi", LiteLLMRepoView(), ("route", "kimi", None, False)),
+        # A tier alias has only today's mapping to go by.
+        ("jb.codex.capable", LiteLLMRepoView(), ("current_mapping", "sol-high", "codex", True)),
+        (
+            "jb-alpha.codex.capable",
+            LiteLLMRepoView(remapped(opus="terra-low"), "alpha"),
+            ("current_mapping", "terra-low", "codex", True),
+        ),
+        # The host's alias keeps the host's mapping beside a repo override.
+        (
+            "jb.codex.capable",
+            LiteLLMRepoView(remapped(opus="terra-low"), "alpha"),
+            ("current_mapping", "sol-high", "codex", True),
+        ),
+        # Another repository's alias, a removed route and a removed profile.
+        ("jb-beta.sol-high", LiteLLMRepoView(HOST, "alpha"), ("unresolved", None, None, False)),
+        ("jb-default-gone", LiteLLMRepoView(), ("unresolved", None, None, False)),
+        ("jb.gone.capable", LiteLLMRepoView(), ("unresolved", None, None, False)),
+    ],
+)
+def test_the_observed_model_resolves_to_a_route_with_its_provenance(model, view, expected):
+    session = gathered(model, view, "codex")
+    assert session.model == model
+    assert session.route is not None
+    assert (
+        session.route.source,
+        session.route.route,
+        session.route.profile,
+        session.route.builtin,
+    ) == expected
+
+
+def test_a_session_without_model_evidence_has_no_route():
+    session = gathered(None, LiteLLMRepoView(), "codex")
+    assert (session.model, session.route, session.profile) == (None, None, "codex")
+
+
+# ---- git ----
+
+
+def git_card(**fields: Any) -> CardGit:
+    return card(page(repo_group("alpha", container("alpha-one", **fields)))).git
+
+
+def status(**fields: Any) -> GitStatus:
+    values = {"wt": "?", "ahead_diff": "?", "ahead_count": "?", "conflict": "?", **fields}
+    return GitStatus(**values)
+
+
+def test_git_keeps_unknown_not_applicable_and_zero_apart():
+    unknown = git_card(git_status=status())
+    assert (unknown.applicable, unknown.wt, unknown.ahead, unknown.behind) == (
+        True,
+        None,
+        None,
+        None,
+    )
+    zero = git_card(
+        git_status=status(wt="clean", ahead_count="0", behind_count="0", target_diff="clean")
+    )
+    assert (zero.applicable, zero.wt, zero.ahead, zero.behind, zero.diff) == (
+        True,
+        "clean",
+        0,
+        0,
+        "clean",
+    )
+    unread = git_card(git_status=None)
+    assert (unread.applicable, unread.wt) == (True, None)
+    mount = git_card(mode="mount", git_status=status(wt="clean", ahead_count="0"))
+    assert (mount.applicable, mount.wt, mount.ahead) == (False, None, None)
+
+
+def test_git_shows_the_worktree_and_a_target_the_container_lacks():
+    dirty = git_card(git_status=status(wt="+12 -3", behind_count="4"))
+    assert (dirty.wt, dirty.behind, dirty.target_missing) == ("+12 -3", 4, False)
+    lacking = git_card(git_status=status(behind_count="•"))
+    assert (lacking.behind, lacking.target_missing) == (None, True)
+
+
+def test_open_conflicts_and_a_predicted_one_are_separate_facts_and_warnings():
+    def warnings(**fields: Any) -> list[tuple[str, str]]:
+        info = container("alpha-one", git_status=status(**fields))
+        return [(w.kind, w.label) for w in card(page(repo_group("alpha", info))).warnings]
+
+    unresolved = ("unresolved", "Unresolved conflicts in 2 files")
+    predicted = ("conflict", "Predicted merge conflict")
+    assert warnings(conflict="ok", unmerged=0) == []
+    assert warnings(conflict="conflict", unmerged=0) == [predicted]
+    assert warnings(conflict="ok", unmerged=2) == [unresolved]
+    assert warnings(conflict="conflict", unmerged=2) == [unresolved, predicted]
+    assert warnings(unmerged=1) == [("unresolved", "Unresolved conflicts in 1 file")]
+
+
+def test_merge_facts_keep_unknown_apart_from_none():
+    known = git_card(git_status=status(conflict="conflict", unmerged=0, in_progress=""))
+    assert (known.predicted_conflict, known.unmerged, known.in_progress) == (True, 0, "")
+    clean = git_card(git_status=status(conflict="ok", unmerged=2, in_progress="merge"))
+    assert (clean.predicted_conflict, clean.unmerged, clean.in_progress) == (False, 2, "merge")
+    unknown = git_card(git_status=status())
+    assert (unknown.predicted_conflict, unknown.unmerged, unknown.in_progress) == (None, None, None)
+
+
+# ---- context, inbox, outbox, job ----
+
+
+def judged(tokens: int, state: str, last: timedelta) -> SessionMark:
+    return SessionMark(
+        state,
+        START,
+        session_id=str(tokens),
+        context_tokens=tokens,
+        context_window=200_000,
+        last_event_at=START - last,
+        cache_ttl_seconds=3600.0,
+    )
+
+
+def test_the_cache_reading_beside_context_is_that_sessions_own():
+    marks = claude(
+        judged(10_000, "idle", timedelta(minutes=1)),
+        judged(150_000, "idle", timedelta(hours=2)),
+    )
+    old = AgentSummary("codex", "idle", None, None, 2)
+    found = card(page(repo_group("alpha", container("alpha-one", agent_status=(old, *marks)))))
+    assert found.context is not None and found.context.context_tokens == 150_000
+    assert found.context_session == 3
+    session = found.sessions[found.context_session]
+    assert session.session_id == "150000"
+    assert (session.cache_state, session.cache_age_seconds) == ("cold", 7200.0)
+
+    busy = claude(judged(150_000, "busy", timedelta(minutes=1)))
+    found = card(page(repo_group("alpha", container("alpha-one", agent_status=busy))))
+    assert found.context_session == 0 and found.sessions[0].cache_state is None
+    bare = card(page(repo_group("alpha", container("alpha-one"))))
+    assert (bare.context, bare.context_session) == (None, None)
+
+
+@pytest.mark.parametrize(
+    ("pr", "issue", "expected"), [(2, 1, 3), (0, 0, 0), (2, None, None), (None, None, None)]
+)
+def test_outbox_proposals_are_unavailable_when_either_store_is(pr, issue, expected):
+    info = container("alpha-one", outbox_pr=pr, outbox_issue=issue)
+    assert card(page(repo_group("alpha", info))).outbox_pending == expected
+
+
+def job_of(**fields: Any) -> ContainerJob:
+    info = container("alpha-one", job_pid=7, job_started_at=START, **fields)
+    job = rows(page(repo_group("alpha", info)))["alpha-one"].job
+    assert job is not None
+    return job
+
+
+def test_a_failed_job_says_what_failed_without_host_directories():
+    job = job_of(
+        job_kind="create",
+        job_phase="failed",
+        job_live=False,
+        job_error="Cannot read /home/someone/work/repo/.jailbee/config.yaml:\n"
+        " '/srv/my files/base image' missing, see https://example.test/docs/errors/12",
+    )
+    assert (job.kind, job.phase, job.failed) == ("create", "failed", True)
+    assert job.error == (
+        "Cannot read …/config.yaml: '…/base image' missing, see https://example.test/docs/errors/12"
+    )
+
+
+def test_a_job_error_is_bounded_and_absent_without_one():
+    running = job_of(job_kind="boot", job_phase="starting", job_live=True)
+    assert (running.kind, running.phase, running.error) == ("boot", "starting", None)
+    long = job_of(job_kind="create", job_phase="failed", job_live=False, job_error="x" * 999)
+    assert long.error is not None and len(long.error) == 240
+
+
+# ---- children ----
+
+
+def child_of(parent: str, name: str, repo: str = "alpha", **fields: Any) -> ContainerInfo:
+    return container(name, repo, child=ChildView(parent, "working", (), False, ()), **fields)
+
+
+def needs(view: FrontPageView, name: str = "alpha-orch") -> tuple[int, int, int, int]:
+    row = rows(view)[name]
+    return (
+        row.child_count,
+        row.waiting_child_count,
+        row.error_child_count,
+        row.unknown_child_count,
+    )
+
+
+def test_children_needing_help_count_once_each_whatever_their_sessions():
+    group = repo_group(
+        "alpha",
+        container("alpha-orch"),
+        child_of(
+            "alpha-orch",
+            "alpha-a",
+            agent_status=claude(SessionMark("waiting"), SessionMark("waiting")),
+        ),
+        child_of(
+            "alpha-orch",
+            "alpha-b",
+            agent_status=claude(
+                SessionMark("error:quota"), SessionMark("error:auth"), SessionMark("waiting")
+            ),
+        ),
+        child_of("alpha-orch", "alpha-c", agent_status=claude(SessionMark("busy"))),
+        child_of("alpha-orch", "alpha-d", state="Stopped"),
+        child_of("alpha-other", "alpha-e", agent_status=claude(SessionMark("waiting"))),
+    )
+    group.agent_state_complete = True
+    assert needs(page(group)) == (4, 2, 1, 0)
+
+
+def test_children_that_could_not_be_read_are_unknown_not_quiet():
+    group = repo_group(
+        "alpha",
+        container("alpha-orch"),
+        child_of("alpha-orch", "alpha-a"),
+        child_of("alpha-orch", "alpha-b", state="Stopped"),
+    )
+    assert needs(page(group)) == (2, 0, 0, 1)
+
+
+def test_a_hidden_child_is_not_counted():
+    waiting = claude(SessionMark("waiting"))
+    groups = (
+        repo_group("alpha", container("alpha-orch")),
+        repo_group("secret", child_of("alpha-orch", "secret-a", "secret", agent_status=waiting)),
+    )
+    assert needs(page(*groups)) == (1, 1, 0, 1)
+    assert needs(page(*groups, excluded=("secret",))) == (0, 0, 0, 0)

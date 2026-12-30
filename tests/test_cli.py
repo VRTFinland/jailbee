@@ -5069,6 +5069,29 @@ def test_git_diff_wt_and_all_are_mutually_exclusive(tmp_path, mocker):
     assert "mutually exclusive" in result.output.lower()
 
 
+def test_git_diff_against_names_the_commit_and_excludes_wt(tmp_path, mocker):
+    repo = _setup_repo(tmp_path, "myrepo")
+    mocker.patch(
+        "jailbee.cli._resolve_config_path",
+        return_value=repo / ".jailbee" / "config.yaml",
+    )
+    mocker.patch("jailbee.incus.Incus")
+    mocker.patch(
+        "jailbee.cli._resolve_existing",
+        return_value=(mocker.MagicMock(), "myrepo-feat"),
+    )
+    diff_mock = mocker.patch("jailbee.sync.diff_from_container", return_value="")
+
+    result = CliRunner().invoke(app, ["git", "diff", "feat", "--against", "a1b2c3d"])
+    assert result.exit_code == 0, result.output
+    assert diff_mock.call_args.kwargs["against"] == "a1b2c3d"
+
+    diff_mock.reset_mock()
+    result = CliRunner().invoke(app, ["git", "diff", "feat", "--wt", "--against", "a1b2c3d"])
+    assert result.exit_code == 2
+    diff_mock.assert_not_called()
+
+
 def test_git_diff_stat_flag_passes_through(tmp_path, mocker):
     repo = _setup_repo(tmp_path, "myrepo")
     mocker.patch(
