@@ -6,9 +6,9 @@ export const DEFAULT_READER_CARD_POSITION: Readonly<Point> = {x: 1, y: 0}
 const DRAG_THRESHOLD = 6
 const TOUCH_HOLD_MS = 350
 const SNAP_DISTANCE = 16
-// A card's parts cover nearly all of it, so a drag may start on one; its click is then
-// suppressed. A menu or dialog trigger acts on the press itself and stays a plain control.
-const CONTROLS = ':is(a, button, input, select, textarea, summary, label, [tabindex]):not([data-card-target]:not([aria-haspopup]))'
+// The card's surface and parts cover all of it, so a drag may start on any of them; the
+// click after it is suppressed. A menu trigger acts on the press itself and stays a plain control.
+const CONTROLS = ':is(a, button, input, select, textarea, summary, label, [tabindex]):not([data-card-surface], [data-card-target]:not([aria-haspopup="menu"]))'
 
 function loadPosition(key: string): Point {
     const saved = readItem(key)?.split(',')
@@ -91,7 +91,11 @@ export function useReaderCardPosition(card: Ref<HTMLElement | undefined>, small:
         if (!press || event.pointerId !== press.id) return
         if (!live.value && Math.hypot(event.clientX - press.x, event.clientY - press.y) < DRAG_THRESHOLD) return
         if (!press.ready) { cancel(); return }
-        if (!live.value) press.target.setPointerCapture(event.pointerId)
+        if (!live.value) {
+            // A live update may have replaced the pressed element since.
+            const target = press.target.isConnected ? press.target : card.value
+            target?.setPointerCapture(event.pointerId)
+        }
         live.value = draggedPosition(event, false)
     }
 

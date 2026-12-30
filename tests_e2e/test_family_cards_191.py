@@ -67,7 +67,7 @@ def test_container_page_children_are_live_compact_cards_with_menus(
     expect(children.get_by_role("button", name="Children (2)")).to_be_visible()
     live = children.locator('[data-container="work-child"]')
     stopped = children.locator('[data-container="work-child-b"]')
-    expect(live.get_by_role("img", name="claude: working", exact=False)).to_be_visible()
+    expect(live.get_by_role("link", name="claude: working", exact=False)).to_be_visible()
     expect(stopped.get_by_role("img", name="stopped", exact=True).first).to_be_visible()
     expect(children.get_by_text("State: working · Runner: codex/opus", exact=True)).to_be_visible()
     expect(children.get_by_text("State: working", exact=True)).to_be_visible()
@@ -238,7 +238,9 @@ def test_child_submenu_navigates_to_child(
     expect(logged_in).to_have_url(f"{server.url}/#/containers/work-child")
 
 
-def test_creation_pill_matches_session_pill_typography(server: E2EServer, logged_in: Page) -> None:
+def test_creation_status_shares_the_agent_pills_typeface(
+    server: E2EServer, logged_in: Page
+) -> None:
     show_container_cards(logged_in)
     from jailbee.agent_status import AgentSummary
     from tests.web_fakes import START
@@ -265,13 +267,11 @@ def test_creation_pill_matches_session_pill_typography(server: E2EServer, logged
     )
     logged_in.goto(server.url)
     busy = logged_in.locator('[data-container="work-creating"] [role="status"]')
-    session = logged_in.locator('[data-container="work-working"] .session-pill')
+    session = logged_in.locator('[data-container="work-working"] .agent-pill')
     expect(busy).to_be_visible()
     expect(session).to_be_visible()
-    typography = (
-        "el => { const s = getComputedStyle(el); return [s.fontFamily, s.fontSize, s.lineHeight] }"
-    )
-    assert busy.evaluate(typography) == session.evaluate(typography)
+    typeface = "el => getComputedStyle(el).fontFamily"
+    assert busy.evaluate(typeface) == session.evaluate(typeface)
 
 
 def test_selection_marks_orchestrator_and_child_inside_family(

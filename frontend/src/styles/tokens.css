@@ -33,6 +33,9 @@
     --md-container-card-touch-target: max(2.75rem, var(--md-target-min));
     --md-container-card-figure: 0.625rem;
     --md-container-card-pr-min: 5rem;
+    --md-container-card-agent: calc(5.8125rem / 0.9);
+    --md-container-card-pill-min: calc(4rem / 0.9);
+    --md-container-card-state-age: calc(0.6875rem / 0.9);
     --md-layout-list-table-min: calc(var(--md-target-min) * 7);
     --md-layout-list-table-compact-min: calc(var(--md-target-min) * 6);
     /* Under a bottom details pane the table keeps a header and five rows; the pane keeps its own minimum. */

@@ -1,6 +1,7 @@
-import {computed, inject, provide, type ComputedRef, type InjectionKey} from "vue"
+import {computed, inject, provide, type ComputedRef, type InjectionKey, type Ref} from "vue"
 import type {RouteLocationRaw} from "vue-router"
-import type {ContainerCardData, ContainerRow} from "../../../protocol"
+import type {CardSession, ContainerCardData, ContainerRow} from "../../../protocol"
+import type {CardDestination} from "./cardSessions"
 
 /** An editor that belongs to a part of the card and exists when the server's menu offers it. */
 export type CardPart = "mounts" | "egress"
@@ -19,6 +20,13 @@ export interface CardScope {
     containerRoute: ComputedRef<RouteLocationRaw>
     /** Work in progress in words ("Creating · cloning"), empty when there is none. */
     workLabel: ComputedRef<string>
+    /** The live sessions, most urgent first over all agents. */
+    sessions: ComputedRef<CardSession[]>
+    /** Where the card's surface leads, and its agent pill with it. */
+    destination: ComputedRef<CardDestination>
+    chooserOpen: Ref<boolean>
+    /** The agent pill's element: the chooser opens from it and returns focus to it. */
+    agentPill: Ref<HTMLElement | undefined>
     /** Whether the server's menu offers the part's editor now. */
     partAvailable: (part: CardPart) => boolean
     openPart: (part: CardPart) => void

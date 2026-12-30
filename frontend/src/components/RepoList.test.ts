@@ -681,8 +681,8 @@ describe("RepoList", () => {
         await wrapper.setProps({view: {...view, repos: [{prefix: 'alpha', containers: [{...first, agent: 'error:quota', card}]}]}})
         expect(wrapper.get('h2').text()).toContain('1 waiting')
         expect(wrapper.get('h2').text()).not.toContain('error')
-        // The pills keep the core's urgency order, an API error first.
-        expect(wrapper.findAll('.session-pill').map(pill => pill.attributes('data-state'))).toEqual(['error', 'waiting'])
+        // The marks keep the core's urgency order, an API error first.
+        expect(wrapper.findAll('[data-agent-pill] [data-state]').map(pill => pill.attributes('data-state'))).toEqual(['error', 'waiting'])
         expect(wrapper.get('li.row').classes()).not.toContain('attention')
     })
 
@@ -798,8 +798,8 @@ describe("RepoList", () => {
         expect(card.text()).toContain("1 GiB")
         expect(card.text()).toContain("↑3")
         expect(card.text()).toContain("↓2")
-        expect(card.findAll('.session-pill').length).toBe(2)
-        expect(card.get("a").attributes("href")).toBe("/containers/alpha-1")
+        expect(card.findAll('[data-agent-pill] [data-state]').length).toBe(2)
+        expect(card.get("[data-card-name]").attributes("href")).toBe("/containers/alpha-1")
         expect(card.find("dl").exists()).toBe(false)
     })
 
@@ -902,15 +902,14 @@ describe("RepoList", () => {
         expect(wrapper.get('[data-family] [data-container="alpha-b"]').text()).not.toMatch(/[└├⑂]/)
     })
 
-    it("explains recent-idle membership with a bright idle pill beside a more urgent one", async () => {
+    it("explains recent-idle membership with a bright idle mark beside a more urgent one", async () => {
         const wrapper = mountList()
         const base = view.repos[0].containers[0]
         const sessions = [{agent: "claude", state: "idle", activity_age_seconds: 300, recent_idle: true}, {agent: "claude", state: "waiting", activity_age_seconds: 60}]
         const fresh = {...base, agent: "waiting", agent_recent_idle: "5m", card: {sessions, cpu: {percent: null, limit_cores: null, load_level: "ok" as const}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok" as const}, git: {ahead: null, behind: null}}}
         await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [fresh]}]}})
-        const pills = wrapper.findAll(".session-pill")
-        expect(pills.map(p => [p.attributes("data-state"), p.attributes("data-recent") ?? null])).toEqual([["waiting", null], ["idle", "true"]])
-        expect(pills[1]!.text()).toBe("○5m")
+        const marks = wrapper.findAll("[data-agent-pill] [data-state]")
+        expect(marks.map(p => [p.attributes("data-state"), p.attributes("data-recent") ?? null])).toEqual([["waiting", null], ["idle", "true"]])
     })
 
     it("visibly nests children and shows orchestration facts without colour", async () => {

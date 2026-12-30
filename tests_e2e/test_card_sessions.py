@@ -1,0 +1,329 @@
+"""Opening agent sessions from a container card: one, several, none, and changing ones."""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Callable
+from datetime import timedelta
+from pathlib import Path
+
+import pytest
+from playwright.sync_api import Locator, Page, expect
+
+from jailbee.agent_status import AgentSummary, SessionMark
+from tests.web_fakes import container, repo_group, snapshot_of
+from tests_e2e.flows import card_body, log_in_with_pin, show_container_cards, tab_to
+from tests_e2e.server import E2EServer
+
+IDS = {
+    name: f"{digit * 8}-1111-4111-8111-111111111111"
+    for name, digit in (("fix", "a"), ("review", "b"), ("index", "c"), ("docs", "d"))
+}
+TITLES = {
+    "fix": "Fix the login redirect",
+    "review": "Review the API changes",
+    "index": "Rebuild the search index",
+    "docs": "Update the release notes",
+}
+MINUTES = {"fix": 2, "review": 14, "index": 30, "docs": 5}
+
+
+@pytest.fixture
+def cards(page: Page, make_server: Callable[..., E2EServer], tmp_path: Path) -> E2EServer:
+    """A dashboard whose sessions have real transcripts to open."""
+    project = tmp_path / "home" / "projects" / "-work-repo"
+    project.mkdir(parents=True)
+    for name, session_id in IDS.items():
+        entry = {
+            "uuid": name,
+            "sessionId": session_id,
+            "timestamp": "2026-11-02T10:00:00.000Z",
+            "type": "user",
+            "message": {"role": "user", "content": TITLES[name]},
+        }
+        (project / f"{session_id}.jsonl").write_text(json.dumps(entry) + "\n")
+    server = make_server(agent_homes={"work": [("claude", tmp_path / "home")]}.get)
+    server.push(snapshot_of(repo_group("work")))
+    log_in_with_pin(page, server.url, server.pin.current)
+    return server
+
+
+def _push(server: E2EServer, *sessions: tuple[str | None, str], also: str | None = None) -> None:
+    """Give `work-main` these (session, state) pairs; `also` is live in a second container too."""
+    now = server.deps.clock()
+    marks = tuple(
+        SessionMark(
+            state,
+            now - timedelta(minutes=MINUTES.get(name or "", 1)),
+            session_id=IDS[name] if name else None,
+            title=TITLES[name] if name else "",
+        )
+        for name, state in sessions
+    )
+
+    def summary(own: tuple[SessionMark, ...]) -> tuple[AgentSummary, ...]:
+        if not own:
+            return ()
+        ids = tuple(mark.session_id for mark in own if mark.session_id)
+        return (
+            AgentSummary(
+                "claude", own[0].state, own[0].since, None, len(own), session_ids=ids, sessions=own
+            ),
+        )
+
+    rows = [container("work-main", "work", agent_status=summary(marks))]
+    if also:
+        twin = SessionMark("busy", now, session_id=IDS[also], title=TITLES[also])
+        rows.append(container("work-twin", "work", agent_status=summary((twin,))))
+    server.push(snapshot_of(repo_group("work", *rows)))
+
+
+def _card(page: Page) -> Locator:
+    show_container_cards(page)
+    card = page.locator('[data-container="work-main"]')
+    expect(card).to_be_visible()
+    return card
+
+
+def _pill(card: Locator) -> Locator:
+    return card.locator("[data-agent-pill]")
+
+
+def _open(card: Locator, part: str) -> None:
+    if part == "pill":
+        _pill(card).click()
+    else:
+        card.click(position=card_body(card))
+
+
+@pytest.mark.parametrize("part", ["surface", "pill"])
+def test_one_session_opens_its_own_transcript(cards: E2EServer, page: Page, part: str) -> None:
+    _push(cards, ("fix", "busy"))
+    card = _card(page)
+    _open(card, part)
+    expect(page.get_by_role("heading", name=TITLES["fix"], exact=True)).to_be_visible()
+    expect(page).to_have_url(f"{cards.url}/#/repos/work/sessions/claude/{IDS['fix']}")
+
+
+@pytest.mark.parametrize("part", ["surface", "pill"])
+def test_modified_and_middle_clicks_open_the_transcript_in_a_new_tab(
+    cards: E2EServer, page: Page, part: str
+) -> None:
+    _push(cards, ("fix", "busy"))
+    card = _card(page)
+    url = page.url
+    target = _pill(card) if part == "pill" else card
+    position = None if part == "pill" else card_body(card)
+    for click in ({"modifiers": ["ControlOrMeta"]}, {"button": "middle"}):
+        with page.context.expect_page() as opened:
+            target.click(position=position, **click)  # type: ignore[arg-type]  # one of two shapes
+        expect(opened.value).to_have_url(f"{cards.url}/#/repos/work/sessions/claude/{IDS['fix']}")
+        opened.value.close()
+        assert page.url == url
+
+
+def test_the_name_opens_the_container_whatever_the_sessions(cards: E2EServer, page: Page) -> None:
+    _push(cards, ("fix", "busy"))
+    _card(page).get_by_role("link", name="main", exact=True).click()
+    expect(page).to_have_url(f"{cards.url}/#/containers/work-main")
+
+
+def test_no_session_is_a_dim_pill_and_opens_the_container(cards: E2EServer, page: Page) -> None:
+    _push(cards)
+    card = _card(page)
+    expect(_pill(card)).to_have_accessible_name("No live session")
+    expect(_pill(card).locator(".ui-pill")).to_have_css("border-style", "dashed")
+    _open(card, "pill")
+    expect(page).to_have_url(f"{cards.url}/#/containers/work-main")
+
+
+@pytest.mark.parametrize("part", ["surface", "pill"])
+def test_several_sessions_open_one_chooser_of_all(cards: E2EServer, page: Page, part: str) -> None:
+    _push(cards, ("index", "idle"), ("fix", "busy"), ("review", "waiting"), ("docs", "shell"))
+    card = _card(page)
+    pill = _pill(card)
+    expect(pill).to_have_text(re.compile(r"◆\s*●\s*◐\s*\+1"))
+    url = page.url
+    _open(card, part)
+    chooser = page.get_by_role("dialog", name="main · 4 live")
+    expect(chooser).to_be_visible()
+    expect(pill).to_have_attribute("aria-expanded", "true")
+    assert page.url == url
+    expect(chooser.get_by_role("listitem")).to_have_text(
+        [
+            re.compile(rf"14m\s*{TITLES['review']}\s*claude · waiting for you"),
+            re.compile(rf"2m\s*{TITLES['fix']}\s*claude · working"),
+            re.compile(rf"5m\s*{TITLES['docs']}\s*claude · shell"),
+            re.compile(rf"30m\s*{TITLES['index']}\s*claude · idle"),
+            "Session history",
+        ]
+    )
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    expect(pill).to_be_focused()
+    expect(page.get_by_role("tooltip")).to_have_count(0)
+
+    _open(card, part)
+    chooser.get_by_role("link", name=TITLES["index"]).click()
+    expect(page.get_by_role("heading", name=TITLES["index"], exact=True)).to_be_visible()
+    expect(page).to_have_url(f"{cards.url}/#/repos/work/sessions/claude/{IDS['index']}")
+
+
+def test_the_chooser_works_from_the_keyboard_and_leads_to_the_history(
+    cards: E2EServer, page: Page
+) -> None:
+    _push(cards, ("fix", "busy"), ("review", "waiting"))
+    pill = _pill(_card(page))
+    tab_to(pill)
+    page.keyboard.press("Enter")
+    chooser = page.get_by_role("dialog", name="main · 2 live")
+    expect(chooser).to_be_visible()
+    chooser.get_by_role("button", name="Close sessions").press("Enter")
+    expect(chooser).to_have_count(0)
+    expect(pill).to_be_focused()
+    page.keyboard.press("Enter")
+    chooser.get_by_role("link", name="Session history").press("Enter")
+    expect(page).to_have_url(f"{cards.url}/#/repos/work/sessions")
+
+
+@pytest.mark.parametrize("identity", ["missing", "ambiguous"])
+@pytest.mark.parametrize("part", ["surface", "pill"])
+def test_a_session_without_a_sure_identity_never_navigates(
+    cards: E2EServer, page: Page, identity: str, part: str
+) -> None:
+    if identity == "missing":
+        _push(cards, (None, "busy"))
+    else:
+        _push(cards, ("fix", "busy"), also="fix")
+    reason = "has not reported this session's id" if identity == "missing" else "several containers"
+    card = _card(page)
+    url = page.url
+    expect(_pill(card)).to_have_accessible_description(re.compile(reason))
+    _open(card, part)
+    chooser = page.get_by_role("dialog", name="main · 1 live")
+    expect(chooser.get_by_role("listitem").first).to_contain_text(reason)
+    expect(chooser.get_by_role("link")).to_have_text(["Session history"])
+    chooser.get_by_role("listitem").first.click()
+    expect(chooser).to_be_visible()
+    assert page.url == url
+
+
+@pytest.mark.parametrize("part", ["surface", "pill"])
+@pytest.mark.parametrize(
+    "after",
+    [(), (("review", "waiting"),), (("fix", "busy"), ("review", "waiting"))],
+    ids=["ended", "replaced", "joined"],
+)
+def test_a_session_change_during_a_press_does_not_redirect_it(
+    cards: E2EServer, page: Page, part: str, after: tuple[tuple[str, str], ...]
+) -> None:
+    _push(cards, ("fix", "busy"))
+    card = _card(page)
+    url = page.url
+    if part == "pill":
+        _pill(card).hover()
+    else:
+        card.hover(position=card_body(card))
+    page.mouse.down()
+    _push(cards, *after)
+    expect(_pill(card)).not_to_have_accessible_name(re.compile("^claude: working"))
+    page.mouse.up()
+    page.wait_for_timeout(200)  # timing-policy: Observe that the release opens nothing.
+    assert page.url == url
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    # The next click acts on what the card shows now.
+    _open(card, part)
+    if len(after) > 1:
+        expect(page.get_by_role("dialog", name="main · 2 live")).to_be_visible()
+    elif after:
+        expect(page).to_have_url(re.compile(IDS["review"]))
+    else:
+        expect(page).to_have_url(f"{cards.url}/#/containers/work-main")
+
+
+def test_an_open_chooser_holds_its_rows_while_sessions_change(cards: E2EServer, page: Page) -> None:
+    _push(cards, ("fix", "busy"), ("index", "idle"))
+    card = _card(page)
+    _pill(card).click()
+    chooser = page.get_by_role("dialog", name=re.compile("^main · "))
+    row = chooser.get_by_role("link", name=TITLES["index"])
+    before = row.bounding_box()
+    _push(cards, ("review", "waiting"), ("index", "waiting"))
+    expect(chooser.get_by_role("listitem")).to_have_count(4)
+    expect(chooser.get_by_role("listitem").first).to_contain_text("ended")
+    assert row.bounding_box() == before
+    chooser.get_by_role("link", name=TITLES["fix"]).click()
+    expect(page.get_by_role("heading", name=TITLES["fix"], exact=True)).to_be_visible()
+
+
+def test_nothing_in_the_header_moves_as_sessions_and_ages_change(
+    cards: E2EServer, page: Page
+) -> None:
+    boxes = """el => ['[data-card-name]', '[data-agent-pill]'].map(part =>
+        el.querySelector(part).getBoundingClientRect().toJSON())
+        .concat(el.getBoundingClientRect().toJSON())"""
+    _push(cards)
+    card = _card(page)
+    before = card.evaluate(boxes)
+    symbols = []
+    for sessions in (
+        (("fix", "busy"),),
+        (("index", "idle"),),
+        (("fix", "busy"), ("review", "waiting"), ("index", "idle"), ("docs", "shell")),
+        ((None, "error:quota"),),
+    ):
+        _push(cards, *sessions)
+        expect(_pill(card).locator("[data-state]")).to_have_count(min(3, len(sessions)))
+        assert card.evaluate(boxes) == before
+        if len(sessions) == 1:
+            symbols.append(_pill(card).locator(".symbol").bounding_box())
+    assert symbols[0] == symbols[1] == symbols[2]
+
+
+def test_selection_mode_only_toggles(cards: E2EServer, page: Page) -> None:
+    for sessions in ((), (("fix", "busy"),), (("fix", "busy"), ("review", "waiting"))):
+        _push(cards, *sessions)
+        card = _card(page)
+        url = page.url
+        card.hover(position=card_body(card))
+        page.mouse.down()
+        page.wait_for_timeout(800)  # timing-policy: Hold past the long-press marking threshold.
+        page.mouse.up()
+        toolbar = page.get_by_role("toolbar", name="Selected containers")
+        expect(toolbar).to_be_visible()
+        for part, mark in (("surface", "empty"), ("pill", "checked")):
+            _open(card, part)
+            expect(card.locator("[data-selection-mark]")).to_have_attribute(
+                "data-selection-mark", mark
+            )
+            assert page.url == url
+            expect(page.get_by_role("dialog")).to_have_count(0)
+        page.keyboard.press("Escape")
+        expect(toolbar).to_have_count(0)
+
+
+def test_the_chooser_opens_from_a_card_inside_a_menu(cards: E2EServer, page: Page) -> None:
+    _push(cards, ("fix", "busy"), ("review", "waiting"))
+    page.goto(f"{cards.url}/#/repos/work/sessions/claude/{IDS['fix']}")
+    expect(page.get_by_role("heading", name=TITLES["fix"], exact=True)).to_be_visible()
+    # The container breadcrumb's submenu pins the full card above its rows.
+    breadcrumb = page.get_by_role("navigation", name="Breadcrumb")
+    breadcrumb.get_by_role("button", name=re.compile("^(work-)?main$")).click()
+    popup = page.get_by_role("dialog").first
+    popup.get_by_role("button", name="main", exact=True).click()
+    pinned = popup.locator('.ui-menu-card-header [data-container="work-main"]')
+    _pill(pinned).click()
+    chooser = page.get_by_role("dialog", name="main · 2 live")
+    expect(chooser).to_be_visible()
+    expect(chooser.get_by_role("link", name=TITLES["fix"])).to_have_attribute(
+        "aria-current", "true"
+    )
+    expect(chooser.get_by_role("listitem").nth(1)).to_contain_text("Current")
+    page.keyboard.press("Escape")
+    expect(chooser).to_have_count(0)
+    expect(_pill(pinned)).to_be_focused()
+    _pill(pinned).click()
+    chooser.get_by_role("link", name=TITLES["review"]).click()
+    expect(page.get_by_role("heading", name=TITLES["review"], exact=True)).to_be_visible()
+    expect(page.get_by_role("dialog")).to_have_count(0)
