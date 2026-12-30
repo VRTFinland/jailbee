@@ -161,7 +161,8 @@ def test_a_long_name_is_cut_in_the_middle_without_a_gap(server: E2EServer, logge
             probe.remove();
             const [head, tail] = [...name.children].map(part => part.getBoundingClientRect());
             const letters = head.width / letter;
-            return {cut: name.children[0].scrollWidth > name.children[0].clientWidth, tail: tail.width / letter,
+            const text = name.children[0];
+            return {cut: text.scrollWidth > text.clientWidth, tail: tail.width / letter,
                 rest: letters - Math.round(letters), between: tail.left - head.right};
         }"""
         )

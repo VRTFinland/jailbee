@@ -389,7 +389,7 @@ describe("ContainerView", () => {
         }
     })
 
-    it("runs each child's own action from its compact card", async () => {
+    it("runs each child's own action from its card", async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         dashboard.state.view = orchestrationView()
         dashboard.state.actionMenus = Object.fromEntries(['alpha-task-a', 'alpha-task-b'].map(name => [name, [{id: `restart-${name}`, label: 'Restart', section: '', danger: false}]]))

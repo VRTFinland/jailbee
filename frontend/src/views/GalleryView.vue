@@ -4,10 +4,12 @@
 // whole system is judged on one screen. Behind login; linked from no menu.
 // Portalled overlays preserve the sample panel's theme and display profile.
 import {provide, reactive, ref} from "vue"
+import {useWholePixelGroups} from "./wholePixels"
 import {CONTEXT_SAMPLES} from "../components/ui/context-samples"
 import {SESSION_MENU_IO} from "../composables/useAgentSessionStart"
 import AnswerPanel from "../components/ui/AnswerPanel.vue"
 import ReaderShortcuts from "../components/ReaderShortcuts.vue"
+import SessionChooserSample from "../components/SessionChooserSample.vue"
 import SessionContainerCard from "../components/SessionContainerCard.vue"
 import ModelPicker from "../components/ModelPicker.vue"
 import ContainerFileReader from "../components/ContainerFileReader.vue"
@@ -470,10 +472,12 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
     ],
 }]
 
+const gallery = ref<HTMLElement>()
+useWholePixelGroups(gallery)
 </script>
 
 <template>
-    <main class="gallery">
+    <main ref="gallery" class="gallery">
         <h1 class="gallery-title">Design system</h1>
         <div class="panels">
             <template v-for="palette in PALETTES" :key="palette.id">
@@ -750,6 +754,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                             <StatusChip status="busy" label="working" pulse />
                             <StatusChip status="running" plain>running · 3 h</StatusChip>
                             <StatusChip v-for="status in STATUS_NAMES" :key="`icon-${status}`" :status="status" icon-only />
+                            <StatusChip v-for="status in STATUS_NAMES" :key="`bare-${status}`" :status="status" bare />
                             <StatusChip status="stopped" action aria-label="stopped, lifecycle" />
                             <StatusChip status="running" icon-only action aria-label="running, lifecycle" />
                         </div>
@@ -1073,6 +1078,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                                 <MenuRow as="label"><span>Follow new messages</span><Switch label="Follow new messages" :model-value="true" /></MenuRow>
                                 <MenuRow action section-start>Save preferences</MenuRow>
                             </Dialog>
+                            <SessionChooserSample />
                             <!-- The headed dropdown uses MenuRow's label-only semantics, unlike preferences headings. -->
                             <Menu label="Container actions" :items="MENU_SAMPLE">
                                 <template #trigger><Button>Container actions</Button></template>
