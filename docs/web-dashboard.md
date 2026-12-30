@@ -202,10 +202,9 @@ loose egress shows as a network warning (strict, the normal mode, leaves no mark
 state and metric indicators carry the colour. Cards no longer repeat the terminal dashboard's column
 headers and cells. A card keeps the same rows whatever data it has: the runner
 line and the metrics row are always drawn, with a dash where a value does not
-apply, and the agent timeline's area is reserved while that card field is on, so
-cards do not jump as data arrives. Baseline exceptions (loose network, attached
-mounts, extra egress) show in the attention slot as an icon with their count,
-whatever card fields are on. Activate the icon by click, tap or keyboard to open
+apply, so cards do not jump as data arrives. Every user sees the same card:
+its fields and sync target are not configurable. Baseline exceptions (loose network, attached
+mounts, extra egress) show in the attention slot as an icon with their count. Activate the icon by click, tap or keyboard to open
 its popover. Mount letters open the mounts editor; egress counts and loose-network markers open the egress panel; CPU and memory open resource history directly; context and tokens open the session. Actionable parts highlight on hover or keyboard focus with a short action tooltip. Hovering over a card does not open a detail panel. Unavailable actions have no affordance. PR badges, session pills and git sync keep their existing behavior. Container phase chips are icon-only, with their state in the
 accessible name and hover or touch-long-press tooltip. E-ink distinguishes states
 by shape rather than colour. An overflowing state strip scrolls sideways with an
@@ -245,7 +244,7 @@ exception count first, followed by uptime and fresh tokens. The count covers
 attached mounts and extra egress, not loose network. Warnings, unread inbox and
 loose network remain outside Details whenever present; the baseline strict
 network is not an attention item, and network is not repeated in Exceptions.
-This attention region intentionally ignores Popup field choices so those choices
+This attention region intentionally ignores the panel field choices so those choices
 cannot hide an active problem.
 **Children (N)** opens by default when children exist. **Browse files** sits beside
 **New session** in the sessions toolbar. Section links open Details before jumping.
@@ -259,19 +258,18 @@ while the container view is open, without per-card details subscriptions. The
 browser shares a cache and in-flight request per container. Relevant container
 snapshot changes refresh it; card-age-only ticks do not trigger reads.
 
-**Settings > Container cards** has separate **Card** and **Panel** switches for each
-field (**Panel** chooses the inline details in the container view), in a fixed order. A card slot shows while any of its fields is on (the attention slot also
-while the card has an exception); the slot order never changes. **Sync slot** chooses what the sync slot counts against: the
-sync target (default) or the host branch ahead/behind. The choices are server-wide: every signed-in web user
-and device shares the same selections, independently of terminal dashboard columns. **Reset to defaults** restores the
-per-surface defaults and the sync target. Newly introduced
+**Settings > Container details panel** has a switch for each field of the inline
+details in the container view, in a fixed order. The choices are server-wide: every signed-in web user
+and device shares the same selection, independently of terminal dashboard columns. **Reset to defaults** restores the
+default fields. They do not affect container cards; card choices saved by earlier
+versions are ignored. Newly introduced
 fields take their defaults even when a selection was saved previously; once a
 field has been seen, its saved on/off choice is preserved.
 
 Claude sessions also expose agent usage (for other agents they are absent, and details
 rows read `Context usage unknown`):
 
-- **Context window** is on by default on cards and in details. The card shows the
+- **Context window** is on cards and, by default, in details. The card shows the
   fullest live session, for example `ctx 71% Warn` (the size when the window is unknown); each details session row
   shows its context and window with a thin meter. The absolute size is always
   shown, even for a 1M window. Four readings share their words, colours and
@@ -296,14 +294,11 @@ rows read `Context usage unknown`):
   window is 200k, with a context above 200k implying 1M. If the process cannot
   be read, only the size is shown unless that inference applies. Compaction lowers the current context; subagents'
   contexts are not added to the parent conversation.
-- **Agent timeline** defaults to details only. A state band covers the same
+- **Agent timeline** is a details field, not shown on cards. A state band covers the same
   ten-minute window as resource history, with the existing waiting/error/working/
-  shell/idle states and gaps when no session exists. Enabling it on cards adds a
-  thin band along the bottom edge. The aggregate uses the same state precedence
-  as the status ring, so working wins over idle. The bounded card history is an
-  approximation: a bucket retains an error before other states so short failures
-  remain visible; full details retain the original samples.
-- **Tokens** is on by default on cards and in details. Details show fresh-token and cache-read
+  shell/idle states and gaps when no session exists. The aggregate uses the same state precedence
+  as the status ring, so working wins over idle.
+- **Tokens** is on cards and, by default, in details. Details show fresh-token and cache-read
   totals, plus a fresh-token rate plot in tokens per second. Fresh tokens are input, cache creation
   and output; cache reads stay separate so they do not flatten the plot. Totals
   include subagents and count each assistant message once. They sum live sessions,

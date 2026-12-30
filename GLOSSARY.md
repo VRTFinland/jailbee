@@ -143,7 +143,7 @@ _Avoid_: style guide, storybook
 
 **Compact card**:
 A small container summary with separate targets for the container, sessions,
-and available details or actions. Its fixed layout aligns access, Git and
+and available details or actions. Every user sees the same fields. Its fixed layout aligns access, Git and
 usage in columns with a reserved indicator footer. Embedded compact cards
 retain the full container action menu, including applicable ancestors.
 
