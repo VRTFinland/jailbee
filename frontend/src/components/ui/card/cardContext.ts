@@ -10,7 +10,7 @@ import type {CardDestination} from "./cardSessions"
  * region reads facts from it and reports back through it, and never sizes
  * itself: its grid cell comes from the shell.
  */
-export interface CardScope {
+export interface CardContextValue {
     row: ComputedRef<ContainerRow>
     /** Absent until the server has sent the container's readings. */
     card: ComputedRef<ContainerCardData | undefined>
@@ -34,15 +34,15 @@ export interface CardScope {
     navigated: () => void
 }
 
-const CARD: InjectionKey<CardScope> = Symbol("container-card")
+const CARD: InjectionKey<CardContextValue> = Symbol("container-card")
 
-export function provideCard(row: () => ContainerRow, scope: Omit<CardScope, "row" | "card">): CardScope {
-    const value: CardScope = {...scope, row: computed(row), card: computed(() => row().card)}
+export function provideCard(row: () => ContainerRow, scope: Omit<CardContextValue, "row" | "card">): CardContextValue {
+    const value: CardContextValue = {...scope, row: computed(row), card: computed(() => row().card)}
     provide(CARD, value)
     return value
 }
 
-export function useCard(): CardScope {
+export function useCard(): CardContextValue {
     const value = inject(CARD)
     if (!value) throw new Error("A card region needs a ContainerCard around it")
     return value

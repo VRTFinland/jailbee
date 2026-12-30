@@ -1,6 +1,8 @@
 import type {RouteLocationRaw} from "vue-router"
 import type {CardSession} from "../../../protocol"
+import type {AgentReading} from "../AgentPill.vue"
 import {sessionLabel} from "../sessionLabel"
+import {modelLabel} from "./sessionModel"
 
 export type {CardSession} from "../../../protocol"
 
@@ -43,6 +45,11 @@ export function cardDestination(sessions: readonly CardSession[], prefix: string
     if (!sessions.length) return {kind: "container", key: "container", to: container}
     const to = sessions.length === 1 && !reader ? sessionRoute(prefix, sessions[0]) : undefined
     return to ? {kind: "session", key: `session ${sessionKeys(sessions)[0]}`, to} : {kind: "chooser", key: "chooser"}
+}
+
+/** The session as the agent pill draws it. */
+export function agentReading(session: CardSession): AgentReading {
+    return {state: session.state, age: session.state_age_seconds ?? null, recentIdle: session.recent_idle, model: modelLabel(session)}
 }
 
 /** "claude: working, 2m": the time is how long the state has lasted. */

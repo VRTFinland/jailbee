@@ -6,7 +6,7 @@ import Meter from "../Meter.vue"
 import ResourceSparkline from "../ResourceSparkline.vue"
 import {contextLabel, contextSize} from "../context"
 import {coreSeries, resourceSeries} from "../resourceSeries"
-import {exactAge} from "../status"
+import {cacheSentence} from "../sessionLabel"
 import {bytes, compactBytes, cores, exactContext, loadWords} from "./cardFormat"
 import {sessionRoute} from "./cardSessions"
 import {lines, useCard} from "./cardContext"
@@ -32,7 +32,7 @@ const context = computed(() => {
         share: value.context_window ? value.context_tokens / value.context_window : null, level: CONTEXT_LEVELS[value.context_urgency],
         label: contextLabel(value), mark: cache === "cooling" || cache === "cold" ? CACHE_MARKS[cache] : undefined, cache,
         hint: lines(exactContext(value) + (value.context_percent === null ? ", window unknown" : ` (${value.context_percent}%)`),
-            cache && `Prompt cache ${cache}${session.value?.cache_age_seconds != null ? `, last model call ${exactAge(session.value.cache_age_seconds)} ago` : ""}`,
+            session.value && cacheSentence(session.value),
             freshTokens.value, contextRoute.value && "Open session"),
     }
 })
