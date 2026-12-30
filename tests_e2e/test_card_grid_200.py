@@ -211,7 +211,7 @@ def test_context_reading_fits_when_tokens_are_hidden(
     mark = SessionMark(
         "busy",
         session_id="one",
-        context_tokens=910000,
+        context_tokens=910001,
         context_window=1000000,
         fresh_tokens=9500000,
     )
@@ -254,6 +254,16 @@ def test_context_reading_fits_when_tokens_are_hidden(
         "aria-label",
         "Context 910k, 91 percent, Pressure: reached the 90% limit; the window is nearly full",
     )
+    expect(target).to_have_attribute(
+        "title",
+        "Context 910k, 91 percent, Pressure: reached the 90% limit; the window is nearly full"
+        " · 910001 / 1000000 tokens",
+    )
+    target.focus()
+    tooltip = page.get_by_role("tooltip")
+    expect(tooltip).to_contain_text("910001 / 1000000 tokens")
+    target.hover()
+    expect(tooltip).to_contain_text("910001 / 1000000 tokens")
     assert target.evaluate("""el => { const r = el.getBoundingClientRect();
         const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
         return hit === el || el.contains(hit);

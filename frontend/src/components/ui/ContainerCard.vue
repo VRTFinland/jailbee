@@ -140,12 +140,15 @@ const tip = ref('')
 const tipTrigger = ref<HTMLElement | null>(null)
 const tipId = useId()
 function showPartTip(event: Event, label: string) { tipTrigger.value = event.currentTarget as HTMLElement; tip.value = label }
+function exactContext(context: NonNullable<ContainerCardData['context']>) {
+    return `${context.context_tokens}${context.context_window == null ? '' : ` / ${context.context_window}`} tokens`
+}
 function showContextTip(event: Event) {
     const context = props.row.card?.context
     if (!context) return
     const action = sessionRoute(contextSession.value) ? 'Open session' : null
     const reading = context.context_urgency === 'normal' ? null : contextUrgencyText(context)
-    if (action || reading) showPartTip(event, [action, reading].filter(Boolean).join(' · '))
+    if (action || reading || props.fixed) showPartTip(event, [action, reading, props.fixed && exactContext(context)].filter(Boolean).join(' · '))
 }
 function hidePartTip() { tip.value = ''; tipTrigger.value = null }
 function showResourceTip(event: MouseEvent | FocusEvent) {
@@ -346,7 +349,7 @@ function bytes(value: number | null): string {
                 <div class="fixed-column" role="group" aria-label="Usage">
                     <div class="fixed-cell fixed-usage" :class="{'without-tokens': !shows('tokens')}">
                         <component :is="sessionRoute(contextSession) ? 'button' : 'span'" v-if="shows('context')" :type="sessionRoute(contextSession) ? 'button' : undefined" class="fixed-reading" :class="sessionRoute(contextSession) ? 'part ui-state-layer ui-focus-ring' : ''" :data-session-action="sessionRoute(contextSession) ? 'context' : undefined"
-                            :title="row.card?.context ? contextLabel(row.card.context) : row.card?.sessions.length === 0 ? 'No session context' : 'Context unknown'"
+                            :title="row.card?.context ? `${contextLabel(row.card.context)} · ${exactContext(row.card.context)}` : row.card?.sessions.length === 0 ? 'No session context' : 'Context unknown'"
                             :aria-label="row.card?.context ? contextLabel(row.card.context) : undefined" :aria-describedby="tipTrigger?.dataset.sessionAction === 'context' ? tipId : undefined"
                             @click.stop="sessionRoute(contextSession) && navigatePart(sessionRoute(contextSession)!)" @mouseenter="showContextTip($event)" @mouseleave="hidePartTip" @focus="showContextTip($event)" @blur="hidePartTip">
                             <span v-if="row.card?.context" class="metric context fixed-context" :data-level="row.card.context.context_urgency">
@@ -539,7 +542,6 @@ function bytes(value: number | null): string {
 }
 .fixed-indicator { display: flex; align-items: center; justify-content: center; min-width: 0; }
 .fixed-indicator:first-child { justify-content: start; }
-.fixed-indicator > :deep(svg) { max-width: 100%; height: auto !important; }
 .fixed-indicator :deep(a) { display: inline-flex; align-items: center; height: 100%; }
 .fixed-conflict { color: var(--md-indicator-load-mid); }
 @scope ([data-profile="eink"]) to ([data-profile]) {
