@@ -1036,7 +1036,7 @@ def test_gallery_snapshot(
             card_trigger = card.locator("[data-row-menu]")
             card_trigger.evaluate("el => el.scrollIntoView({block: 'center'})")
             card_trigger.click()
-            menu = page.get_by_role("menu", name="Actions for waiting", exact=True)
+            menu = page.get_by_role("menu", name="Actions for dev-plan-2", exact=True)
             expect(menu.get_by_role("menuitem", name=label, exact=True)).to_be_visible()
             reference = references / f"{stem}-{slug}.png"
             expected.add(reference)
