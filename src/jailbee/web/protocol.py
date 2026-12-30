@@ -170,6 +170,8 @@ from jailbee.web.container_sessions import NewSessionOptions
 #    ``configured``; ``CardExceptions`` gains ``mounts_known`` and
 #    ``mounts_access``. A ``mounts`` view row has ``category``, ``attached`` and
 #    ``mode``, and lists permanent and no longer configured mounts too.
+#    ``CardExceptions`` gains ``egress_known`` and ``loose_expiry_known``.
+#    ``ActionMenus.card`` holds the card's direct actions, each with a ``quick`` key.
 PROTOCOL_VERSION = 84
 
 CLOSE_UNAUTHORIZED = 4001
@@ -452,9 +454,16 @@ class StopAction(_Message):
 
 
 class ActionMenus(_Message):
+    """``card`` holds each container's direct card actions (`web.quick_actions`).
+
+    Each is a menu item with a ``quick`` key that names it; an unavailable one
+    is ``disabled`` with a ``reason``, and one that does not apply is absent.
+    """
+
     type: Literal["action_menus"] = "action_menus"
     disabled: bool
     containers: dict[str, list[dict[str, Any]]] | None = None
+    card: dict[str, list[dict[str, Any]]] | None = None
     repositories: dict[str, list[dict[str, Any]]] | None = None
     global_actions: list[dict[str, Any]] | None = None
     own_repositories: dict[str, list[dict[str, Any]]] | None = None
@@ -919,6 +928,10 @@ class CardExceptions(BaseModel):
     loose_seconds_left: float | None = None
     mounts: list[CardMount] = []
     egress: list[str] = []
+    # False: the extra egress label is unreadable, so ``egress`` is unknown, not empty.
+    egress_known: bool = False
+    # False: the network is loose with an unreadable deadline, not without one.
+    loose_expiry_known: bool = True
     mounts_known: bool = False
     mounts_access: Literal["live", "configured"] = "live"
 

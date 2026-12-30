@@ -200,6 +200,8 @@ def _full_snapshot() -> Snapshot:
             mount_modes={"ssh": "ro"},
             permanent_mounts=(PermanentMount("/srv/data", "Host mount", "rw"),),
             egress_extra=("api.example.com",),
+            egress_known=True,
+            loose_until_unreadable=True,
             alias="login",
             fork_of="alpha-y",
             grant=GrantView(
@@ -551,7 +553,7 @@ def test_wire_schema_leaves_out_docstrings_and_titles():
 # PROTOCOL fails below: a client of another version would misread it. A pydantic
 # upgrade that only reshapes its schema output trips this too; a bump is then
 # harmless (a protocol mismatch makes the dashboard replace the state service).
-WIRE_SCHEMA = (101, "aaad7e4cfc4ed75a875c9e341e243f4eff2a6b225da56f2c6367fa23a55f2c54")
+WIRE_SCHEMA = (101, "661ea5fe03a1b9566a9953232dd0d3b34efa77129e3af191ca579c72feafb5d0")
 
 
 def test_a_wire_schema_change_bumps_the_protocol():

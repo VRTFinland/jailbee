@@ -73,9 +73,11 @@ from jailbee.web.protocol import (
     RunBulkAction,
     RunMerge,
 )
+from jailbee.web.quick_actions import MOUNTS_VERB, QUICK_PREFIX, QuickAction, quick_actions
 
 if TYPE_CHECKING:
     from jailbee.dashboard.model import RepoGroup
+    from jailbee.lifecycle import ContainerInfo
     from jailbee.state_service.protocol import ActionEntry
     from jailbee.web.context import WebContext
     from jailbee.web.protocol import RunMenuItem, StopAction
@@ -340,7 +342,7 @@ class BrowserActions:
                 }:
                     item["output"] = True
                 item["target"] = name
-                icon = "mount" if verb == "view:mounts" else icon_key(verb)
+                icon = "mount" if verb == MOUNTS_VERB else icon_key(verb)
                 if icon is not None:
                     item["icon"] = icon
                 if kind == "container" and verb in JOB_ACTIONS:
@@ -354,7 +356,7 @@ class BrowserActions:
                     item["view"] = view
                 if verb == "outbox browse":
                     item["view"] = "outbox"
-                if verb == "view:mounts":
+                if verb == MOUNTS_VERB:
                     item["view"] = "mounts"
                 if kind in {"container", "repository"} and verb == "net egress ls":
                     item["view"] = "egress"
@@ -372,24 +374,36 @@ class BrowserActions:
 
         # Browser-view items (Files, Sessions) run no command, so a container
         # keeps them even when commands are disabled or none is allowed.
-        available, refused = ({}, {}) if commands_disabled else self.container_leaves()
+        card_leaves, card_refused = self.container_leaves()
+        available, refused = ({}, {}) if commands_disabled else (card_leaves, card_refused)
         editors = set() if commands_disabled else self.orchestration_offered()
         repo_leaves, repo_refused = ({}, {}) if commands_disabled else self.repository_leaves()
         global_allowed, global_refused = ([], []) if commands_disabled else self.global_leaves()
         if commands_disabled:
             # Credential assignment keeps its placement even under a read-only
             # command policy; the row explains why it cannot be selected.
-            _, denied_containers = self.container_leaves()
             _, denied_repositories = self.repository_leaves()
             refused = {
                 name: [entry for entry in entries if entry[1] == "credential-group"]
-                for name, entries in denied_containers.items()
+                for name, entries in card_refused.items()
             }
             repo_refused = {
                 name: [entry for entry in entries if entry[1] == "credential-group"]
                 for name, entries in denied_repositories.items()
             }
         from jailbee.dashboard.context_menu import MenuNode, context_menu_tree
+
+        def quick_wire(info: ContainerInfo, group: RepoGroup) -> list[dict[str, Any]]:
+            items = []
+            for quick in self.quick_actions(info, group, card_leaves, card_refused):
+                (item,) = wire(
+                    "container",
+                    info.name,
+                    [(quick.label, quick.verb)],
+                    {} if quick.reason is None else {quick.verb: quick.reason},
+                )
+                items.append({**item, "quick": quick.key})
+            return items
 
         def context_wire(
             nodes: Sequence[MenuNode], group: Any = None, container: str = ""
@@ -478,6 +492,7 @@ class BrowserActions:
         global_actions = context_wire(context_menu_tree("global", **shared))
         repositories = {}
         containers = {}
+        card: dict[str, list[dict[str, Any]]] = {}
         own_repositories = {}
         own_sessions = {}
         for group in groups:
@@ -505,6 +520,7 @@ class BrowserActions:
                 group,
             )
             for container in group.containers:
+                card[container.name] = quick_wire(container, group)
                 views, disabled = self.view_leaves().get(container.name, ([], frozenset()))
                 allowed = [
                     *views,
@@ -552,6 +568,7 @@ class BrowserActions:
         return ActionMenus(
             disabled=commands_disabled,
             containers=containers or None,
+            card=card or None,
             repositories=repositories or None,
             global_actions=global_actions or None,
             own_repositories=own_repositories or None,
@@ -593,6 +610,60 @@ class BrowserActions:
                     "Help",
                 )
             ],
+        )
+
+    def quick_actions(
+        self,
+        info: ContainerInfo,
+        group: RepoGroup,
+        leaves: Mapping[str, list[tuple[str, str]]],
+        refused: Mapping[str, list[tuple[str, str, str]]],
+    ) -> list[QuickAction]:
+        """``info``'s card actions under the current policy."""
+        from jailbee.state_service.action_views import check_view_policy
+
+        policy = self.ctx.deps.action_policy.policy
+        try:
+            check_view_policy(policy, "mounts")
+            mounts_refusal = None
+        except RouteError as error:
+            mounts_refusal = f"disabled for remote use: {error}"
+        return quick_actions(
+            info,
+            group,
+            leaves=leaves.get(info.name, []),
+            refused=refused.get(info.name, []),
+            refusal=lambda argv: refusal_reason(
+                argv, policy, transport="web", excluded_prefixes=self.ctx.scope.excluded
+            ),
+            mounts_refusal=mounts_refusal,
+        )
+
+    def _run_quick(self, message: RunMenuItem, name: str, verb: str) -> ActionStarted:
+        """Resolve a card-only verb against the current snapshot and policy, then run it."""
+        found = next(
+            (
+                (group, info)
+                for group in self.view_groups()
+                for info in group.containers
+                if info.name == name
+            ),
+            None,
+        )
+        if found is None:
+            raise ValueError("Unknown or stale menu item")
+        group, info = found
+        action = next((a for a in self.quick_actions(info, group, {}, {}) if a.verb == verb), None)
+        if action is None or action.argv is None:
+            raise ValueError("Unknown or stale menu item")
+        if action.reason is not None:
+            raise ValueError(action.reason)
+        return self.start_command(
+            message.request_id,
+            list(action.argv),
+            target=name,
+            root=_repo_cwd(group),
+            prefix=group.prefix,
         )
 
     def orchestration_offered(self) -> set[str]:
@@ -1068,6 +1139,8 @@ class BrowserActions:
             if choice is None:
                 raise ValueError("Unknown or stale menu item")
             (kind, name, verb), context = choice
+            if kind == "container" and verb.startswith(QUICK_PREFIX):
+                return self._run_quick(message, name, verb)
             if kind == "container":
                 permitted, refusals = self.container_leaves(context, only=name)
                 leaves = permitted.get(name, [])

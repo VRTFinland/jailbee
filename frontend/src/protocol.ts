@@ -13,7 +13,8 @@
 // the fixed card's facts: CardSession.identity, profile, title_is_fallback,
 // title_is_generic and route; ContainerCardData.latest_session;
 // CardMount.mode, expiry_known and a nullable configured; CardExceptions.mounts_known
-// and mounts_access; MountRow.category, attached and mode.
+// and mounts_access; MountRow.category, attached and mode;
+// CardExceptions.egress_known and loose_expiry_known; ActionMenus.card.
 export const PROTOCOL_VERSION = 84
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
@@ -127,7 +128,11 @@ export interface ActionMenuGroup {label: string; icon?: string; hotkey?: string;
 export type ActionMenuEntry = ActionMenuItem | ActionMenuGroup
 /** How a slash-separated item `section` path renders: an inline group (heading, dividers) or a submenu. */
 export interface MenuSection {path: string; label: string; icon: string; kind: "group" | "submenu"}
-export interface ActionMenus {type: "action_menus"; v: number; disabled: boolean; containers?: Record<string, ActionMenuEntry[]>; repositories?: Record<string, ActionMenuEntry[]>; global_actions?: ActionMenuEntry[]; own_repositories?: Record<string, ActionMenuEntry[]>; own_sessions?: Record<string, ActionMenuEntry[]>; sections?: MenuSection[]}
+/** A card's direct action (`web/quick_actions.py`): run or open it as any menu item, find it by `quick`. */
+export type QuickKey = "start" | "restart" | "stop" | "destroy" | "net-strict" | "net-loose-15m" | "net-loose-1h" | "net-loose-never" | "egress" | "git-pull" | "git-push" | "git-push-pr" | "outbox" | "job-clear" | "autostart-status" | "mounts" | "sessions"
+export interface QuickAction extends ActionMenuItem {quick: QuickKey}
+/** `card`: each container's direct actions. A disabled one has its `reason`; an absent one does not apply. */
+export interface ActionMenus {type: "action_menus"; v: number; disabled: boolean; card?: Record<string, QuickAction[]>; containers?: Record<string, ActionMenuEntry[]>; repositories?: Record<string, ActionMenuEntry[]>; global_actions?: ActionMenuEntry[]; own_repositories?: Record<string, ActionMenuEntry[]>; own_sessions?: Record<string, ActionMenuEntry[]>; sections?: MenuSection[]}
 /** `targets`: on the merge entry only, the rows its sources may merge into (#267). */
 export interface BulkVerb {verb: string; label: string; danger?: boolean; targets?: string[]; /** The terminal dashboard's letter for the verb. */ hotkey?: string}
 export interface GetBulkActions {type: 'get_bulk_actions'; v: number; request_id: string; targets: string[]}
@@ -299,6 +304,10 @@ export interface CardExceptions {
     mounts: CardMount[]
     /** The container's own extra egress entries. */
     egress: string[]
+    /** False: the extra egress label is unreadable, so `egress` is unknown, not empty. */
+    egress_known?: boolean
+    /** False: loose with an unreadable deadline, not without one. */
+    loose_expiry_known?: boolean
     /** False: the container's devices were not read, so every `attached` is unknown, not off. */
     mounts_known?: boolean
     /** `configured`: not running, so this is what it will have when it starts. */

@@ -138,6 +138,37 @@ def test_a_passed_deadline_is_zero_and_an_unreadable_one_unknown(gather: Any) ->
     assert (gcloud.seconds_left, gcloud.expiry_known) == (None, False)
 
 
+@pytest.mark.parametrize("deadline", ["soon", "2026-01-01T00:00:00"])
+def test_a_loose_network_with_an_unreadable_deadline_is_not_loose_forever(
+    gather: Any, deadline: str
+) -> None:
+    def loose(**labels: str) -> dict[str, Any]:
+        raw = instance({}, **labels)
+        raw["profiles"][-1] = "alpha-net-loose"
+        return raw
+
+    broken = card(gather(loose(**{"user.jailbee.loose_until": deadline})))
+    assert (broken.loose, broken.loose_seconds_left, broken.loose_expiry_known) == (
+        True,
+        None,
+        False,
+    )
+    forever = card(gather(loose()))
+    assert (forever.loose_seconds_left, forever.loose_expiry_known) == (None, True)
+
+
+@pytest.mark.parametrize(
+    ("label", "known", "entries"),
+    [("{", False, []), ('{"a": 1}', False, []), ('["a.example"]', True, ["a.example"])],
+)
+def test_an_unreadable_egress_label_is_unknown_not_empty(
+    gather: Any, label: str, known: bool, entries: list[str]
+) -> None:
+    found = card(gather(instance({}, **{"user.jailbee.egress_extra": label})))
+    assert (found.egress_known, found.egress) == (known, entries)
+    assert card(gather(instance({}))).egress_known is True
+
+
 def test_a_kind_is_not_called_unconfigured_when_the_configuration_is_unread(gather: Any) -> None:
     group = gather(instance({"optional-old": disk("old", "/old")}))
     assert [(m.kind, m.configured) for m in card(group).mounts][-1] == ("old", False)

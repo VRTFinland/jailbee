@@ -575,6 +575,8 @@ def test_card_resource_values_are_independent_of_terminal_cells() -> None:
             "loose_seconds_left": None,
             "mounts": [],
             "egress": [],
+            "egress_known": True,
+            "loose_expiry_known": True,
             "mounts_known": True,
             "mounts_access": "live",
         },
@@ -1488,6 +1490,8 @@ def test_card_exceptions_are_empty_at_baseline() -> None:
         "loose_seconds_left": None,
         "mounts": [],
         "egress": [],
+        "egress_known": True,
+        "loose_expiry_known": True,
         "mounts_known": True,
         "mounts_access": "live",
     }

@@ -99,6 +99,8 @@ class ContainerInfo:
     repo: str | None = None
     mode: str = "clone"
     loose_until: datetime | None = None
+    # The deadline label is set but unusable: loose, and nobody knows until when.
+    loose_until_unreadable: bool = False
     base_branch: str | None = None
     repo_dir: str | None = None
     # The branch the container was created on (`user.jailbee.branch`), as typed;
@@ -196,6 +198,8 @@ class ContainerInfo:
     # (`jailbee net egress add` on this container), sorted; empty when the
     # label is absent or unreadable.
     egress_extra: tuple[str, ...] = ()
+    # Whether that label was read, so that an empty `egress_extra` is an answer.
+    egress_known: bool = False
     # `user.jailbee.alias`: the user's rename (`jailbee rename`). The real
     # name never changes; `shown_name` displays this, resolution accepts it.
     alias: str | None = None
@@ -855,12 +859,14 @@ def list_containers(
                 # Treat unparseable timestamps as absent; loose_revert will
                 # clean the corrupt label on its next pass.
                 loose_until = None
+            if loose_until is not None and loose_until.utcoffset() is None:
+                loose_until = None  # naive: cannot be compared with now
 
         devices, expanded = raw.get("devices"), raw.get("expanded_devices")
         attached = attached_kinds(devices or {})
         deadlines = mount_until(config)
         extras_raw = config.get(egress_scope.EGRESS_EXTRA_KEY)
-        egress_extra, _problem = egress_scope.parse_extras(extras_raw)
+        egress_extra, egress_problem = egress_scope.parse_extras(extras_raw)
 
         out.append(
             ContainerInfo(
@@ -873,6 +879,7 @@ def list_containers(
                 repo=repo,
                 mode=mode_value,
                 loose_until=loose_until,
+                loose_until_unreadable=bool(loose_until_raw) and loose_until is None,
                 base_branch=base_branch,
                 repo_dir=repo_dir,
                 branch=branch,
@@ -898,6 +905,7 @@ def list_containers(
                 mount_modes=mount_modes(devices or {}),
                 permanent_mounts=permanent_mounts(expanded) if isinstance(expanded, dict) else None,
                 egress_extra=tuple(egress_extra),
+                egress_known=egress_problem is None,
                 alias=alias,
                 fork_of=fork_of,
                 root_pool=_root_pool(raw),

@@ -1,5 +1,134 @@
 {
  "action_menus": {
+  "card": {
+   "alpha-one": [
+    {
+     "danger": false,
+     "icon": "sessions",
+     "id": "Sessions",
+     "label": "Sessions",
+     "quick": "sessions",
+     "section": "",
+     "target": "alpha-one",
+     "view": "sessions"
+    },
+    {
+     "danger": false,
+     "icon": "mount",
+     "id": "Mounts",
+     "label": "Mounts",
+     "quick": "mounts",
+     "section": "",
+     "target": "alpha-one",
+     "view": "mounts"
+    },
+    {
+     "danger": false,
+     "icon": "restart",
+     "id": "Restart",
+     "label": "Restart",
+     "quick": "restart",
+     "section": "",
+     "target": "alpha-one"
+    },
+    {
+     "danger": false,
+     "icon": "stop",
+     "id": "Stop",
+     "label": "Stop",
+     "quick": "stop",
+     "section": "",
+     "target": "alpha-one"
+    },
+    {
+     "danger": true,
+     "icon": "destroy",
+     "id": "Destroy",
+     "label": "Destroy",
+     "quick": "destroy",
+     "section": "",
+     "target": "alpha-one"
+    },
+    {
+     "danger": false,
+     "icon": "egress",
+     "id": "Egress…",
+     "label": "Egress…",
+     "quick": "egress",
+     "section": "",
+     "target": "alpha-one",
+     "view": "egress"
+    },
+    {
+     "danger": false,
+     "icon": "git-pull",
+     "id": "Send commits to host (git pull)",
+     "label": "Send commits to host (git pull)",
+     "quick": "git-pull",
+     "section": "",
+     "target": "alpha-one"
+    },
+    {
+     "danger": false,
+     "icon": "git-update",
+     "id": "Update from base (git push)",
+     "label": "Update from base (git push)",
+     "quick": "git-push",
+     "section": "",
+     "target": "alpha-one"
+    },
+    {
+     "danger": false,
+     "icon": "outbox",
+     "id": "Outbox",
+     "label": "Outbox",
+     "quick": "outbox",
+     "section": "",
+     "target": "alpha-one",
+     "view": "outbox"
+    },
+    {
+     "danger": false,
+     "disabled": true,
+     "id": "Strict",
+     "label": "Strict",
+     "quick": "net-strict",
+     "reason": "The network is already strict",
+     "section": "",
+     "target": "alpha-one"
+    },
+    {
+     "danger": false,
+     "disabled": true,
+     "id": "Loose for 15 minutes",
+     "label": "Loose for 15 minutes",
+     "quick": "net-loose-15m",
+     "reason": "disabled for remote use: remote.web.network is off",
+     "section": "",
+     "target": "alpha-one"
+    },
+    {
+     "danger": false,
+     "disabled": true,
+     "id": "Loose for 1 hour",
+     "label": "Loose for 1 hour",
+     "quick": "net-loose-1h",
+     "reason": "disabled for remote use: remote.web.network is off",
+     "section": "",
+     "target": "alpha-one"
+    },
+    {
+     "danger": false,
+     "disabled": true,
+     "id": "Loose without expiry",
+     "label": "Loose without expiry",
+     "quick": "net-loose-never",
+     "reason": "disabled for remote use: remote.web.network is off",
+     "section": "",
+     "target": "alpha-one"
+    }
+   ]
+  },
   "containers": {
    "alpha-one": [
     {
@@ -1938,7 +2067,9 @@
         },
         "exceptions": {
          "egress": [],
+         "egress_known": true,
          "loose": false,
+         "loose_expiry_known": true,
          "loose_seconds_left": null,
          "mounts": [],
          "mounts_access": "live",
@@ -2153,7 +2284,9 @@
         },
         "exceptions": {
          "egress": [],
+         "egress_known": true,
          "loose": false,
+         "loose_expiry_known": true,
          "loose_seconds_left": null,
          "mounts": [],
          "mounts_access": "live",
@@ -2261,7 +2394,9 @@
         },
         "exceptions": {
          "egress": [],
+         "egress_known": true,
          "loose": false,
+         "loose_expiry_known": true,
          "loose_seconds_left": null,
          "mounts": [],
          "mounts_access": "live",
@@ -2593,7 +2728,9 @@
         },
         "exceptions": {
          "egress": [],
+         "egress_known": true,
          "loose": false,
+         "loose_expiry_known": true,
          "loose_seconds_left": null,
          "mounts": [],
          "mounts_access": "live",
@@ -2995,7 +3132,9 @@
         },
         "exceptions": {
          "egress": [],
+         "egress_known": true,
          "loose": false,
+         "loose_expiry_known": true,
          "loose_seconds_left": null,
          "mounts": [
           {
@@ -3103,7 +3242,9 @@
         },
         "exceptions": {
          "egress": [],
+         "egress_known": true,
          "loose": true,
+         "loose_expiry_known": true,
          "loose_seconds_left": 2520.0,
          "mounts": [],
          "mounts_access": "live",
@@ -3190,7 +3331,9 @@
         },
         "exceptions": {
          "egress": [],
+         "egress_known": true,
          "loose": true,
+         "loose_expiry_known": true,
          "loose_seconds_left": null,
          "mounts": [],
          "mounts_access": "live",
@@ -3277,7 +3420,9 @@
         },
         "exceptions": {
          "egress": [],
+         "egress_known": true,
          "loose": false,
+         "loose_expiry_known": true,
          "loose_seconds_left": null,
          "mounts": [
           {
@@ -3428,7 +3573,9 @@
           "pypi.org",
           "registry.npmjs.org"
          ],
+         "egress_known": true,
          "loose": false,
+         "loose_expiry_known": true,
          "loose_seconds_left": null,
          "mounts": [],
          "mounts_access": "live",
@@ -3638,7 +3785,9 @@
         },
         "exceptions": {
          "egress": [],
+         "egress_known": true,
          "loose": false,
+         "loose_expiry_known": true,
          "loose_seconds_left": null,
          "mounts": [],
          "mounts_access": "live",
@@ -3725,7 +3874,9 @@
         },
         "exceptions": {
          "egress": [],
+         "egress_known": true,
          "loose": false,
+         "loose_expiry_known": true,
          "loose_seconds_left": null,
          "mounts": [],
          "mounts_access": "live",
@@ -4206,7 +4357,9 @@
         },
         "exceptions": {
          "egress": [],
+         "egress_known": true,
          "loose": false,
+         "loose_expiry_known": true,
          "loose_seconds_left": null,
          "mounts": [],
          "mounts_access": "live",
@@ -4293,7 +4446,9 @@
         },
         "exceptions": {
          "egress": [],
+         "egress_known": true,
          "loose": false,
+         "loose_expiry_known": true,
          "loose_seconds_left": null,
          "mounts": [],
          "mounts_access": "configured",

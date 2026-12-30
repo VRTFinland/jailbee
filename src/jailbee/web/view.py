@@ -576,6 +576,8 @@ def _card_exceptions(info: ContainerInfo, now: datetime) -> CardExceptions:
             for m in mount_states(info, now)
         ],
         egress=list(info.egress_extra),
+        egress_known=info.egress_known,
+        loose_expiry_known=not loose or not info.loose_until_unreadable,
         mounts_known=info.mounts_known,
         mounts_access="live" if info.state in ("Running", "Frozen") else "configured",
     )

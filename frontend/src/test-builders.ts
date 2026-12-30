@@ -70,7 +70,7 @@ export function container(name: string, repo = "alpha", overrides: ContainerOver
             cache_read_tokens: null,
             context: null,
             cpu: {limit_cores: null, load_level: "ok", percent: null},
-            exceptions: {egress: [], loose: false, loose_seconds_left: null, mounts: [], mounts_known: true, mounts_access: state === "Running" ? "live" : "configured"},
+            exceptions: {egress: [], loose: false, loose_seconds_left: null, mounts: [], egress_known: true, loose_expiry_known: true, mounts_known: true, mounts_access: state === "Running" ? "live" : "configured"},
             fresh_tokens: null,
             latest_session: null,
             history: [{agent_state: null, at: START, cpu_percent: null, fresh_token_delta: null, fresh_tokens: null, memory_bytes: null}],

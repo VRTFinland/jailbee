@@ -406,6 +406,7 @@ def container(name: str, repo: str = "alpha", **fields: Any) -> ContainerInfo:
         ip=None,
         memory_limit=None,
         repo=repo,
+        egress_known=True,
         mounts_known=True,
         configured_mounts_known=True,
         permanent_mounts=(),
