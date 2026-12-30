@@ -143,7 +143,9 @@ _Avoid_: style guide, storybook
 
 **Container card**:
 A small container summary with separate targets for the container, sessions,
-and available details or actions. Every user sees the same fields. Its fixed layout aligns access, Git and
+and available details or actions. Its name opens the container. Its surface and its one agent
+pill share a destination: the only live agent session's transcript, a chooser of every session
+when several are live (and always in the session reader), or the container when none is. Every user sees the same fields. Its fixed layout aligns access, Git and
 usage in columns with a reserved indicator footer. The container page, its children, list
 details, pinned menu headers and the session reader show the same card; embedded cards
 retain the full container action menu, including applicable ancestors.

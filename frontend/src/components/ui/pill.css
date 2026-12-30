@@ -1,5 +1,5 @@
-/* The session pill's look (#200), shared by `SessionPill` and the card's "+N"
-   chip so the chip always matches the pills beside it: one fixed height, a
+/* The session pill's look (#200), shared by `SessionPill` and the card's
+   `AgentPill`: one fixed height, a
    hairline outline, the low container surface and small monospace text.
    Imported unscoped by each; Vite bundles it once. */
 .ui-pill {
@@ -18,3 +18,12 @@
     line-height: var(--md-type-label-small-line-height);
     white-space: nowrap;
 }
+
+/* A state's glyph in its hue. The shape alone tells the states apart in e-ink. */
+.ui-session-mark { line-height: 1; }
+.ui-session-mark[data-state="waiting"] { color: var(--md-agent-waiting); }
+.ui-session-mark[data-state="busy"] { color: var(--md-agent-busy); }
+.ui-session-mark[data-state="shell"] { color: var(--md-agent-shell); }
+.ui-session-mark[data-state="idle"] { color: var(--md-agent-idle); }
+.ui-session-mark[data-state="idle"][data-recent] { color: var(--md-on-surface); }
+.ui-session-mark[data-state="error"] { color: var(--md-agent-error); }

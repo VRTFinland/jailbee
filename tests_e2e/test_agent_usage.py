@@ -62,7 +62,7 @@ def test_timeline_is_a_details_field_and_not_on_the_card(
         panel.get_by_text("Agent timeline samples").click()
         expect(panel.get_by_role("table", name="Agent timeline history")).to_contain_text("Waiting")
         page.goto(f"{server.url}/#/")
-        # Nothing fills the footer here; the empty space still opens the view.
+        # Nothing fills the footer here; the empty space still acts as the card.
         footer_box = card.get_by_role("group", name="Card indicators").bounding_box()
         assert footer_box
         x, y = (
@@ -70,8 +70,8 @@ def test_timeline_is_a_details_field_and_not_on_the_card(
             footer_box["y"] + footer_box["height"] / 2,
         )
         page.touchscreen.tap(x, y) if touch else page.mouse.click(x, y)
-        expect(page).to_have_url(f"{server.url}/#/containers/work-main")
-        expect(page.get_by_role("table", name="Agent timeline history")).not_to_be_visible()
+        expect(page.get_by_role("dialog", name=re.compile("^main · "))).to_be_visible()
+        expect(page.get_by_role("table", name="Agent timeline history")).to_have_count(0)
     finally:
         context.close()
 
@@ -123,11 +123,11 @@ def test_shell_timeline_matches_card_mark(
             previous_seq = json.loads(received.value)["view"]["seq"]
             if theme == "eink" or profile == "eink":
                 page.get_by_role("button", name="Refresh", exact=True).click()
-            expect(page.locator('[data-container="work-main"] .session-pill')).to_have_attribute(
-                "data-state", "shell"
-            )
+            expect(
+                page.locator('[data-container="work-main"] [data-agent-pill] [data-state]')
+            ).to_have_attribute("data-state", "shell")
         card = page.locator('[data-container="work-main"]')
-        mark = card.locator('.session-pill[data-state="shell"] .session-pill-glyph')
+        mark = card.locator('[data-agent-pill] [data-state="shell"]')
         mark_color = mark.evaluate("el => getComputedStyle(el).color")
         page.get_by_role("link", name="main", exact=True).click()
         page.get_by_role("button", name=re.compile(r"^Details")).click()

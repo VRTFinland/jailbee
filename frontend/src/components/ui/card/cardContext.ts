@@ -1,6 +1,7 @@
-import {computed, inject, provide, type ComputedRef, type InjectionKey} from "vue"
+import {computed, inject, provide, type ComputedRef, type InjectionKey, type Ref} from "vue"
 import type {RouteLocationRaw} from "vue-router"
-import type {ContainerCardData, ContainerRow, QuickAction, QuickKey} from "../../../protocol"
+import type {CardSession, ContainerCardData, ContainerRow, QuickAction, QuickKey} from "../../../protocol"
+import type {CardDestination} from "./cardSessions"
 
 /**
  * What every region of one container card shares. The shell provides it; a
@@ -16,6 +17,13 @@ export interface CardScope {
     containerRoute: ComputedRef<RouteLocationRaw>
     /** Work in progress in words ("Creating · cloning"), empty when there is none. */
     workLabel: ComputedRef<string>
+    /** The live sessions, most urgent first over all agents. */
+    sessions: ComputedRef<CardSession[]>
+    /** Where the card's surface leads, and its agent pill with it. */
+    destination: ComputedRef<CardDestination>
+    chooserOpen: Ref<boolean>
+    /** The agent pill's element: the chooser opens from it and returns focus to it. */
+    agentPill: Ref<HTMLElement | undefined>
     /** The server's direct action for a part of the card; absent when it does not apply. */
     quick: (key: QuickKey) => QuickAction | undefined
     /** Run or open that action. Nothing happens when the server has withdrawn it. */

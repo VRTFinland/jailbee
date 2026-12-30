@@ -164,8 +164,8 @@ and a repository `app` does not list `app-api`'s sessions.
 Container cards look the same everywhere: on the front page, the container page
 and its children, in list details, above a container's menu and in the session
 reader. The header holds the container's phase, name (with an orchestrator icon,
-or a child icon when the child's orchestrator is not listed), session pills with
-their activity age, and the menu. Below it, three columns show access (optional mounts, network mode, extra
+or a child icon when the child's orchestrator is not listed), one agent pill, and
+the menu. Below it, three columns show access (optional mounts, network mode, extra
 egress), Git (commits against the sync target, then committed and uncommitted
 changes) and usage (context, CPU, memory). The footer has places for the pull
 request, a conflict, a failed job, children, unread inbox messages and
@@ -212,7 +212,7 @@ themselves after a moment, and CPU and memory preview that metric's history a
 little later. Keyboard focus shows the same without the wait and Escape closes
 it. On a touch screen, long-press a part to inspect it without opening it.
 Click, tap or press Enter to go straight to a part's own page, such as the
-container's resource history; everywhere else the card opens the container.
+container's resource history; everywhere else the card opens its agent session.
 The smaller status ring keeps a full-size touch target. The sync slot
 matches the terminal dashboard's SYNC column: an icon naming the
 [sync target](git-bridge.md#sync-target) (host branch, orchestrator, PR head) and
@@ -237,10 +237,9 @@ output. Card bodies stay neutral;
 state and metric indicators carry the colour. Cards no longer repeat the terminal dashboard's column
 headers and cells. A card keeps the same size whatever data it has, so cards do
 not jump as data arrives. Every user sees the same card:
-its fields and sync target are not configurable. CPU and memory open resource history. Actionable parts highlight on hover or keyboard focus. Hovering over a card does not open a detail panel. A part without an action explains itself but does not highlight, and clicking it opens the container. Container phase chips are icon-only, with their state in the
+its fields and sync target are not configurable. CPU and memory open resource history. Actionable parts highlight on hover or keyboard focus. Hovering over a card does not open a detail panel. A part without an action explains itself but does not highlight, and clicking it does what the card's surface does. Container phase chips are icon-only, with their state in the
 accessible name and hover or touch-long-press tooltip. E-ink distinguishes states
-by shape rather than colour. An overflowing state strip scrolls sideways with an
-edge fade; session pills still fold into +N. Running containers precede stopped
+by shape rather than colour. Running containers precede stopped
 ones inside each repository and orchestrator family in both dashboards; a family
 is placed by its orchestrator's state.
 
@@ -249,8 +248,32 @@ wide layouts use two card columns. These summaries count containers, not session
 The summaries use waiting-first precedence: waiting for the user,
 error, working, shell, then idle.
 
-Click a card body or name to open the container view directly on desktop
-and touch devices. Nothing opens on hover. The card layout has no details pane:
+Click a card's name to open the container view. Click its surface or its agent
+pill to open the agent's session, which are one and the same action:
+
+- One live session opens its transcript.
+- Several open a chooser that lists every session with its state, how long the
+  state has lasted, its title, its agent and its model, most urgent first. **Session
+  history** at its end leads to the repository's ended sessions.
+- None leaves a dim, empty pill, and the surface opens the container view.
+
+For one session the pill shows how long its state has lasted, over a short name
+of the model that last answered: `Opus`, or the LiteLLM route, with JailBee's own
+route names shortened (`sol-high` as `sol-h`). `?` means the model or its route
+is not known. Rest the pointer on the pill for the session's title, its last
+activity, the state of its prompt cache and the full model id. When the model id
+names only a tier, the route is marked as the profile's *current mapping*: it is
+read from today's configuration and does not prove which model answered.
+
+A session that has not reported its id, or is live in several containers, is
+never guessed at: the chooser opens instead and says why the session cannot be
+opened. A session that ends while the chooser is open stays in it, marked as
+ended, so no row moves under the pointer. With several sessions the pill shows
+the marks of the three most urgent and the number of the rest. Transcripts and
+the name are ordinary links, so a modified or middle click opens them in a new
+tab. While cards are being selected, a click only selects.
+
+Nothing opens on hover. The card layout has no details pane:
 the docked pane belongs to the table. The cursor and keys work on cards as in
 the table: `j`/`k` or the arrows move between cards and repository headings,
 Enter opens the focused card's or heading's menu, a menu letter is Enter plus
@@ -260,9 +283,7 @@ are keyboard- and touch-operable, with hover/focus feedback and an action toolti
 the card body highlight dims while a part is active. An action that is refused now
 says why; one that does not apply has no affordance. The address is `#/containers/<container>`; reload and shared links
 open the same view, and browser Back returns to the list.
-Clicking a session pill opens that agent session; when some pills are folded into
-"+N", clicking "+N" offers a picker of the folded sessions. On a phone, or a card
-narrower than about 300 px, only the most urgent pill stays beside "+N". The
+The
 three-dot menu, right-click and long-press work as before.
 The host bar's load and memory segments open ranked popovers on click, tap, Enter or Space, showing their summaries and up to five running containers by CPU or memory respectively; unknown readings are omitted. Select a row to open its container. Hover or focus shows a text tip only; moving the pointer away does not close an open popover. Activate the segment again, click outside, press Escape or move focus out to close it. The host bar is one tab stop: Left/Right and Home/End move between segments, and Tab moves into popover links; Escape from a link returns focus to the segment. Swap is not clickable and shows only a used/size tooltip, as pool and root also show text tips rather than rankings.
 
@@ -1969,10 +1990,11 @@ control while retaining its browser-local preference. These settings change live
 
 The per-device **Container card in conversations** switch is on by default. The
 card floats at the top right of the transcript, including at Full width. Click
-its background or the three-dot button to open container actions; links and
-other controls still work independently. Use **Minimize card** or **Expand card**
+its surface or agent pill to choose another of the container's sessions, with
+the current one marked; the name opens the container and the three-dot button
+its actions. Use **Minimize card** or **Expand card**
 in that menu to change its size. The minimized card shows a container icon and
-menu only. Drag the background or the minimized card's icon to
+menu only. Drag the card by any part except its menu buttons, or the minimized card's icon to
 move it; on touchscreens, hold briefly before dragging. It snaps near edges
 and corners. **Reset card position** in the card menu returns it to the upper
 right. Phones start minimized; the browser remembers placement and collapse state
@@ -2273,7 +2295,7 @@ tooltip and the container details; routes still use that full identity. The
 container menu's **Sessions** view has the key `e`. The web repository menu's
 **Remove repo…** runs `jailbee repo rm` through the same action runner and prompt
 channel as the terminal dashboard, retaining the command's confirmation and
-refusals. Cards retain their PR and session links, direct-action card
+refusals. Cards retain their PR link and agent sessions, direct-action card
 parts, and a three-dot menu with the same container actions as the container view;
 following a link or choosing a command closes the enclosing popup. The container page shows its card and
 extended details inline. In a transcript, the title tooltip shows the agent,

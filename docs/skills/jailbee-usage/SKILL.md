@@ -1165,7 +1165,7 @@ fine-pointer devices; touch users choose when to open the keyboard. Interface sc
 is a browser-only preference; no YAML setting is
 needed. Quick settings exposes a dark/light toggle (hidden under e-ink) and scale controls. A per-device
 Text width sets the transcript, composer, answer panel and file Markdown width (50–120 characters or Full width); source code stays full-width. The reader's Horizontal position setting moves the transcript, composer and answer panel together without changing their width. It is disabled at Full width.
-The container card is on by default, including at Full width. It starts expanded on larger screens and minimized on phones. Both forms have a container action menu with **Minimize card** or **Expand card**; the minimized card shows only a container icon and menu. Move the card by dragging its non-interactive surface; **Reset card position** returns it to the upper right. Idle opacity defaults to 85%; settings can change it or turn the card off entirely; the title bar then provides the container menu. E-ink mode enables the monochrome theme and e-ink profile together, disables card dimming and restores the previous theme when turned off.
+The container card is on by default, including at Full width. It starts expanded on larger screens and minimized on phones. Both forms have a container action menu with **Minimize card** or **Expand card**; the minimized card shows only a container icon and menu. Its surface chooses among the container's sessions. Move the card by dragging any part but its menu buttons; **Reset card position** returns it to the upper right. Idle opacity defaults to 85%; settings can change it or turn the card off entirely; the title bar then provides the container menu. E-ink mode enables the monochrome theme and e-ink profile together, disables card dimming and restores the previous theme when turned off.
 The sheet and message field share the card but are mutually exclusive modes.
 Hiding the card or switching modes preserves answers and the message draft.
 Both composer modes have one collapse-content **Hide composer** control. The first
@@ -1241,7 +1241,7 @@ selection and folded repositories. In the list, a plain row click moves the curs
 The details pane docks beside the table from 600 px after interface scaling,
 when both surfaces fit. Otherwise **Expand details** opens a drawer. Pane visibility and width are remembered per
 device. Double-click a row to open the container.
-For container cards (hover, focus or long-press a part to inspect it; click or tap opens it), direct card navigation to the container view, shared details panel
+For container cards (hover, focus or long-press a part to inspect it; click or tap opens it), agent sessions from the card's surface and pill, the container view from its name, shared details panel
 settings (cards themselves are not configurable), and Claude
 context meters, agent timelines and token totals/rate plots, read the
 [web dashboard reference](references/commands.md#web-dashboard). Cards show
@@ -1272,7 +1272,7 @@ actions, then all repositories (current marked). The title bar's container
 button opens the shared actions with a compact summary. The container breadcrumb
 shows its current container's row, any Orchestrator or Child containers section, then Other
 containers without repeats. Select a row for its action submenu; its pinned
-card opens the container view when its body is selected, while its actionable parts
+card opens the container view from its name and the agent session (or a chooser) from its body; its actionable parts
 act directly. The first action is focused on entry; Up reaches the card's main link,
 and Enter opens it. Menus open on click; hover only highlights. Up/Down move between rows,
 Right enters a submenu, Left or Escape goes back, and Escape at the root or an

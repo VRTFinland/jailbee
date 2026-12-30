@@ -6,7 +6,7 @@ import ListRow from "../ListRow.vue"
 import SessionPill from "../SessionPill.vue"
 import Spinner from "../Spinner.vue"
 import StatusChip from "../StatusChip.vue"
-import {sessionsTooltip} from "../pillFit"
+import {sessionsTooltip} from "../sessionLabel"
 import {containerStatus, sortSessions} from "../status"
 
 /** A container as one menu item: a single button that opens its submenu. */

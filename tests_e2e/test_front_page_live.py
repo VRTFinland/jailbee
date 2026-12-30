@@ -416,7 +416,7 @@ def test_waiting_card_uses_the_attention_surface_colour(server: E2EServer, logge
     row = logged_in.get_by_role("listitem").filter(
         has=logged_in.get_by_role("link", name="main", exact=True)
     )
-    expect(row.locator(".session-pill")).to_have_attribute("data-state", "waiting")
+    expect(row.locator("[data-agent-pill] [data-state]")).to_have_attribute("data-state", "waiting")
     assert row.evaluate("el => getComputedStyle(el).backgroundColor") == row.evaluate(
         "el => { const s = getComputedStyle(el); const probe = document.createElement('span'); "
         "probe.style.backgroundColor = s.getPropertyValue('--md-surface-container-lowest'); "
@@ -459,10 +459,10 @@ def test_title_row_stays_on_one_line_with_a_long_name_cut_short(
     expect(label.locator("span").last).to_have_text(name[-7:])
     title = link.bounding_box()
     menu = row.get_by_role("button", name=re.compile("^Actions for")).bounding_box()
-    pill = row.locator(".session-pill").first.bounding_box()
+    pill = row.locator("[data-agent-pill]").bounding_box()
     box = row.bounding_box()
     assert title and menu and pill and box
-    # Name, first pill and menu share one line, inside the card.
+    # Name, agent pill and menu share one line, inside the card.
     centre = title["y"] + title["height"] / 2
     for other in (menu, pill):
         assert abs(other["y"] + other["height"] / 2 - centre) < pill["height"] / 2, (other, title)
@@ -471,10 +471,6 @@ def test_title_row_stays_on_one_line_with_a_long_name_cut_short(
     # The name keeps at least half the row's width for itself.
     trailing = row.locator(".header-end").bounding_box()
     assert trailing and trailing["width"] <= box["width"] / 2
-    heights = row.locator(".session-pill").evaluate_all(
-        "els => els.map(el => el.getBoundingClientRect().height)"
-    )
-    assert len(set(heights)) == 1, heights
     metrics = row.get_by_role("group", name="Usage", exact=True).bounding_box()
     assert metrics and title["y"] + title["height"] <= metrics["y"]
     assert logged_in.evaluate("document.documentElement.scrollWidth <= innerWidth")

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import {computed, inject, ref} from "vue"
+import {computed, inject, ref, shallowRef} from "vue"
+import {routeLocationKey} from "vue-router"
 import type {ContainerRow, QuickKey} from "../../protocol"
 import {containerProgress, useDashboard} from "../../dashboard"
 import {useContextActions} from "../../composables/contextActions"
@@ -12,9 +13,11 @@ import CardGit from "./card/CardGit.vue"
 import CardHeader from "./card/CardHeader.vue"
 import CardMenuRow from "./card/CardMenuRow.vue"
 import CardUsage from "./card/CardUsage.vue"
+import SessionChooser from "./SessionChooser.vue"
 import {provideCard} from "./card/cardContext"
+import {cardDestination, sessionKeys} from "./card/cardSessions"
 import type {MenuItem} from "./menuTree"
-import {agentStatus} from "./status"
+import {agentStatus, sortSessions} from "./status"
 
 /**
  * One container. This shell owns the card's size, its grid and what happens to
@@ -34,7 +37,7 @@ const props = defineProps<{row: ContainerRow; context?: boolean
     breadcrumb?: boolean; current?: boolean; expanded?: boolean
     /** A ranking row with one metric instead of the full card. */
     density?: "row"; metric?: "cpu" | "memory"; metricScale?: number
-    /** The session reader's floating card: its body opens the menu. */
+    /** The session reader's floating card: its body always opens the session chooser. */
     reader?: boolean; resetPosition?: () => void; cardSizeAction?: {item: MenuItem; run: () => void}}>()
 const emit = defineEmits<{select: [gesture: RowSelectionGesture]; navigate: []; open: [event: MouseEvent]}>()
 const menuOpen = defineModel<boolean>("menuOpen", {default: false})
@@ -48,27 +51,50 @@ const actionOpen = computed({
 })
 function contextMenu(event: MouseEvent) {
     if (!props.reader) gestures.contextMenu(event)
-    else if (!props.hideActions && !(event.target as Element).closest("a")) {
+    else if (!props.hideActions && !(event.target as Element).closest("a:not([data-card-surface])")) {
         event.preventDefault()
         actionOpen.value = true
     }
 }
 const containerRoute = computed(() => ({name: "container", params: {name: props.row.name}}))
-const surface = ref<{$el: HTMLElement} | null>(null)
-/** What the card's body does: open the container, or the menu in the reader. Later destinations belong here. */
-function activateSurface(event: MouseEvent) {
-    if (props.reader) { if (!props.hideActions) actionOpen.value = true }
-    else {
-        const {ctrlKey, metaKey, shiftKey, altKey} = event
-        surface.value?.$el.dispatchEvent(new MouseEvent("click", {bubbles: true, cancelable: true, ctrlKey, metaKey, shiftKey, altKey}))
-    }
+const sessions = computed(() => sortSessions(props.row.card?.sessions ?? []))
+const destination = computed(() => cardDestination(sessions.value, props.prefix, containerRoute.value, !!props.reader))
+const chooserOpen = ref(false)
+const agentPill = shallowRef<HTMLElement>()
+// Absent in a standalone mount without a router.
+const route = inject(routeLocationKey, undefined)
+/** The session whose transcript the page shows, when it is one of this card's. */
+const currentSession = computed(() => {
+    const {prefix, agent, sessionId} = route?.params ?? {}
+    const index = prefix === props.prefix ? sessions.value.findIndex(session => session.agent === agent && session.session_id === sessionId) : -1
+    return index < 0 ? undefined : sessionKeys(sessions.value)[index]
+})
+
+const surface = ref<{$el: HTMLElement} | HTMLElement | null>(null)
+const surfaceElement = () => surface.value instanceof HTMLElement ? surface.value : surface.value?.$el
+/** Where the card led when the pointer went down. */
+let pressed: string | undefined
+function pointerDown(event: PointerEvent) {
+    pressed = destination.value.key
+    beginPress(event)
 }
 function clickCard(event: MouseEvent) {
+    const from = pressed
+    pressed = undefined
     if (selectClick(event)) return
     const control = (event.target as Element).closest("a, button, input, select, textarea, summary, label, [tabindex]")
-    if (control && control === surface.value?.$el) emit("navigate")
+    const onSurface = !!control && control === surfaceElement()
     // A cell that only explains itself leaves the click to the card, so it is no dead spot.
-    else if (control?.matches("span[data-card-target]") || (props.reader && !(event.currentTarget as Element).contains(control))) activateSurface(event)
+    const inert = !!control?.matches("span[data-card-target]")
+    if (!onSurface && !inert && control !== agentPill.value) return
+    // Sessions came or went between press and release: this click meant another place. A key has no press.
+    if (event.detail && from !== undefined && from !== destination.value.key) {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+    } else if (inert) {
+        const {ctrlKey, metaKey, shiftKey, altKey} = event
+        surfaceElement()?.dispatchEvent(new MouseEvent("click", {bubbles: true, cancelable: true, ctrlKey, metaKey, shiftKey, altKey}))
+    } else if (onSurface && destination.value.to) emit("navigate")
 }
 
 const ownPartActions = useContextActions()
@@ -81,6 +107,10 @@ provideCard(() => props.row, {
     prefix: computed(() => props.prefix),
     containerRoute,
     workLabel,
+    sessions,
+    destination,
+    chooserOpen,
+    agentPill,
     quick,
     openQuick(key) {
         const item = quick(key)
@@ -98,8 +128,10 @@ provideCard(() => props.row, {
     <li v-else class="row card list-row ui-state-layer ui-card-targets" :class="{nested: row.depth > 0, orchestrator: row.orchestrator, compact, ineligible, reader, selected}"
         :aria-disabled="ineligible || undefined" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
         :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
-        @click.capture="clickCard" @pointerdown.capture="beginPress" @pointermove="movePress" @pointerup="cancelPress" @pointercancel="cancelPress" @pointerleave="cancelPress" @contextmenu="contextMenu">
-        <router-link v-if="!reader" ref="surface" :to="containerRoute" class="card-surface list-row-link" tabindex="-1" aria-hidden="true" @mousedown.prevent />
+        @click.capture="clickCard" @pointerdown.capture="pointerDown" @pointermove="movePress" @pointerup="cancelPress" @pointercancel="cancelPress" @pointerleave="cancelPress" @contextmenu="contextMenu">
+        <!-- Another destination is another element, so a native click cannot follow a link that changed under it. -->
+        <router-link v-if="destination.to" ref="surface" :key="destination.key" :to="destination.to" class="card-surface list-row-link" data-card-surface tabindex="-1" aria-hidden="true" @mousedown.prevent />
+        <button v-else ref="surface" key="chooser" type="button" class="card-surface list-row-link" data-card-surface tabindex="-1" aria-hidden="true" @mousedown.prevent @click="chooserOpen = true"></button>
         <CardHeader class="card-header" v-model:menu-open="actionOpen" :selecting="selecting" :selected="selected" :child-marker="childMarker" :compact="compact" :reader="reader" :hide-actions="hideActions"
             :reset-position="resetPosition" :card-size-action="cardSizeAction">
             <template #controls><slot name="controls" /></template>
@@ -110,6 +142,7 @@ provideCard(() => props.row, {
             <CardUsage class="card-column" />
         </div>
         <CardFooter class="card-footer" />
+        <SessionChooser v-model:open="chooserOpen" :sessions="sessions" :name="row.short_name" :prefix="prefix" :current="currentSession" :anchor="agentPill" @navigate="emit('navigate')" />
         <ContextActionViews v-if="partActions === ownPartActions" :actions="ownPartActions" />
         <slot />
     </li>
@@ -126,7 +159,7 @@ provideCard(() => props.row, {
     --card-footer-row: var(--md-container-card-footer);
     box-sizing: border-box;
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) min(47%, var(--md-layout-card-max));
+    grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-rows: var(--card-header) auto;
     column-gap: var(--md-space-4);
     width: var(--md-container-card-width);
@@ -192,8 +225,9 @@ provideCard(() => props.row, {
         padding-block: var(--md-container-card-touch-inset);
     }
 }
-/* The body's link lies under the cells; what is not a cell leads to it. */
+/* The body's link or button lies under the cells; what is not a cell leads to it. */
 .card-surface { grid-area: auto; position: absolute; inset: 0; border-radius: inherit; }
+button.card-surface { width: 100%; height: 100%; margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer; }
 .card[data-keyboard-focus]:focus { outline: var(--md-focus-ring-width) solid var(--md-primary); outline-offset: var(--md-focus-ring-offset); }
 /* Only the active part lights up, not the card around it. */
 .card:has([data-interactive]:is(:hover, :focus-visible))::before { opacity: 0; }

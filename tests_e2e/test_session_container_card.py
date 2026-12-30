@@ -144,13 +144,7 @@ def test_card_menu_executes_for_the_current_container(
     expect(
         page.locator("header").get_by_role("button", name=re.compile("^Container actions"))
     ).to_have_count(0)
-    if expanded:
-        # Activate non-interactive space on the card, not the title or menu button.
-        box = card.bounding_box()
-        assert box
-        card.click(position={"x": box["width"] - 14, "y": box["height"] - 8})
-    else:
-        trigger.click()
+    trigger.click()
     menu = page.get_by_role("menu", name=re.compile("^Actions for "))
     expect(menu).to_be_visible(timeout=5000)
     menu.get_by_role("menuitem", name="Lifecycle", exact=True).press("Enter")
@@ -199,20 +193,21 @@ def test_drag_snaps_and_reset_from_the_keyboard_is_local(
     assert start
     url = page.url
     menu = page.get_by_role("menu", name=re.compile("^Actions for "))
-    # The surface still opens the menu after movements below the drag threshold.
+    chooser = page.get_by_role("dialog", name="work-1 · 1 live")
+    # The surface still opens the chooser after movements below the drag threshold.
     page.mouse.move(start["x"] + 6, start["y"] + 8)
     page.mouse.down()
-    page.mouse.move(start["x"] + 8, start["y"] + 9)
+    page.mouse.move(start["x"] + 5, start["y"] + 10)
     page.mouse.up()
-    expect(menu).to_be_visible()
+    expect(chooser.get_by_role("listitem").first).to_contain_text("Current")
     page.keyboard.press("Escape")
-    expect(menu).to_have_count(0)
+    expect(chooser).to_have_count(0)
 
     page.mouse.move(start["x"] + 6, start["y"] + 8)
     page.mouse.down()
     page.mouse.move(24, start["y"] + 20, steps=8)
     page.mouse.up()
-    expect(menu).to_have_count(0)
+    expect(chooser).to_have_count(0)
     moved = card.bounding_box()
     assert moved and moved["x"] < 20 and abs(moved["y"] - start["y"]) < 1
     assert page.url == url
@@ -239,17 +234,22 @@ def test_drag_snaps_and_reset_from_the_keyboard_is_local(
     assert card.bounding_box() == start
 
 
+@pytest.mark.parametrize("part", ["CPU", "agents", "name"])
 def test_dragging_a_part_of_the_card_moves_the_card_and_opens_nothing(
-    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path, part: str
 ) -> None:
     open_with_container(page, make_server, tmp_path, width=900)
     card = page.locator(CARD)
-    cpu = card.get_by_role("link", name=re.compile("^CPU"))
-    expect(cpu).to_be_visible()
-    start, part = card.bounding_box(), cpu.bounding_box()
-    assert start and part
+    handle = {
+        "CPU": card.get_by_role("link", name=re.compile("^CPU")),
+        "agents": card.get_by_role("button", name=re.compile("^claude: working")),
+        "name": card.get_by_role("link", name="work-1", exact=True),
+    }[part]
+    expect(handle).to_be_visible()
+    start, box = card.bounding_box(), handle.bounding_box()
+    assert start and box
     url = page.url
-    x, y = part["x"] + part["width"] / 2, part["y"] + part["height"] / 2
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
     page.mouse.move(x, y)
     page.mouse.down()
     page.mouse.move(x - 150, y + 100, steps=8)
@@ -260,6 +260,28 @@ def test_dragging_a_part_of_the_card_moves_the_card_and_opens_nothing(
     )
     assert page.url == url
     expect(page.get_by_role("menu")).to_have_count(0)
+    expect(page.get_by_role("dialog")).to_have_count(0)
+
+
+def test_a_session_change_during_a_drag_neither_stops_nor_opens_anything(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
+) -> None:
+    server = open_with_container(page, make_server, tmp_path, width=900)
+    card = page.locator(CARD)
+    start = card.bounding_box()
+    assert start
+    url = page.url
+    page.mouse.move(start["x"] + 6, start["y"] + 8)
+    page.mouse.down()
+    # The surface turns from the chooser into a link to the container under the pointer.
+    server.push(snapshot_of(repo_group("work", container("work-1"))))
+    expect(card.get_by_role("img", name="No live session")).to_be_visible()
+    page.mouse.move(start["x"] - 144, start["y"] + 108, steps=8)
+    page.mouse.up()
+    moved = card.bounding_box()
+    assert moved and abs(moved["x"] - start["x"] + 150) < 2
+    assert abs(moved["y"] - start["y"] - 100) < 2
+    assert page.url == url
 
 
 def test_wheeling_over_the_minimized_card_interrupts_transcript_follow(

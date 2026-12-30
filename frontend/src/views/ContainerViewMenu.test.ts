@@ -78,7 +78,7 @@ describe("the container page title bar menus", () => {
         expect(card).not.toBeNull()
         expect(buttons(popup).map(menuLabel)).not.toContain("Git")
         const user = userEvent.setup()
-        await user.click(getByRole(card, "button", {name: "one"}))
+        await user.click(getByRole(card, "button", {name: "1"}))
         await user.click(getByRole(popup, "button", {name: "Git"}))
         await user.click(getByRole(popup, "button", {name: "Send commits"}))
         expect(send).toHaveBeenCalledWith(expect.objectContaining({type: "run_menu_item", item_id: "pull-id"}))

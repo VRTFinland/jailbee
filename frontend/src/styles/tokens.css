@@ -44,6 +44,10 @@
     --md-container-card-column-inset: min(var(--md-space-4), 1.6cqi);
     /* The latest session's title in the footer's free span. */
     --md-container-card-label: min(calc(0.6875rem / 0.9), 4.9cqi);
+    --md-container-card-agent: calc(5.8125rem / 0.9);
+    --md-container-card-pill-min: calc(4rem / 0.9);
+    --md-container-card-state-age: calc(0.6875rem / 0.9);
+    --md-container-card-model: calc(0.5625rem / 0.9);
     --md-layout-list-table-min: calc(var(--md-target-min) * 7);
     --md-layout-list-table-compact-min: calc(var(--md-target-min) * 6);
     /* Under a bottom details pane the table keeps a header and five rows; the pane keeps its own minimum. */

@@ -167,7 +167,7 @@ def _busy_card(server: E2EServer, page: Page) -> Locator:
     return card
 
 
-CELLS = "[data-card-target]:not([data-folded], [data-folded] *)"
+CELLS = "[data-card-target]"
 
 
 def test_a_real_card_has_no_dead_cells_and_lights_only_the_active_one(
@@ -195,7 +195,7 @@ def test_a_real_card_has_no_dead_cells_and_lights_only_the_active_one(
         }}).map(target => target.getAttribute('aria-label'))"""
     )
     assert misses == []
-    # Between the cells the card's own link takes the pointer: nowhere is dead.
+    # Between the cells the card's own surface takes the pointer: nowhere is dead.
     stray = card.evaluate(
         """el => {
             const r = el.getBoundingClientRect(), stray = [];
@@ -224,7 +224,7 @@ def test_a_real_card_has_no_dead_cells_and_lights_only_the_active_one(
     assert card.evaluate(boxes) == before
 
 
-def test_the_card_body_explains_nothing_and_opens_the_container(
+def test_the_card_body_explains_nothing_and_opens_the_session_chooser(
     server: E2EServer, logged_in: Page
 ) -> None:
     page = logged_in
@@ -236,7 +236,7 @@ def test_the_card_body_explains_nothing_and_opens_the_container(
     expect(page.get_by_role("tooltip")).to_have_count(0)
     page.mouse.down()
     page.mouse.up()
-    expect(page).to_have_url(f"{server.url}/#/containers/work-main")
+    expect(page.get_by_role("dialog", name="main · 2 live")).to_be_visible()
 
 
 def test_keyboard_reaches_every_part_and_escape_returns_to_it(

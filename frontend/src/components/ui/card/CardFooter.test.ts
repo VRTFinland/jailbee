@@ -1,7 +1,7 @@
 // The footer's reserved places and the operation in the phase's place.
 import {flushPromises, mount} from "@vue/test-utils"
 import {afterEach, describe, expect, it, vi} from "vitest"
-import {computed, defineComponent, h} from "vue"
+import {computed, defineComponent, h, ref} from "vue"
 import type {ContainerCardData, ContainerRow, QuickAction} from "../../../protocol"
 import {type ContainerOverrides} from "../../../test-builders"
 import vocabulary from "../status-vocabulary.json"
@@ -162,7 +162,8 @@ describe("Reserved places", () => {
         const title = vi.fn((props: {span: {first: string}}) => h("i", props.span.first))
         const row = cardRow({card: {pr: {number: 1, state: "open"}}})
         const Host = defineComponent(() => {
-            provideCard(() => row, {prefix: computed(() => "alpha"), containerRoute: computed(() => "/"), workLabel: computed(() => ""), quick: (): QuickAction | undefined => undefined, openQuick() {}, navigated() {}})
+            provideCard(() => row, {prefix: computed(() => "alpha"), containerRoute: computed(() => "/"), workLabel: computed(() => ""),
+                sessions: computed(() => []), destination: computed(() => ({kind: "chooser" as const, key: "chooser"})), chooserOpen: ref(false), agentPill: ref(), quick: (): QuickAction | undefined => undefined, openQuick() {}, navigated() {}})
             return () => h(CardFooter, null, {title})
         })
         const wrapper = mount(Host)

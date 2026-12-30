@@ -13,7 +13,7 @@ import ChildCountPill from './ChildCountPill.vue'
 import InboxBadge from './InboxBadge.vue'
 import ExceptionLinks from './ExceptionLinks.vue'
 import {agentStatus, containerStatus, sortSessions} from './status'
-import {sessionLabel} from './pillFit'
+import {sessionLabel} from './sessionLabel'
 
 function dotLabel(session: ContainerCardData['sessions'][number]) {
     const usage = session.context

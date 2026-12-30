@@ -55,7 +55,7 @@ it("marks selected cards and shows empty circles only while selecting", async ()
     expect(card.get('[data-selection-mark]').attributes('data-selection-mark')).toBe('checked')
     expect(card.get('[data-selection-mark]').text()).toContain('✓')
     expect(card.classes()).toContain('selected')
-    await card.get('a.list-row-link').trigger('click')
+    await card.get('[data-card-surface]').trigger('click')
     expect(card.emitted('select')).toHaveLength(1)
     card.unmount()
 })
@@ -242,7 +242,7 @@ describe("ContainerCard navigation", () => {
     it("navigates directly to the container view without a side panel or card details request", async () => {
         const {dashboard, detailsRequests} = liveDashboard()
         const {card, router} = await mountAt('/', {dashboard})
-        await card.get('a.list-row-link').trigger('click')
+        await card.get('[data-card-name]').trigger('click')
         await flushPromises()
         expect(router.currentRoute.value.name).toBe('container')
         expect(router.currentRoute.value.params).toEqual({name: 'alpha'})
@@ -258,7 +258,7 @@ describe("ContainerCard navigation", () => {
         card.unmount()
     })
     it("opens the container from a plain status chip", async () => {
-        const {card, router} = await mountAt('/', {value: {...row, state: 'Stopped'}})
+        const {card, router} = await mountAt('/', {value: {...row, state: 'Stopped', card: {...row.card!, sessions: []}}})
         await card.get('[aria-label="Stopped"i]').trigger('click')
         await flushPromises()
         expect(router.currentRoute.value.name).toBe('container')
@@ -268,46 +268,11 @@ describe("ContainerCard navigation", () => {
     it("does not navigate for a click that selects", async () => {
         const {card, router} = await mountAt('/')
         await card.setProps({selectionEnabled: true, selecting: true})
-        await card.get('a.list-row-link').trigger('click')
+        await card.get('[data-card-surface]').trigger('click')
         await flushPromises()
         expect(router.currentRoute.value.path).toBe('/')
         expect(card.emitted('select')).toHaveLength(1)
         card.unmount()
-    })
-})
-
-describe("ContainerCard session links", () => {
-    const linked: ContainerRow = {...row, card: {...row.card!, sessions: [
-        {agent: "claude", state: "waiting", activity_age_seconds: 300, session_id: "s-wait"},
-        {agent: "claude", state: "busy", activity_age_seconds: 10, session_id: "s-busy"},
-        {agent: "claude", state: "idle", activity_age_seconds: 20},
-    ]}}
-    async function mountCard(prefix?: string) {
-        const router = stubRouter()
-        await router.push('/')
-        await router.isReady()
-        const card = mount(ContainerCard, {props: {row: linked, prefix}, attachTo: document.body, global: {plugins: [router]}})
-        await flushPromises()
-        return {card, router}
-    }
-    it("opens a pill's session on click, not the container view", async () => {
-        const {card, router} = await mountCard("work")
-        const link = card.findAll('a').find(a => a.find('.session-pill[data-state="busy"]').exists())!
-        await link.trigger('click')
-        await flushPromises()
-        expect(router.currentRoute.value.name).toBe('session')
-        expect(router.currentRoute.value.params).toEqual({prefix: 'work', agent: 'claude', sessionId: 's-busy'})
-        expect(router.currentRoute.value.query.details).toBeUndefined()
-        card.unmount()
-    })
-    it("leaves a pill without a session id, or a card without a repository, unlinked", async () => {
-        const {card} = await mountCard("work")
-        expect(card.findAll('a:has(.session-pill)')).toHaveLength(2)
-        card.unmount()
-        const bare = await mountCard()
-        expect(bare.card.findAll('a:has(.session-pill)')).toHaveLength(0)
-        expect(bare.card.findAll('.session-pill')).toHaveLength(3)
-        bare.card.unmount()
     })
 })
 
@@ -321,10 +286,10 @@ it('compact running card retains an inert running status even without sessions',
 })
 
 it("compact card exposes its PR and session as independent links", () => {
-    const value: ContainerRow = {...row, card: {...row.card!, sessions: [{...row.card!.sessions[0], session_id: 's1'}], pr: {number: 42, state: 'open', slug: 'owner/repo'}}}
+    const value: ContainerRow = {...row, card: {...row.card!, sessions: [{...row.card!.sessions[0], session_id: 's1', identity: 'unique'}], pr: {number: 42, state: 'open', slug: 'owner/repo'}}}
     const card = mount(ContainerCard, {props: {row: value, prefix: 'work', compact: true}, global: {plugins: [stubRouter()]}})
     expect(card.get('[aria-label^="Pull request 42"]').element.tagName).toBe('A')
-    expect(card.get('a:has(.session-pill)').attributes('href')).toBe('/repos/work/sessions/one/s1')
+    expect(card.get('[data-agent-pill]').attributes('href')).toBe('/repos/work/sessions/one/s1')
     card.unmount()
 })
 
@@ -347,22 +312,21 @@ it("compact card opens the full nested action menu and emits only after a comman
     card.unmount()
 })
 
-it("compact card has no controls without a menu, a session link or a PR", () => {
+it("compact card has no controls of its own without a menu or a PR", () => {
     const card = mount(ContainerCard, {props: {row: {...row, state: 'Stopped'}, prefix: 'work', compact: true}, global: {plugins: [stubRouter()]}})
-    expect(card.findAll('button:not([data-pill-more])')).toHaveLength(0)
-    expect(card.findAll(':not([data-folded]) > .session-pill')).toHaveLength(1)
+    expect(card.findAll('button:not([data-agent-pill], [data-card-surface])')).toHaveLength(0)
     expect(card.find('[data-status="stopped"]').exists()).toBe(true)
     card.unmount()
 })
 
 describe("ContainerCard", () => {
     it.each([["waiting", "waiting for you"], ["busy", "working"], ["idle", "idle"], ["shell", "shell"], ["error:quota", "API error: quota"], ["mystery", "mystery"]])("words %s in its pill's label", (agent, label) => {
-        const card = render({...row, agent, card: {...row.card!, sessions: [{agent: 'one', state: agent, activity_age_seconds: 1}]}})
-        expect(card.get(".session-pill").attributes("aria-label")).toBe(`one: ${label}, 1s`)
+        const card = render({...row, agent, card: {...row.card!, sessions: [{agent: 'one', state: agent, activity_age_seconds: 9, state_age_seconds: 1}]}})
+        expect(card.get("[data-agent-pill]").attributes("aria-label")).toBe(`one: ${label}, 1s`)
     })
     it("describes the container link with its full name, phase and sessions", () => {
         const card = render({...row, name: "work-alpha", state: "Stopped"})
-        expect(card.get('a[aria-label="alpha"]').attributes("aria-description")).toBe("work-alpha\nstopped\none: waiting for you, 5m\ntwo: working, 10s")
+        expect(card.get('a[aria-label="alpha"]').attributes("aria-description")).toBe("work-alpha\nstopped\none: waiting for you\ntwo: working")
     })
     it("shows labelled optional facts and hides absent ones", () => {
         const empty = render(row)
@@ -399,7 +363,7 @@ describe("One standard card", () => {
             plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD as symbol]: dashboard}}})
         await flushPromises()
         const before = card.html()
-        expect(card.findAll(".session-pill").length).toBeGreaterThan(0)
+        expect(card.findAll("[data-agent-pill] [data-state]").length).toBeGreaterThan(0)
         expect(card.find('[data-status="failed"]').exists()).toBe(true)
         expect(card.find('[aria-label="Failed job"]').exists()).toBe(true)
         expect(card.get("[data-network]").text()).toBe("10m")
@@ -499,32 +463,21 @@ describe("Fixed card slots", () => {
 describe("Session pills on the title row (protocol samples)", () => {
     const sample = (page: keyof typeof samples.front_pages, name: string) =>
         (samples.front_pages[page] as {repos: {containers: ContainerRow[]}[]}).repos[0]!.containers.find(c => c.name === name)!
-    it("shows exactly one status pill for one busy session, with no duplicate status chip", () => {
+    it("shows one busy session's state and age in the agent pill, with no duplicate status chip", () => {
         const card = render(sample("agent_sessions", "work-one"))
-        const pills = card.findAll(".session-pill")
-        expect(pills).toHaveLength(1)
-        expect(pills[0]!.attributes("data-state")).toBe("busy")
-        expect(pills[0]!.text()).toBe("●1m")
+        const pill = card.get("[data-agent-pill]")
+        expect(pill.text()).toBe("1m?●")
+        expect(pill.get("[data-state]").attributes("data-state")).toBe("busy")
         expect(card.findAllComponents(StatusChip)).toHaveLength(1)
         expect(card.text()).not.toContain("working")
     })
-    it("renders one pill per session in urgency order with the terminal's glyphs; words only in labels", () => {
-        const card = render(sample("agent_sessions", "work-many"))
-        const pills = card.findAll(".session-pill")
-        expect(pills.map(p => p.get(".session-pill-glyph").text()).join("")).toBe("✖◆●◐○○")
-        expect(pills.map(p => p.get(".session-pill-age").text())).toEqual(["3m", "6m", "2m", "5m", "4m", "1h"])
-        expect(pills.map(p => p.attributes("aria-label"))).toEqual([
+    it("marks the most urgent sessions with the terminal's glyphs and keeps the words for inspection", () => {
+        const pill = render(sample("agent_sessions", "work-many")).get("[data-agent-pill]")
+        expect(pill.findAll("[data-state]").map(mark => mark.text()).join("")).toBe("✖◆●")
+        expect(pill.text()).toBe("✖◆●+3")
+        expect(pill.attributes("aria-description")!.split("\n")).toEqual([
             "claude: API error: quota, 3m", "claude: waiting for you, 6m", "claude: working, 2m",
-            "claude: shell, 5m", "claude: idle, 4m", "claude: idle, 1h"])
-        expect(pills.map(p => p.attributes("data-recent") ?? null)).toEqual([null, null, null, null, "true", null])
-        expect(card.get(".pills").text()).not.toMatch(/waiting|working|idle|shell|error/)
-    })
-    it("marks each session's cooling or cold prompt cache on its pill, nothing when warm", () => {
-        const card = render(sample("cache_sessions", "work-cache"))
-        const pills = card.findAll(".session-pill")
-        expect(pills.map(p => p.find(".session-pill-marker").exists() ? p.get(".session-pill-marker").text() : "")).toEqual(["⧗", "", "❆"])
-        expect(card.find('[aria-label="claude: waiting for you, 4m; prompt cache cooling, last model call 4m 12s ago"]').exists()).toBe(true)
-        expect(card.find('[aria-label="claude: idle, 40m; prompt cache cold, last model call 40m 0s ago"]').exists()).toBe(true)
+            "claude: shell, 5m", "claude: idle, 4m", "claude: idle, 1h", "Choose a session"])
     })
     it("always shows the phase, stopped or running, in the same place", () => {
         const stopped = render(sample("stopped_and_running", "work-main"))
@@ -557,10 +510,6 @@ describe("Session pills on the title row (protocol samples)", () => {
         expect(card.get('a[aria-label="many"]').attributes("aria-description")).toMatch(/^work-many\n/)
         expect(card.get(".name").text()).toBe("many")
     })
-    it("distinguishes the states by glyph in the e-ink profile", () => {
-        const card = mount(ContainerCard, {props: {row: sample("agent_sessions", "work-many")}, attrs: {"data-profile": "eink"}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
-        expect(new Set(card.findAll(".session-pill-glyph").map(g => g.text())).size).toBe(5)
-    })
     it("draws no resource sparkline on the card", () => {
         const card = render({...row, card: {...row.card!, history: [{at: "2026-11-27T12:00:00Z", agent_state: "busy", cpu_percent: 10, memory_bytes: 1}]}})
         expect(card.find('[aria-label^="CPU history"]').exists()).toBe(false)
@@ -572,7 +521,7 @@ describe("Container card targets", () => {
     const withHistory: ContainerRow = {...row, card: {...row.card!, cpu: {percent: 40, limit_cores: 2, load_level: "ok"}, memory: {used_bytes: 1048576 * 200, limit_bytes: 1048576 * 1024, load_level: "ok"},
         history: [{at: "2026-12-01T10:00:00Z", cpu_percent: 10, memory_bytes: 1048576 * 100}, {at: "2026-12-01T10:00:30Z", cpu_percent: 40, memory_bytes: 1048576 * 200}]}}
     const busy: ContainerRow = {...withHistory, orchestrator: true, child_count: 2, active_child_count: 1, card: {...withHistory.card!,
-        sessions: [{agent: "claude", state: "busy", activity_age_seconds: 1, session_id: "s1", context: CONTEXT_SAMPLES.normal}, {agent: "claude", state: "idle", activity_age_seconds: 9, session_id: "s2"}],
+        sessions: [{agent: "claude", state: "busy", activity_age_seconds: 1, session_id: "s1", identity: "unique", context: CONTEXT_SAMPLES.normal}, {agent: "claude", state: "idle", activity_age_seconds: 9, session_id: "s2", identity: "unique"}],
         context: CONTEXT_SAMPLES.normal, fresh_tokens: 500, pr: {number: 42, state: "open", slug: "o/r"}, inbox_unread: 1, outbox_pending: 0, network: "loose",
         warnings: [{kind: "conflict", label: "Conflict"}, {kind: "failed_job", label: "Failed job"}],
         exceptions: {loose: true, loose_seconds_left: 600, egress: ["pypi.org"], mounts: []}}}
@@ -588,50 +537,42 @@ describe("Container card targets", () => {
 
     it("puts every live fact in a named target, with no control inside another and no native tooltip", async () => {
         const {wrapper} = await mountCard(busy)
-        const targets = wrapper.findAll("[data-card-target]:not([data-folded])")
+        const targets = wrapper.findAll("[data-card-target]")
         expect(targets.map(target => target.attributes("aria-label"))).toEqual([
-            "running, lifecycle of alpha", "alpha", "claude: working, 1s", "More sessions in alpha", "Actions for alpha",
+            "running, lifecycle of alpha", "alpha", "2 live sessions of alpha", "Actions for alpha",
             "No optional mounts", "Loose network", "1 extra egress entry",
             "Git: ahead unavailable, behind unavailable", "Committed changes vs sync target: unknown", "Uncommitted changes to tracked files: unknown",
             "Context 124k, 62 percent, Normal", "CPU 0.4 of 2 cores: normal load", "Memory 200 MiB of 1 GiB: normal load",
             "Pull request 42: open", "Conflict", "Failed job", "1 of 2 children active", "1 unread inbox message"])
         for (const target of targets) expect(target.find("a, button, [tabindex]").exists(), target.attributes("aria-label")).toBe(false)
-        const controls = wrapper.findAll("a, button, [tabindex]").filter(control => !control.element.matches("[data-card-target], .list-row-link"))
+        const controls = wrapper.findAll("a, button, [tabindex]").filter(control => !control.element.matches("[data-card-target], [data-card-surface]"))
         expect(controls).toEqual([])
         expect(wrapper.findAll("[title]")).toEqual([])
         wrapper.unmount()
     })
     it("offers an action only where there is one", async () => {
         const {wrapper} = await mountCard(busy)
-        const inert = wrapper.findAll("[data-card-target]:not([data-interactive], [data-folded])").map(target => target.attributes("aria-label"))
+        const inert = wrapper.findAll("[data-card-target]:not([data-interactive])").map(target => target.attributes("aria-label"))
         expect(inert).toEqual(["No optional mounts", "Loose network", "1 extra egress entry", "Git: ahead unavailable, behind unavailable",
             "Committed changes vs sync target: unknown", "Uncommitted changes to tracked files: unknown", "Context 124k, 62 percent, Normal", "Conflict", "Failed job"])
-        wrapper.unmount()
-    })
-    it("leaves a click on a part without an action to the card, once", async () => {
-        const {wrapper, router} = await mountCard(busy)
-        const push = vi.spyOn(router, "push")
-        await wrapper.get('[aria-label="Loose network"]').trigger("click")
-        await flushPromises()
-        expect(router.currentRoute.value.fullPath).toBe("/containers/alpha")
-        expect(push).toHaveBeenCalledTimes(1)
-        expect(wrapper.emitted("navigate")).toHaveLength(1)
         wrapper.unmount()
     })
     it("opens a part's own destination once, not the card's", async () => {
         const {wrapper, router} = await mountCard(busy)
         const push = vi.spyOn(router, "push")
-        await wrapper.get('[aria-label="claude: working, 1s"]').trigger("click")
+        await wrapper.get('[data-resource-action="cpu"]').trigger("click")
         await flushPromises()
-        expect(router.currentRoute.value.fullPath).toBe("/repos/repo/sessions/claude/s1")
+        expect(router.currentRoute.value.fullPath).toBe("/containers/alpha?section=activity")
         expect(push).toHaveBeenCalledTimes(1)
         expect(wrapper.emitted("navigate")).toHaveLength(1)
         wrapper.unmount()
     })
-    it("keeps the body's link out of the tab order and the accessibility tree", async () => {
+    it("keeps the body's target out of the tab order and the accessibility tree", async () => {
         const {wrapper} = await mountCard(busy)
-        const surface = wrapper.get("a.list-row-link")
-        expect([surface.attributes("tabindex"), surface.attributes("aria-hidden"), surface.attributes("href")]).toEqual(["-1", "true", "/containers/alpha"])
+        const surface = wrapper.get("[data-card-surface]")
+        expect([surface.attributes("tabindex"), surface.attributes("aria-hidden")]).toEqual(["-1", "true"])
+        await wrapper.setProps({row: withHistory, prefix: undefined})
+        expect(wrapper.get("[data-card-surface]").attributes("tabindex")).toBe("-1")
         wrapper.unmount()
     })
     it("previews a resource's history after a plain 650 ms hover and hides it on leave", async () => {
@@ -672,19 +613,6 @@ describe("Container card targets", () => {
         expect(wrapper.emitted("select")).toHaveLength(3)
         expect(router.currentRoute.value.fullPath).toBe("/")
         expect(wrapper.emitted("navigate")).toBeUndefined()
-        wrapper.unmount()
-    })
-    it("opens the menu from the reader card's body and inert parts, and a part's own link elsewhere", async () => {
-        const {wrapper, router} = await mountCard(busy, {reader: true, menuOpen: false, "onUpdate:menuOpen": () => {}})
-        expect(wrapper.find("a.list-row-link").exists()).toBe(false)
-        await wrapper.get('[aria-label="Loose network"]').trigger("click")
-        expect(wrapper.emitted("update:menuOpen")).toEqual([[true]])
-        await wrapper.get('[role="group"][aria-label="Card indicators"]').trigger("click")
-        expect(wrapper.emitted("update:menuOpen")).toHaveLength(2)
-        await wrapper.get('[data-resource-action="cpu"]').trigger("click")
-        await flushPromises()
-        expect(wrapper.emitted("update:menuOpen")).toHaveLength(2)
-        expect(router.currentRoute.value.fullPath).toBe("/containers/alpha?section=activity")
         wrapper.unmount()
     })
 })

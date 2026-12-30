@@ -850,8 +850,8 @@ jump control is shown.
 Both dashboards order running containers before stopped ones within repositories
 and orchestrator families; a family follows its orchestrator's state. Front-page
 container cards, container pages, children, list details, pinned menus and the
-session reader use the same fixed card: a header (icon-only phase, name, session
-pills, menu), columns for access (optional mount letters with time left, network,
+session reader use the same fixed card: a header (icon-only phase, name, agent
+pill, menu), columns for access (optional mount letters with time left, network,
 extra egress), Git (commits against the sync target, then committed `Δ` and
 uncommitted `WT` changes) and usage (context, CPU in cores and memory as meters), and
 a footer (PR, predicted or unresolved conflict, failed job, children, unread inbox,
@@ -881,13 +881,19 @@ outbox values appear only when valued. PR state refreshes require
 state is unknown. Counts use waiting > error > working > shell
 > idle precedence across sessions. The front page adds a waiting
 banner, per-repository waiting/working/error counts and two columns on wide screens.
-Click a card body or name to open the container view directly (`#/containers/<container>`),
-on desktop and touch devices, without an intermediate side panel or hover popup.
+Click a card's name to open the container view (`#/containers/<container>`). Click its
+surface or agent pill to open the only live session's transcript; several live sessions
+open one chooser of all of them plus **Session history**, and without a live session the
+surface opens the container view. A session whose id is missing, or live in several
+containers, is never opened by guess: the chooser says why. In the session reader the
+chooser opens even for one session and marks the current one. The pill of one session
+shows its state's duration over its last observed model (`Opus`) or LiteLLM route
+(built-in keys contracted: `sol-high` as `sol-h`; `?` when unknown). A route resolved
+from a tier alias is today's mapping, not proof of what ran.
 Reload and shared links retain that view; Back returns to the list. Actionable card
 parts open directly: mounts, egress, resource history, or the session, as indicated
 by the part. They are keyboard- and touch-operable, with hover/focus feedback and
-a tooltip naming the action; unavailable actions have no affordance. A session pill opens that session;
-"+N" opens a picker of the folded sessions. **Details** is collapsed by default,
+a tooltip naming the action; unavailable actions have no affordance. **Details** is collapsed by default,
 with attached-mount/extra-egress exception count first, then uptime and fresh tokens.
 Attention (warnings, unread inbox and loose network) stays outside it when present,
 regardless of panel field preferences; strict network is baseline, not attention.

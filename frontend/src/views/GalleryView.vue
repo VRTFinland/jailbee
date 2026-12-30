@@ -99,6 +99,7 @@ import Meter from "../components/ui/Meter.vue"
 import MountLetter from "../components/ui/MountLetter.vue"
 import PrBadge from "../components/ui/PrBadge.vue"
 import ListCell from "../components/ui/ListCell.vue"
+import AgentPill, {type AgentReading} from "../components/ui/AgentPill.vue"
 import SessionPill from "../components/ui/SessionPill.vue"
 import SessionPillPlaceholder from "../components/ui/SessionPillPlaceholder.vue"
 import ContainerDetails from "../components/ui/ContainerDetails.vue"
@@ -238,7 +239,7 @@ const CARD_SAMPLES: ContainerRow[] = ["waiting", "busy", "idle", "shell", "error
     card: {history: agent ? [0, 20, 40, 60, 80].map((second, i) => ({at: new Date(Date.UTC(2026, 10, 27, 12, 0, second)).toISOString(), agent_state: ["busy", "waiting", null, "error", "idle"][i], cpu_percent: [10, 30, null, 50, 42][i], memory_bytes: [536870912, 805306368, null, 1073741824, 1073741824][i]})) : [],
         fresh_tokens: agent ? 1200000 : null, cache_read_tokens: agent ? 350000 : null,
         context: agent ? CONTEXT_SAMPLES.warning : null,
-        sessions: agent ? [{agent: "agent", state: agent, activity_age_seconds: 120, context: CONTEXT_SAMPLES.warning}] : [],
+        sessions: agent ? [{agent: "agent", state: agent, activity_age_seconds: 20, state_age_seconds: 120, session_id: `s-${agent}`, identity: "unique", title: "Review the sign-in flow", model: "claude-opus-5-5", route: {source: "native", route: null, profile: null, builtin: false}, context: CONTEXT_SAMPLES.warning}] : [],
         cpu: {percent: agent === "busy" ? 90 : 42, limit_cores: null, load_level: agent === "busy" ? "hi" : "ok"},
         memory: {used_bytes: 1073741824, limit_bytes: null, load_level: "mid"}, git: {ahead: 1, behind: null, target: agent === "waiting" ? "orchestrator" : "host", fallback: agent === "waiting", diff: "+12 -3", ref_label: agent === "waiting" ? "vs host branch main (orchestrator orch not running or not seen yet)" : "vs host branch main"}, pr: agent === "waiting" ? {number: 42, state: "draft"} : null, inbox_unread: agent === "waiting" ? 3 : 0, outbox_pending: 0, warnings: agent === "waiting" ? [{kind: "conflict", label: "Merge conflict predicted"}, {kind: "failed_job", label: "Failed job"}] : [], network: agent === "waiting" ? "loose" : "strict",
         // The waiting sample deviates from its baseline in every way: the exception row with each mount level.
@@ -249,13 +250,19 @@ const CARD_SAMPLES: ContainerRow[] = ["waiting", "busy", "idle", "shell", "error
 CARD_SAMPLES.push({...CARD_SAMPLES[0], name: "sample-sessions", agent: "waiting", orchestrator: false, child: null,
     cells: ["experiment-very-long-container-name-that-does-not-fit-anywhere"],
     card: {...CARD_SAMPLES[0].card!, pr: null, inbox_unread: 0, warnings: [], network: "strict", sessions: [
-        {agent: "claude", state: "idle", activity_age_seconds: 5400},
-        {agent: "claude", state: "busy", activity_age_seconds: 31},
-        {agent: "claude", state: "idle", activity_age_seconds: 240, recent_idle: true},
-        {agent: "claude", state: "waiting", activity_age_seconds: 360},
+        {agent: "claude", state: "idle", activity_age_seconds: 5400, state_age_seconds: 5400, session_id: "m1", identity: "unique", title: "Rebuild fixtures"},
+        {agent: "codex", state: "busy", activity_age_seconds: 3, state_age_seconds: 31, session_id: "m2", identity: "unique", title: "Check the mobile layout", model: "jb.codex.capable", route: {source: "current_mapping", route: "sol-high", profile: "codex", builtin: true}},
+        {agent: "claude", state: "idle", activity_age_seconds: 240, state_age_seconds: 240, recent_idle: true, session_id: "m3", identity: "ambiguous", title: "Update the release notes"},
+        {agent: "claude", state: "waiting", activity_age_seconds: 360, state_age_seconds: 360, session_id: "m4", identity: "unique", title: "Fix flaky tests"},
     ]}})
 
 const NO_EXCEPTIONS: CardExceptions = {loose: false, loose_seconds_left: null, mounts: [], egress: []}
+const AGENT_READINGS: AgentReading[] = [
+    {state: "error:quota", age: 43, model: "Opus"}, {state: "waiting", age: 840, model: "Sonnet"}, {state: "busy", age: 480, model: "sol-h"},
+    {state: "shell", age: 65, model: "terra-m"}, {state: "idle", age: 240, recentIdle: true, model: "astra"},
+    {state: "idle", age: 93600, model: "review-gateway-medium"}, {state: "mystery", age: null, model: "?"},
+]
+
 const FIXED_CARD_SAMPLES: ContainerRow[] = [
     // Everything at once: nine mounts, two of the hidden ones attached, and a full footer.
     {...CARD_SAMPLES[0]!, name: 'fixed-access', short_name: 'feature-access-and-session-history-with-a-long-suffix',
@@ -294,7 +301,7 @@ const LIST_CELL_SAMPLE: ContainerRow = {
     ...CARD_SAMPLES[0], child_count: 2, active_child_count: 1, child_states: {working: 1, done: 1},
     card: {...CARD_SAMPLES[0].card!, memory: {used_bytes: 1073741824, limit_bytes: 2147483648, load_level: 'ok'},
         context: CONTEXT_SAMPLES.pressure,
-        sessions: [{agent: 'claude', state: 'busy', activity_age_seconds: 31, model: 'opus', cache_state: 'warm'},
+        sessions: [{agent: 'claude', state: 'busy', activity_age_seconds: 31, model: 'claude-opus-5-5', cache_state: 'warm'},
             {agent: 'codex', state: 'waiting', activity_age_seconds: 60, cache_state: 'cold'},
             {agent: 'claude', state: 'idle', activity_age_seconds: 120},
             {agent: 'claude', state: 'error:quota', activity_age_seconds: 120}],
@@ -760,6 +767,19 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         </div>
                     </div>
 
+                    <div class="group" data-group="agent-pills">
+                        <h3 class="group-title">Agent pills</h3>
+                        <p>One session: its state at a fixed place, and how long it has lasted. Several: the most urgent marks and a count. None, and unknown.</p>
+                        <div class="samples agent-pill-samples">
+                            <AgentPill v-for="reading in AGENT_READINGS" :key="reading.state + reading.age" :sessions="[reading]" />
+                            <AgentPill :sessions="[AGENT_READINGS[2]!]" choice />
+                            <AgentPill :sessions="AGENT_READINGS.slice(0, 2)" />
+                            <AgentPill :sessions="AGENT_READINGS" />
+                            <AgentPill :sessions="[]" />
+                            <AgentPill :sessions="[]" unknown />
+                        </div>
+                    </div>
+
                     <div class="group">
                         <h3 class="group-title">Page summary</h3>
                         <RepoCounts :waiting="2" :working="3" :error="1" />
@@ -767,13 +787,13 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
 
                     <div class="group">
                         <h3 class="group-title">Container cards</h3>
-                        <ul class="rows"><ContainerCard v-for="sample in CARD_SAMPLES" :key="sample.name" :row="{...sample, name: `${sample.name}-${palette.id}-${theme.id}-${profile.id}`}" :child-marker="!!sample.child" />
-                            <ContainerCard :row="{...CARD_SAMPLES[1]!, name: 'sample-children', short_name: 'orchestrator', cells: ['orchestrator'], child_count: 3, active_child_count: 2, child_states: {working: 2, done: 1}, card: {...CARD_SAMPLES[1]!.card!, sessions: []}}" />
-                            <ContainerCard :row="{...CARD_SAMPLES[5]!, name: 'sample-creating', short_name: 'new-container', cells: ['new-container'], phase: 'job', create_phase: 'cloning'}" />
+                        <ul class="rows"><ContainerCard prefix="sample" v-for="sample in CARD_SAMPLES" :key="sample.name" :row="{...sample, name: `${sample.name}-${palette.id}-${theme.id}-${profile.id}`}" :child-marker="!!sample.child" />
+                            <ContainerCard prefix="sample" :row="{...CARD_SAMPLES[1]!, name: 'sample-children', short_name: 'orchestrator', cells: ['orchestrator'], child_count: 3, active_child_count: 2, child_states: {working: 2, done: 1}, card: {...CARD_SAMPLES[1]!.card!, sessions: []}}" />
+                            <ContainerCard prefix="sample" :row="{...CARD_SAMPLES[5]!, name: 'sample-creating', short_name: 'new-container', cells: ['new-container'], phase: 'job', create_phase: 'cloning'}" />
                         </ul>
                         <h4 class="sample-title">Selected in a family</h4>
                         <div style="background: color-mix(in srgb, var(--md-primary-container) 35%, transparent); padding: var(--md-space-8); border-radius: var(--md-shape-medium)">
-                            <ul class="rows"><ContainerCard :row="{...CARD_SAMPLES[0]!, name: 'sample-selected-parent', short_name: 'selected-parent', cells: ['selected-parent'], orchestrator: true}" selecting selected /><ContainerCard :row="{...CARD_SAMPLES[1]!, name: 'sample-selected-child', short_name: 'selected-child', cells: ['selected-child'], orchestrator: false}" selecting selected /><ContainerCard :row="{...CARD_SAMPLES[2]!, name: 'sample-unselected-child', short_name: 'unselected-child', cells: ['unselected-child'], orchestrator: false}" selecting /></ul>
+                            <ul class="rows"><ContainerCard prefix="sample" :row="{...CARD_SAMPLES[0]!, name: 'sample-selected-parent', short_name: 'selected-parent', cells: ['selected-parent'], orchestrator: true}" selecting selected /><ContainerCard prefix="sample" :row="{...CARD_SAMPLES[1]!, name: 'sample-selected-child', short_name: 'selected-child', cells: ['selected-child'], orchestrator: false}" selecting selected /><ContainerCard prefix="sample" :row="{...CARD_SAMPLES[2]!, name: 'sample-unselected-child', short_name: 'unselected-child', cells: ['unselected-child'], orchestrator: false}" selecting /></ul>
                         </div>
                         <h4 class="sample-title">Menu row</h4>
                         <ul class="rows"><ContainerCard :row="{...CARD_SAMPLES[0]!, child: {orchestrator: null, orchestrator_short_name: 'orch', state: 'working', runner: 'codex/opus'}}" prefix="sample" breadcrumb /></ul>
@@ -815,7 +835,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                     <div class="group" data-group="card-part-hover">
                         <h3 class="group-title">Card part hover</h3>
                         <GalleryDashboard :view="GALLERY_VIEW" :menus="{}" :cards="{'sample-part': [{id: 'part-mounts', label: 'Mounts', section: '', danger: false, view: 'mounts', quick: 'mounts'}]}" :sections="CONTEXT_MENU_SECTIONS" :settings="GALLERY_VIEW_SETTINGS">
-                            <ul class="rows"><ContainerCard :row="{...CARD_SAMPLES[0]!, name: 'sample-part'}" /></ul>
+                            <ul class="rows"><ContainerCard prefix="sample" :row="{...CARD_SAMPLES[0]!, name: 'sample-part'}" /></ul>
                         </GalleryDashboard>
                     </div>
 
@@ -868,7 +888,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         <Disclosure v-model:open="detailSamples[`${palette.id}-${theme.id}-${profile.id}`]" label="Details" detail="2 exceptions · Uptime 2h · Tokens 124k" />
                         <ContainerDetails v-if="detailSamples[`${palette.id}-${theme.id}-${profile.id}`]" :details="DETAILS_SAMPLE" part="details" />
                         <Disclosure label="Children (2)" :open="childSamples[`${palette.id}-${theme.id}-${profile.id}`] !== false" @update:open="childSamples[`${palette.id}-${theme.id}-${profile.id}`] = $event" />
-                        <ul v-if="childSamples[`${palette.id}-${theme.id}-${profile.id}`] !== false" class="rows"><ContainerCard v-for="sample in CARD_SAMPLES.slice(0, 2)" :key="sample.name" :row="sample" compact /></ul>
+                        <ul v-if="childSamples[`${palette.id}-${theme.id}-${profile.id}`] !== false" class="rows"><ContainerCard prefix="sample" v-for="sample in CARD_SAMPLES.slice(0, 2)" :key="sample.name" :row="sample" compact /></ul>
                         <p>Unknown context window</p>
                         <div class="gallery-strips">
                             <ContextBar :context="null" profile="codex" model="opus" change-model @change-model="showModelSample(`${palette.id}-${theme.id}-${profile.id}`, $event)" />
@@ -894,7 +914,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                     <div class="group">
                         <h3 class="group-title">Host bar</h3>
                         <h4 class="sample-title">One-row card</h4>
-                        <ContainerCard :row="CARD_SAMPLES[0]!" density="row" metric="cpu" />
+                        <ContainerCard prefix="sample" :row="CARD_SAMPLES[0]!" density="row" metric="cpu" />
                         <HostBar :host="HOST_SAMPLE" />
                         <HostBar :host="{segments: HOST_SAMPLE.segments.filter(segment => segment.kind !== 'swap')}" />
                     </div>
@@ -1311,6 +1331,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
     align-items: center;
     gap: var(--md-space-8);
 }
+.agent-pill-samples > * { width: var(--md-container-card-agent); }
 .samples + .samples {
     margin-top: var(--md-space-8);
 }
