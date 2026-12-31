@@ -65,6 +65,15 @@ describe('container context details', () => {
 })
 
 describe('container attention', () => {
+    it('names conflicts that were not read among the details, not as something that needs attention', () => {
+        const shown = (part: 'attention' | 'details', extra: object) => mount(ContainerDetails, {props: {details: {...details, card: {...details.card, ...extra}}, part}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
+        expect(shown('attention', {conflicts_known: false}).find('[data-section="attention"]').exists()).toBe(false)
+        expect(shown('details', {conflicts_known: false}).get('[data-section="git"]').text()).toContain('Merge conflicts unknown')
+        expect(shown('details', {conflicts_known: true}).text()).not.toContain('Merge conflicts unknown')
+        const open = {conflicts_known: false, warnings: [{kind: 'unresolved', label: 'Unresolved conflicts'}]}
+        expect(shown('details', open).text()).not.toContain('Merge conflicts unknown')
+        expect(shown('details', open).get('[data-section="git"]').text()).toContain('Whether a merge would conflict could not be read')
+    })
     it('does not flag the baseline strict network as attention', () => {
         const value = {...details, card: {...details.card, network: 'strict' as const, inbox_unread: 0, warnings: []}}
         const view = mount(ContainerDetails, {props: {details: value, part: 'attention'}})

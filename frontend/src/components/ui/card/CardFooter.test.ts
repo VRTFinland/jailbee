@@ -62,6 +62,26 @@ describe("Conflicts and failures", () => {
         const {card} = await mountCard(cardRow({card: {warnings: []}}))
         expect(card.find("[data-conflict]").exists()).toBe(false)
     })
+    it("marks conflicts that could not be read as unknown, quietly and in their own place", async () => {
+        const {card, gather} = await mountCard(cardRow({card: {conflicts_known: false}}))
+        const cell = card.get("[data-conflict]")
+        expect([cell.attributes("data-conflict"), icon(cell), cell.attributes("aria-label")]).toEqual(["unknown", "question", "Merge conflicts unknown"])
+        expect(cell.attributes("aria-description")).not.toContain("target's commit")
+        expect(cell.element.parentElement!.classList).toContain("slot-conflict")
+        await gather(cardRow({card: {conflicts_known: false, git: {ahead: 1, behind: null, target_missing: true}}}))
+        expect(card.get("[data-conflict]").attributes("aria-description")).toContain("does not have the target's commit")
+        await gather(cardRow())
+        expect(card.find("[data-conflict]").exists()).toBe(false)
+    })
+    it.each([["conflict", "predicted", /Whether there are open conflicts could not be read/], ["unresolved", "unresolved", /Whether a merge would conflict could not be read/]] as const)(
+        "keeps a known %s warning and says what else was not read", async (kind, shown, words) => {
+            const {card, gather} = await mountCard(cardRow({card: {warnings: warnings(kind), conflicts_known: false}}))
+            const cell = () => card.get("[data-conflict]")
+            expect([cell().attributes("data-conflict"), cell().attributes("aria-label")]).toEqual([shown, WORDS[kind]])
+            expect(cell().attributes("aria-description")).toMatch(words)
+            await gather(cardRow({card: {warnings: warnings(kind)}}))
+            expect(cell().attributes("aria-description")).not.toMatch(words)
+        })
     const failed = cardRow({job: {label: "failed", failed: true, kind: "create", phase: "cloning", error: "No space left"}, card: {warnings: warnings("conflict", "failed_job")}})
     it("gives a failed job its own target with the error, leading to its output", async () => {
         const {card, requests, router} = await mountCard(failed, {quick: [quickAction("job-log", {output: true})]})
@@ -206,6 +226,12 @@ describe("The latest session's title", () => {
             expect(footer(card).text()).toBe("")
             expect(footer(card).findAll("a, button, [tabindex]")).toHaveLength(0)
         })
+    it("counts the unknown conflict mark as an occupant", async () => {
+        const row = rowWith({})
+        const {card} = await mountCard({...row, card: {...row.card!, conflicts_known: false}})
+        expect(title(card).text()).toBe("Restore checkout validation")
+        expect((card.get("[data-footer-title]").element as HTMLElement).style.getPropertyValue("--wide")).toBe("failure-start / failure-start / outbox-end / outbox-end")
+    })
     it("opens the exact ended transcript, not the card's own destination", async () => {
         const {card, router} = await mountCard(rowWith({agent: "codex", session_id: "s-old"}))
         expect(title(card).attributes("data-ended")).toBe("true")

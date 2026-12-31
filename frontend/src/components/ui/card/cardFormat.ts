@@ -1,4 +1,4 @@
-import type {CardContext, LoadLevel} from "../../../protocol"
+import type {CardContext, ContainerCardData, LoadLevel} from "../../../protocol"
 
 /** A byte count in binary units; `?` when unknown. */
 export function bytes(value: number | null | undefined): string {
@@ -35,6 +35,14 @@ export function changedLines(diff: string | null | undefined): {added: number; r
     if (diff === "clean") return {added: 0, removed: 0}
     const match = diff?.match(/^\+(\d+)\s+-(\d+)$/)
     return match ? {added: Number(match[1]), removed: Number(match[2])} : null
+}
+
+/** Which conflicts could not be read, in words; null when nothing is missing. */
+export function unknownConflicts({conflicts_known: known, warnings = []}: Pick<ContainerCardData, "conflicts_known" | "warnings">): string | null {
+    const has = (kind: string) => warnings.some(entry => entry.kind === kind)
+    if (known !== false || has("unresolved") && has("conflict")) return null
+    return has("unresolved") ? "Whether a merge would conflict could not be read"
+        : has("conflict") ? "Whether there are open conflicts could not be read" : "Merge conflicts unknown"
 }
 
 /** A load level in words. */

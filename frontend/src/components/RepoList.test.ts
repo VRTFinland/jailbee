@@ -333,8 +333,8 @@ describe("RepoList", () => {
         const info = view.repos[0].containers[0]
         const base = {sessions: [], cpu: {percent: null, limit_cores: null, load_level: 'ok' as const},
             memory: {used_bytes: null, limit_bytes: null, load_level: 'ok' as const}, git: {ahead: null, behind: null}}
-        const snapshot = (warnings: NonNullable<NonNullable<typeof info.card>['warnings']>) => ({...view,
-            repos: [{prefix: 'alpha', containers: [{...info, card: {...base, warnings}}]}],
+        const snapshot = (warnings: NonNullable<NonNullable<typeof info.card>['warnings']>, conflicts_known = true) => ({...view,
+            repos: [{prefix: 'alpha', containers: [{...info, card: {...base, warnings, conflicts_known}}]}],
         })
         const wrapper = mount(RepoList, {props: {layout: 'list', view: snapshot([])},
             global: {plugins: [createAppRouter(createMemoryHistory())]}})
@@ -346,6 +346,11 @@ describe("RepoList", () => {
         const warning = getByRole(name().element, 'img', {name: /Merge conflict.*Creation failed/})
         expect(warning.getAttribute('title')).toBe('Merge conflict · Creation failed')
         expect(name().get('a').element.nextElementSibling).toBe(warning.closest('[title]'))
+        expect(warning.hasAttribute('data-unknown')).toBe(false)
+        await wrapper.setProps({view: snapshot([], false)})
+        expect(getByRole(name().element, 'img', {name: 'Merge conflicts unknown'}).hasAttribute('data-unknown')).toBe(true)
+        await wrapper.setProps({view: snapshot([{kind: 'failed_job', label: 'Creation failed'}], false)})
+        expect(getByRole(name().element, 'img', {name: 'Creation failed · Merge conflicts unknown'}).hasAttribute('data-unknown')).toBe(false)
     })
 
     it.each(['list', 'cards'] as const)('shows a closable full card only in the table context menu (%s)', async layout => {

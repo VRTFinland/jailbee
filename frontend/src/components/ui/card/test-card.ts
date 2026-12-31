@@ -27,7 +27,9 @@ export function testDashboard() {
     return {dashboard, sent, receive: (message: object) => socket.onMessage(message as ServerMessage), connection: (up: boolean) => socket.onConnectionChange?.(up)}
 }
 
-export const cardRow = (overrides: ContainerOverrides = {}): ContainerRow => container("alpha-one", "alpha", overrides)
+/** Its conflicts are read, unlike those of a container without a Git reading. */
+export const cardRow = (overrides: ContainerOverrides = {}): ContainerRow =>
+    container("alpha-one", "alpha", {...overrides, card: {conflicts_known: true, ...overrides.card}})
 
 export async function mountCard(row: ContainerRow, {quick = [], props = {}}: {quick?: QuickAction[]; props?: Record<string, unknown>} = {}) {
     const stub = {template: "<div />"}

@@ -189,6 +189,11 @@ Git shortcuts. `Δ` counts committed lines against the same target and `WT` the
 uncommitted changes to tracked files; each opens its own diff. A clean `Δ` says
 nothing about `WT`.
 
+**Agents.** `—` in the agent pill means that no session is live, and `?` that the
+agents could not be read; the context meter follows it. When only some could be
+read, the card shows their sessions and its explanation and session chooser say
+that there may be more.
+
 **Usage.** Each meter has its figure inside and fills to the share of its limit;
 without a known limit there is no fill. The fill is neutral at normal levels, amber
 for a warning and red when critical, and the figure is underlined as well (dotted,
@@ -232,7 +237,8 @@ merged, closed or unknown) and links to GitHub when its repository is known. PR 
 metadata is available. A predicted merge conflict (merging with the sync target
 would conflict) is an orange triangle and unresolved conflicts (files left
 conflicted in the container now) a red circle; when both hold, the unresolved one
-shows. A failed job has its own mark, which explains the error and opens the job's
+shows. A grey question mark means that conflicts are not known: the container's Git
+state has not been read, or it does not have the target's commit yet. A failed job has its own mark, which explains the error and opens the job's
 output. An orchestrator's children read as active of all, then waiting (`◆`) and
 failed (`✖`), and open its Children section. The inbox count opens what needs
 attention on the container page; the outbox count opens the outbox. Counts above 99

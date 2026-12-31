@@ -290,7 +290,7 @@ const FIXED_CARD_SAMPLES: ContainerRow[] = [
             git: {target: 'pr', ahead: 3, behind: 1, diff: '+120 -4', wt: '+9 -2', ref_label: 'vs PR #42 head'}, warnings: [{kind: 'unresolved', label: 'Unresolved conflicts'}, {kind: 'conflict', label: 'Merge conflict predicted'}]}},
     // Nothing could be read, and nothing applies.
     {...CARD_SAMPLES[2]!, name: 'fixed-unknown', short_name: 'unknown', child: null,
-        card: {...CARD_SAMPLES[2]!.card!, context: null, network: null, exceptions: {...NO_EXCEPTIONS, mounts_known: false, egress_known: false}, git: {ahead: null, behind: null, diff: null, wt: null},
+        card: {...CARD_SAMPLES[2]!.card!, sessions: [], sessions_known: false, conflicts_known: false, context: null, network: null, exceptions: {...NO_EXCEPTIONS, mounts_known: false, egress_known: false}, git: {ahead: null, behind: null, diff: null, wt: null},
             cpu: {percent: null, limit_cores: 2, load_level: 'ok'}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok'}, inbox_unread: null, outbox_pending: null}},
     {...CARD_SAMPLES[5]!, name: 'fixed-none', short_name: 'host-checkout',
         card: {...CARD_SAMPLES[5]!.card!, exceptions: {...NO_EXCEPTIONS, mounts_access: 'configured'}, git: {applicable: false, ahead: null, behind: null, diff: null, wt: null}, latest_session: LATEST_SESSION}},

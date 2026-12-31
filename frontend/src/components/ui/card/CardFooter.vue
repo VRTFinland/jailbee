@@ -9,6 +9,7 @@ import PrBadge from "../PrBadge.vue"
 import {prLink} from "../prLink"
 import {FOOTER_SLOTS, narrowTitleSpan, titleSpan, type FooterSlot, type TitleSpan} from "./footerTitle"
 import {lines, quickTarget, useCard} from "./cardContext"
+import {unknownConflicts} from "./cardFormat"
 
 /**
  * Facts that call for a look, each in a reserved place: an absent one leaves
@@ -23,8 +24,11 @@ const warning = (kind: string) => card.value?.warnings?.find(entry => entry.kind
 /** Conflicts that are open now matter more than one a merge might bring. */
 const conflict = computed(() => {
     const open = warning("unresolved"), predicted = warning("conflict")
-    if (open) return {kind: "unresolved", icon: "error" as const, label: open, hint: lines("Files in the container have conflicts to resolve", predicted)}
-    return predicted ? {kind: "predicted", icon: "warning" as const, label: predicted, hint: "Merging with the sync target would conflict. Nothing has been merged."} : null
+    const unknown = card.value && unknownConflicts(card.value)
+    if (open) return {kind: "unresolved", icon: "error" as const, label: open, hint: lines("Files in the container have conflicts to resolve", predicted, unknown)}
+    if (predicted) return {kind: "predicted", icon: "warning" as const, label: predicted, hint: lines("Merging with the sync target would conflict. Nothing has been merged.", unknown)}
+    return unknown ? {kind: "unknown", icon: "question" as const, label: unknown, hint: card.value?.git.target_missing ? "The container does not have the target's commit yet"
+        : "The container's Git state could not be read, or has not been yet"} : null
 })
 const failure = computed(() => {
     const label = warning("failed_job")
@@ -84,6 +88,7 @@ const area = (span: TitleSpan | null) => span ? `${span.first}-start / ${span.fi
     .free { grid-area: var(--narrow); }
     .free[data-narrow="false"] { display: none; }
 }
+[data-conflict="unknown"] > svg { color: var(--md-on-surface-variant); }
 [data-conflict="predicted"] > svg { background: var(--md-indicator-surface); color: var(--md-indicator-load-mid); }
 [data-conflict="unresolved"] > svg, [data-failed-job] > svg { color: var(--md-error); }
 </style>

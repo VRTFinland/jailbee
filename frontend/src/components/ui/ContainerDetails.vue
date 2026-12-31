@@ -9,6 +9,7 @@ import {agentStatus, exactAge} from "./status"
 import {tokenRates} from "./tokenRate"
 import {computed} from "vue"
 import {looseLabel, mountLabel} from "./exceptions"
+import {unknownConflicts} from "./card/cardFormat"
 import {MORE_SESSIONS, SESSIONS_UNKNOWN} from "./card/cardSessions"
 const props = defineProps<{details: ContainerDetailsView; fields?: string[] | null; part?: 'attention' | 'details'}>()
 const attention = computed(() => (shows('inbox') && (props.details.card.inbox_unread ?? 0) > 0) || (shows('warnings') && !!props.details.card.warnings?.length) || (shows('network') && props.details.card.network === 'loose'))
@@ -18,6 +19,7 @@ function sectionId(section: string) { return `container-${props.details.name}-${
 function shows(name: string) { return props.fields == null || props.fields.includes(name) }
 function age(seconds: number | null) { return seconds === null ? 'unknown age' : seconds < 60 ? `${Math.floor(seconds)}s` : seconds < 3600 ? `${Math.floor(seconds / 60)}m` : `${Math.floor(seconds / 3600)}h` }
 const mib = (value: number | null) => value === null ? null : value / 1048576
+const conflicts = computed(() => shows('warnings') ? unknownConflicts(props.details.card) : null)
 const rates = computed(() => tokenRates(props.details.history))
 </script>
 <template>
@@ -45,8 +47,9 @@ const rates = computed(() => tokenRates(props.details.history))
         <section v-if="shows('tokens') && details.card.fresh_tokens != null" :id="sectionId('tokens')" data-section="tokens">
             <p :aria-label="`Fresh tokens ${details.card.fresh_tokens}, cache-read tokens ${details.card.cache_read_tokens ?? 'unknown'}`">Tokens: {{ compactNumber(details.card.fresh_tokens) }} fresh · {{ details.card.cache_read_tokens == null ? 'unknown' : compactNumber(details.card.cache_read_tokens) }} cache read</p>
         </section>
-        <section v-if="shows('git') || shows('pr')" :id="sectionId('git')" data-section="git">
+        <section v-if="shows('git') || shows('pr') || conflicts" :id="sectionId('git')" data-section="git">
             <p v-if="shows('git')">Git: ahead {{ details.card.git.ahead ?? 'unknown' }}, behind {{ details.card.git.behind ?? 'unknown' }}</p>
+            <p v-if="conflicts">{{ conflicts }}</p>
             <template v-if="shows('pr')">
                 <p v-if="details.card.pr">PR <PrBadge :pr="details.card.pr" /> · {{ details.card.pr.state ?? 'unknown state' }}</p>
                 <p v-else>No pull request</p>
