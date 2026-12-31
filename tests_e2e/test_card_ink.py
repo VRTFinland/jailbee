@@ -17,7 +17,7 @@ from playwright.sync_api import Locator, Page, expect
 from jailbee.agent_status import AgentSummary, ModelRoute, SessionMark
 from jailbee.git_status import GitStatus
 from tests.web_fakes import START, container, repo_group, snapshot_of
-from tests_e2e.flows import log_in_with_pin, show_container_cards
+from tests_e2e.flows import log_in_with_pin, show_container_cards, wait_for_animations
 from tests_e2e.server import E2EServer
 
 if TYPE_CHECKING:
@@ -272,7 +272,7 @@ def test_a_meters_digits_are_centred_on_its_bar(
             meter.evaluate(_ON_A_PIXEL)
         for theme in ("light", "dark", "eink"):
             page.evaluate("theme => { document.documentElement.dataset.theme = theme; }", theme)
-            page.wait_for_timeout(300)
+            wait_for_animations(page.locator("html"))
             found = [_off_centre(page, meter, ratio) for meter in meters.all()]
             # A digit of odd height in a bar of even height is half a pixel off at best.
             assert all(abs(off) <= 0.55 for off in found), (ratio, theme, found)

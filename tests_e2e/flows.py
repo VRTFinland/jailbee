@@ -84,6 +84,17 @@ def wait_for_scroll_settled(page: Page) -> None:
     }""")
 
 
+def wait_for_animations(surface: Locator) -> None:
+    """Let the surface and its content finish moving and fading; endless animations go on.
+
+    A click inside a frame of a surface that still moves can miss its target:
+    only the frame's own content is checked for being stable.
+    """
+    surface.evaluate("""el => Promise.all(el.getAnimations({subtree: true})
+        .filter(animation => Number.isFinite(animation.effect.getComputedTiming().endTime))
+        .map(animation => animation.finished.catch(() => undefined)))""")
+
+
 def log_in_with_pin(page: Page, url: str, pin: str) -> None:
     """Open the dashboard at ``url``, land on the login page and log in with ``pin``."""
     # Start at the hash router's canonical URL, avoiding its startup rewrite.
