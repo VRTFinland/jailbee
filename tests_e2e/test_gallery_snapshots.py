@@ -7,6 +7,7 @@ import json
 import os
 import re
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from io import BytesIO
 from pathlib import Path
 from typing import Literal
@@ -151,6 +152,25 @@ def focus_host_sample(page: Page, group: Locator, segment: Locator, popover: Loc
     )
 
 
+@contextmanager
+def hidden_viewport_changes(page: Page) -> Iterator[None]:
+    """Keep the page from fitting itself to the capture's own viewport changes.
+
+    A beyond-viewport capture resizes the viewport to 1x1 and back, at another
+    scroll position, before it takes the picture. The host popover would fit
+    itself to the room it finds there; in the app its bar never scrolls.
+    """
+    page.evaluate("window.__hideViewportChanges = true")
+    try:
+        yield
+    finally:
+        page.evaluate("""() => new Promise(resolve => requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+                window.__hideViewportChanges = false;
+                resolve();
+            })))""")
+
+
 def capture_host_popover(
     page: Page,
     group: Locator,
@@ -179,6 +199,7 @@ def capture_host_popover(
 
     def verify() -> None:
         expect(popover).to_be_visible()
+        assert popover.evaluate("el => el.scrollHeight <= el.clientHeight"), "Clipped popover"
         expect(popover.get_by_role("link")).to_have_count(0 if swap or disk else 5)
         # Both seeded histories have two runs on either side of a gap.
         expect(popover.locator(".load-history-line")).to_have_count(2)
@@ -200,7 +221,8 @@ def capture_host_popover(
     # behind shifts later groups and can change Chromium's text rasterization.
     padding = group.evaluate("el => el.style.paddingBottom")
     try:
-        return capture_group(page, group, cdp, prepare=prepare, verify=verify)
+        with hidden_viewport_changes(page):
+            return capture_group(page, group, cdp, prepare=prepare, verify=verify)
     finally:
         group.evaluate("(el, value) => el.style.paddingBottom = value", padding)
 
@@ -389,6 +411,11 @@ def page(page: Page) -> Page:
             [data-group="scrollbars"]:not(:has([data-capture-scrollbar])) { display: none; }
         `);
         document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+        // Before the app's own listeners, since the window calls them in this order.
+        for (const type of ['resize', 'scroll'])
+            window.addEventListener(type, event => {
+                if (window.__hideViewportChanges) event.stopImmediatePropagation();
+            }, true);
     })();""")
     return page
 
