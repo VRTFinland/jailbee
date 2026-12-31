@@ -12,14 +12,14 @@ export interface Expected<T> {
     confirmed: () => boolean
     /**
      * A renewal can lead to about the state that was there before. Asked once the
-     * command has succeeded, and only of a reading taken after that: whether it is
+     * command has succeeded, and only of a reading begun after that: whether it is
      * what was asked for. `finishedAt` is when this browser learned of the success.
      */
     renewed?: (finishedAt: number) => boolean
     /** Said when the command succeeded but no reading followed. */
     unconfirmed: string
 }
-interface Pending<T> extends Expected<T> {entryId: number | null; timer?: ReturnType<typeof setTimeout>; finishedAt?: number}
+interface Pending<T> extends Expected<T> {entryId: number | null; timer?: ReturnType<typeof setTimeout>; finishedAt?: number; firstRead?: string}
 
 /**
  * Server actions, by key, whose result only a later live reading proves: a
@@ -37,8 +37,16 @@ export function useConfirmedActions<T>(target: () => string, fallback: string) {
         ? entry.error || entry.refused || entry.output?.trim() || fallback : null
     const find = (id: number) => dashboard?.state.actionEntries.find(entry => entry.entry_id === id)
 
-    /** Both times are the host's own. */
-    const readAfter = (entry: ActionEntry) => Date.parse(dashboard?.state.view?.gathered_at ?? "") > Date.parse(entry.timestamp ?? "")
+    /**
+     * Whether the reading was begun after the command finished. A reading is stamped when it
+     * is complete, so the first one stamped later may have looked before; readings never
+     * overlap, so the next one did not. Both times are the host's own.
+     */
+    function readAfter(entry: ActionEntry, request: Pending<T>) {
+        const gathered = dashboard?.state.view?.gathered_at
+        if (!gathered || !(Date.parse(gathered) > Date.parse(entry.timestamp ?? ""))) return false
+        return gathered !== (request.firstRead ??= gathered)
+    }
 
     function settle(key: string, reason?: string) {
         clearTimeout(pending.value.get(key)?.timer)
@@ -62,7 +70,7 @@ export function useConfirmedActions<T>(target: () => string, fallback: string) {
             const entry = find(request.entryId), reason = failure(entry)
             if (entry?.finished) request.finishedAt ??= Date.now()
             if (reason) settle(key, reason)
-            else if (request.confirmed() || entry?.finished && readAfter(entry) && request.renewed?.(request.finishedAt!)) {
+            else if (request.confirmed() || entry?.finished && readAfter(entry, request) && request.renewed?.(request.finishedAt!)) {
                 if (!entry?.finished) confirmed.set(key, request.entryId)
                 settle(key)
             } else if (entry?.finished && request.timer === undefined) {

@@ -162,7 +162,10 @@ describe("Mount shortcuts", () => {
         dashboard.state.actionEntries = [{...done(4), timestamp: "2026-12-31T10:00:03Z"}]
         await flushPromises()
         expect(pending()).toBe(true)
+        // Stamped after the command, but possibly begun before it ended.
         await gather(value, "2026-12-31T10:00:05Z")
+        expect(pending()).toBe(true)
+        await gather(value, "2026-12-31T10:00:06Z")
         expect(pending()).toBe(false)
         expect(queryByRole(popover(), "alert")).toBeNull()
     })
@@ -296,7 +299,7 @@ describe("Network mode", () => {
     })
     describe("renewed while already loose", () => {
         const loose = (seconds: number) => row({loose: true, loose_seconds_left: seconds}, "loose")
-        const BEFORE = "2026-12-31T09:59:59Z", FINISHED = "2026-12-31T10:00:00Z", AFTER = "2026-12-31T10:00:02Z"
+        const BEFORE = "2026-12-31T09:59:59Z", FINISHED = "2026-12-31T10:00:00Z", AFTER = "2026-12-31T10:00:02Z", NEXT = "2026-12-31T10:00:03Z"
         const FAILED = "Last change failed", RUNNING = "Changing to"
         const mounted: {unmount(): void}[] = []
         afterEach(() => { mounted.splice(0).forEach(card => card.unmount()) })
@@ -329,7 +332,10 @@ describe("Network mode", () => {
             await finish()
             await gather(loose(3597), BEFORE)
             expect(hint()).toContain(RUNNING)
+            // Stamped after the command, but possibly begun before it ended.
             await gather(loose(3597), AFTER)
+            expect(hint()).toContain(RUNNING)
+            await gather(loose(3597), NEXT)
             expect(hint()).toBe("59 min left\nOpen network choices")
             await vi.advanceTimersByTimeAsync(15_000)
             expect(hint()).not.toContain(FAILED)
@@ -338,6 +344,7 @@ describe("Network mode", () => {
             const {finish, gather, hint} = await renew("Loose for 1 h", 1800)
             await finish()
             await gather(loose(1798), AFTER)
+            await gather(loose(1797), NEXT)
             expect(hint()).toContain(RUNNING)
             await vi.advanceTimersByTimeAsync(15_000)
             expect(hint()).toContain(`${FAILED}: The change was not confirmed`)
@@ -351,6 +358,7 @@ describe("Network mode", () => {
             const refused = await renew("Loose for 1 h")
             await refused.finish(failed(1, "The grant has expired"))
             await refused.gather(loose(3600), AFTER)
+            await refused.gather(loose(3600), NEXT)
             expect(refused.hint()).toContain(`${FAILED}: The grant has expired`)
         })
     })
