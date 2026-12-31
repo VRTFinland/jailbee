@@ -5,8 +5,9 @@ can carry credentials and host directories. What is recognised is cut out; a
 line that still looks like it holds one is replaced as a whole, because the job
 log has it for a reader who may open that.
 
-The text can also be long and is not trusted: only its start is examined, and no
-pattern may backtrack over more than a few characters at one position.
+The text can also be long and is not trusted. One over the bound is left to the
+log unexamined: its start alone cannot be judged, since what marks a credential
+can follow much later or be split by a cut.
 """
 
 from __future__ import annotations
@@ -19,11 +20,9 @@ WITHHELD = "The job failed; reading its log is not permitted here"
 
 _LIMIT = 240
 _EXAMINED = 2048
-"""How much of a text is read at all."""
-_NAME_MAX = 255
-"""The longest file name: a path with a space in it shows its next ``/`` within this."""
+"""The longest text the patterns are given."""
 
-_CREDENTIALS = re.compile(r"(\b[a-z][\w+.-]{0,30}://)[^\s'\"]*@", re.I)
+_CREDENTIALS = re.compile(r"((?<![\w+.-])[\w+.-]++://)[^\s'\"]*@")
 _FILE_URL = re.compile(r"\bfile:/+(?=[^\s/])", re.I)
 _QUOTED_PATH = re.compile(r"""(["'`])/(?:[^/\n]+/)+([^/\n]*?)/?\1""")
 _PATH = re.compile(r"(?<![\w./…-])/(?:[^\s/'\"`:]+/)+([^\s/'\"`:]*)")
@@ -36,7 +35,7 @@ _SECRET = re.compile(
         |(?:api|access|private|signing|encryption|account)[-_ ]?key)[\w-]*+["']?\s*[=:]
     | \bbearer\s+[\w+/.~-]{8}
     | --(?:password|token|secret|\w+-key)\s+\S
-    | \b(?:gh[a-z]_|github_pat_|glpat-|sk-|xox[a-z]-|AKIA|eyJ)[\w-]{6}
+    | \b(?:gh[a-z]_|github_pat_|glpat-|sk-|xox[a-z]-|AKIA|AIza|eyJ)[\w-]{6}
     # name:value@host, from the start of its word
     | (?<!\S)\S[^\s:]*+:\S(?:[^\s@]|@(?![\w.-]))*+@(?=[\w.-])
     | -----BEGIN
@@ -56,19 +55,15 @@ _RANDOM = re.compile(r"\b(?=\w*?[a-z])(?=\w*?[A-Z])(?=\w*?\d)\w{24}")
 
 def error_line(text: str | None) -> str | None:
     """``text`` in one bounded line without credentials or host directories."""
-    text = text or ""
-    return _line(text[:_EXAMINED], len(text) > _EXAMINED)
+    text = (text or "").strip()
+    if not text:
+        return None
+    return _line(text) if len(text) <= _EXAMINED else IN_THE_LOG
 
 
 @lru_cache(maxsize=256)  # every page build asks again for the same few failures
-def _line(text: str, cut: bool) -> str | None:
-    words = text.split()
-    if cut:
-        # The last word may be the start of a credential that now looks like none.
-        words = words[:-1]
-    elif not words:
-        return None
-    line = _CREDENTIALS.sub(r"\1…@", " ".join(words))
+def _line(text: str) -> str:
+    line = _CREDENTIALS.sub(r"\1…@", " ".join(text.split()))
     line = _FILE_URL.sub("/", line)
     line = _QUOTED_PATH.sub(r"\1…/\2\1", line)
     line, paths = _PATH.subn(r"…/\1", line)
@@ -81,7 +76,4 @@ def _line(text: str, cut: bool) -> str | None:
     ):
         return IN_THE_LOG
     line = _URL_TAIL.sub(r"\1\2", line)
-    # What marks a shown path as one can follow it; near the cut it may be missing.
-    if cut and len(line) < _LIMIT + _NAME_MAX:
-        return IN_THE_LOG
     return line if len(line) <= _LIMIT else line[: _LIMIT - 1] + "…"

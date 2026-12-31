@@ -410,6 +410,8 @@ IN_THE_LOG = "The job failed; its log has the details"
         ("/home/u/My Docs/secret plan/x missing", IN_THE_LOG),
         ("file:///home/u/My Docs/secret plan/x missing", IN_THE_LOG),
         ("GET https://x.example.test/a?key=AIzaSyA1 failed", "GET https://x.example.test/a failed"),
+        ("GET https://x.example.test/a;key AIzaSyA1b2 failed", IN_THE_LOG),
+        (f"{'a' * 40}://tok3n@[::1]/x refused", f"{'a' * 40}://…@[::1]/x refused"),
         ("GET 'https://x.example.test/a?q=1&k=v': 404", "GET 'https://x.example.test/a': 404"),
         ("GET https://x.example.test/a?q='a'&k=v x", "GET https://x.example.test/a x"),
         ("see https://x.example.test/a#k=AIzaSyA1.", "see https://x.example.test/a."),
@@ -487,10 +489,13 @@ def examined(monkeypatch: pytest.MonkeyPatch) -> list[int]:
     return given
 
 
-def test_only_the_start_of_a_long_job_error_is_examined(examined: list[int]):
-    shown = failure("autostart step 3 stopped early, " + "out of disk space " * 50_000)
-    assert shown is not None and len(shown) == 240
-    assert shown.startswith("autostart step 3 stopped early, out of disk space out of")
+def test_a_long_job_error_is_left_to_the_log_unexamined(examined: list[int]):
+    assert failure("out of disk space " * 50_000) == IN_THE_LOG
+    assert examined == []
+    longest = "out of disk space " * 113 + "at the end"
+    assert len(longest) <= 2048 < len(longest) + 18
+    shown = failure(longest)
+    assert shown is not None and shown.startswith("out of disk space out of") and len(shown) == 240
     assert examined and max(examined) <= 2048
 
 
@@ -536,48 +541,20 @@ def test_no_job_error_takes_long_to_examine(unit: str):
         assert time.perf_counter() - started < scaled(0.25)
 
 
-FILLER = "a step failed " * 300
-
-
-@pytest.mark.parametrize(
-    "credential",
-    [
-        "https://bob:hunter2hunter2hunter2@db.example.test/x",
-        "bob:hunter2hunter2hunter2@db.example.test",
-        "'/home/hunter2/My Docs/hunter2 plan/x'",
-        "/home/u/My hunter2 plan/x",
-        "curl -u bob:hunter2 failed",
-        "--password hunter2",
-        "sk-hunter2hunter2hunter2",
-    ],
-)
-def test_a_credential_split_by_the_cut_is_not_shown(credential: str):
-    """Whitespace collapses, so text beside the cut can belong to the shown line."""
-    for gap in range(1_980, 2_050):
-        shown = failure("cannot do " + " " * gap + credential + " " + FILLER)
-        assert shown is not None and "hunter2" not in shown, gap
-
-
 @pytest.mark.parametrize(
     "text",
     [
-        # What ends the credential is beyond the cut.
-        "bob:hunter2" + "x" * 5_000 + "@db.example.test failed",
+        # What marks the credential comes long after it.
+        "Login bob hunter2 failed " + "x " * 1_100 + "token=hunter2",
         "login bob:hunter2" + "x" * 5_000 + "@db.example.test failed",
         "https://bob:hunter2" + "x" * 5_000 + "@db.example.test failed",
-        "x" * 200 + " hunter2" + "x" * 5_000 + "=:bob@db.example.test",
         "'/home/hunter2" + " " * 5_000 + "plan/x' missing",
-        " " * 5_000 + "token=hunter2",
+        "x" + " " * 5_000 + "token=hunter2",
         "hunter2" + "x" * 5_000,
     ],
 )
-def test_a_job_error_whose_start_cannot_be_judged_is_left_to_the_log(text: str):
+def test_a_job_error_too_long_to_judge_shows_nothing_of_itself(text: str):
     assert failure(text) == IN_THE_LOG
-
-
-def test_text_before_a_cut_off_token_is_still_shown():
-    shown = failure("a step failed " * 40 + "bob:hunter2" + "x" * 5_000 + "@db.example.test")
-    assert shown is not None and shown.startswith("a step failed a step") and len(shown) == 240
 
 
 def test_a_viewer_who_may_not_read_the_job_log_is_told_only_that_it_failed():
