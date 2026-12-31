@@ -417,13 +417,11 @@ class CardScope:
         snapshot: Snapshot,
         scope: RemoteRepoScope,
         ended: Mapping[str, EndedSession] | None = None,
-        *,
-        orchestrators: Orchestrators | None = None,
     ) -> CardScope:
         allowed = [g for g in snapshot.groups if scope.allows(g.prefix)]
         seen = _live_sessions(allowed)
         return cls(
-            orchestrators=orchestrators or Orchestrators.of(snapshot.groups, scope),
+            orchestrators=Orchestrators.of(snapshot.groups, scope),
             live=frozenset(seen),
             ambiguous=frozenset(key for key, count in seen.items() if count > 1),
             ended=ended or {},

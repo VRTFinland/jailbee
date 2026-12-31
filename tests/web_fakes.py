@@ -316,8 +316,12 @@ class FakeSnapshotSource:
             if self._latest
             else None
         )
+        # As the state service answers: the host's facts, but no repository group.
         return ContainerDetailsReply(
-            "fake", info, self.history.samples(name, info.uuid) if info else [], self._latest
+            "fake",
+            info,
+            self.history.samples(name, info.uuid) if info else [],
+            replace(self._latest, groups=[]) if info and self._latest else None,
         )
 
     def host_history(
