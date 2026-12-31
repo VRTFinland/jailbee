@@ -134,6 +134,15 @@ describe("what the state no longer covers", () => {
         expect(dashboard.state.repositoryMenus).toHaveProperty("alpha")
     })
 
+    it("asks for the menus again, once: they are pushed only when they change", () => {
+        const server = live()
+        const asked = () => server.sent.filter(message => message.type === "get_action_menus").length
+        server.receive(page({seq: 2}))
+        expect(asked()).toBe(0)
+        server.receive({...page({seq: 3}), view: snapshotOf([repoGroup("alpha", container("alpha-two"))]).view})
+        expect(asked()).toBe(1)
+    })
+
     it("goes with the repository", () => {
         const server = live(), {dashboard} = server
         server.receive(snapshotOf([repoGroup("beta", container("beta-one", "beta"))]))

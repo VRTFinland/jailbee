@@ -31,8 +31,8 @@ function dashboardWith(...names: string[]): Dashboard {
 
 async function mountCard(containerName: string | null = "alpha-1", dashboard: Dashboard | null = dashboardWith("alpha-1")) {
     const router = createRouter({history: createMemoryHistory(), routes: [{path: "/", name: "front", component: {template: "<div/>"}}, {path: "/c/:name", name: "container", component: {template: "<div/>"}}, {path: "/:p(.*)*", component: {template: "<div/>"}}]})
-    const Host = defineComponent({render: () => h("div", {class: "page"}, [h(SessionContainerCard, {container: containerName})])})
-    const wrapper = mount(Host, {attachTo: document.body, global: {plugins: [router], provide: dashboard ? {[DASHBOARD as symbol]: dashboard} : {}}})
+    const Host = defineComponent({props: {container: {type: String, default: null}}, render() { return h("div", {class: "page"}, [h(SessionContainerCard, {container: this.container})]) }})
+    const wrapper = mount(Host, {props: {container: containerName ?? undefined}, attachTo: document.body, global: {plugins: [router], provide: dashboard ? {[DASHBOARD as symbol]: dashboard} : {}}})
     await flushPromises()
     return wrapper
 }
@@ -129,6 +129,17 @@ describe("SessionContainerCard", () => {
         expect(document.activeElement?.getAttribute('aria-label')).toBe('Minimize card')
     })
 
+    it("closes its menu when another container takes the card", async () => {
+        const dashboard = dashboardWith("alpha-1", "alpha-2")
+        const wrapper = await mountCard("alpha-1", dashboard)
+        await wrapper.get('[data-row-menu]').trigger('click')
+        await flushPromises()
+        expect(document.querySelector('[role="menu"], [role="dialog"]')).not.toBeNull()
+        await wrapper.setProps({container: "alpha-2"})
+        await flushPromises()
+        expect(wrapper.find('[data-container="alpha-2"]').exists()).toBe(true)
+        expect(document.querySelector('[role="menu"], [role="dialog"]')).toBeNull()
+    })
     it("keeps size controls available when container actions are empty", async () => {
         const dashboard = dashboardWith("alpha-1")
         dashboard.state.actionMenus["alpha-1"] = []
