@@ -7,7 +7,8 @@ const OPEN_MENU = `:is(${GRID_STOP}) [aria-haspopup][aria-expanded="true"]`
 
 /**
  * Whether the user is on the grid, so that an automatic order must wait: the
- * pointer rests on a card, a card's menu is open or focus is inside. The caller
+ * pointer rests on a card, a card's menu is open or the keyboard is on
+ * it. Focus a mouse left behind is no reason: nothing would ever end it. The caller
  * consults it before it applies an order; readings and membership never wait.
  */
 export function useOrderHold(grid: Readonly<Ref<HTMLElement | undefined>>): Readonly<Ref<boolean>> {
@@ -17,7 +18,8 @@ export function useOrderHold(grid: Readonly<Ref<HTMLElement | undefined>>): Read
     let release: ReturnType<typeof setTimeout> | undefined
 
     function reason(): boolean {
-        return !!hovered?.isConnected || !!grid.value && (grid.value.contains(document.activeElement) || !!grid.value.querySelector(OPEN_MENU))
+        const focused = document.activeElement
+        return !!hovered?.isConnected || !!grid.value && (grid.value.contains(focused) && focused!.matches(':focus-visible') || !!grid.value.querySelector(OPEN_MENU))
     }
     function evaluate() {
         if (reason()) {

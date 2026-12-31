@@ -293,6 +293,25 @@ describe("card order hold", () => {
         expect(order()).toEqual(["alpha-2", "alpha-1"])
     })
 
+    it("counts focus only while the browser shows it, not what a mouse click left behind", async () => {
+        vi.useFakeTimers()
+        const {card, order, update} = await setup(alpha(...boxes("alpha-1", "alpha-2")))
+        const menu = card("alpha-1").querySelector<HTMLElement>("[data-row-menu]")!
+        // jsdom shows every focus; which one a real browser shows is tested in tests_e2e.
+        let shown = false
+        const matches = menu.matches.bind(menu)
+        Object.defineProperty(menu, "matches", {value: (selector: string) => selector === ":focus-visible" ? shown : matches(selector)})
+        menu.focus()
+        await update(alpha(container("alpha-2"), stopped("alpha-1")))
+        expect(order()).toEqual(["alpha-2", "alpha-1"])
+        menu.blur()
+        shown = true
+        menu.focus()
+        await update(alpha(container("alpha-1"), stopped("alpha-2")))
+        await release()
+        expect(order()).toEqual(["alpha-2", "alpha-1"])
+    })
+
     it("holds the repositories' order and a chosen sort too", async () => {
         vi.useFakeTimers()
         const beta = repoGroup("beta", container("beta-1", "beta"))

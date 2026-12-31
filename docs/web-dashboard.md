@@ -298,9 +298,10 @@ heading that last had focus:
 | Tab / Shift+Tab | Into and through that card's own controls, then out of the grid |
 | Escape | From a control back to its card; then cancel the selection; then clear focus |
 
-While the pointer rests on a card, a card's menu is open or focus is in the grid,
-cards keep their places. Readings stay live, containers still appear and leave,
-and filters apply at once; the latest order is applied shortly after you leave.
+While the pointer rests on a card, a card's menu is open or keyboard focus is in
+the grid, cards keep their places; focus that a mouse click left behind does not
+count. Readings stay live, containers still appear and leave, and filters apply
+at once; the latest order is applied shortly after you leave.
 A press on a card that leaves before the click does nothing.
 
 Actionable card parts open their own shortcuts, editor or view. These parts

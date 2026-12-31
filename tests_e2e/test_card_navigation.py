@@ -225,6 +225,33 @@ def test_order_is_held_by_pointer_menu_and_focus_until_the_last_ends(
     assert order(page) == ["alpha-a", "alpha-c", "alpha-b"]
 
 
+@pytest.mark.parametrize("how", ["menu", "mark"])
+def test_a_mouse_leaves_no_hold_behind(
+    page: Page, make_server: Callable[..., E2EServer], how: str
+) -> None:
+    server = open_cards(page, make_server, repo_group("alpha", *alpha("a", "b", "c")))
+    if how == "menu":
+        page.keyboard.press("Tab")  # A key before the mouse makes no difference.
+        card(page, "alpha-a").get_by_role("button", name="Actions for a").click()
+        page.get_by_role("menuitem", name="Lifecycle").click()
+        page.get_by_role("menuitem", name="Restart", exact=True).click()
+        expect(card(page, "alpha-a").get_by_role("button", name="Actions for a")).to_be_focused()
+    else:
+        card(page, "alpha-a").locator("[data-row-menu]").click(modifiers=["Control"])
+        expect(page.locator("li.card.selected")).to_have_count(1)
+    page.mouse.move(1, 890)
+    server.push(snapshot_of(repo_group("alpha", *alpha("a", "b", "c", stopped=("a",)))))
+    expect(page.locator("li[data-container]").last).to_have_attribute("data-container", "alpha-a")
+    # The keyboard holds the order again from the same place.
+    page.keyboard.press("ArrowRight" if how == "mark" else "Escape")
+    page.keyboard.press("k")
+    held = order(page)
+    server.push(snapshot_of(repo_group("alpha", *alpha("a", "b", "c", stopped=("b",)))))
+    expect(card(page, "alpha-b")).to_have_attribute("data-state", "Stopped")
+    page.wait_for_timeout(SETTLE_MS)  # timing-policy: Outlast the hold's grace time.
+    assert order(page) == held
+
+
 def test_a_press_on_a_removed_card_acts_on_no_other(
     page: Page, make_server: Callable[..., E2EServer]
 ) -> None:
