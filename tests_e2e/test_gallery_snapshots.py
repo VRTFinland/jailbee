@@ -113,6 +113,14 @@ def capture_overlay(page: Page, overlay: Locator) -> bytes:
     pytest.fail("Gallery overlay geometry or painted text did not settle during viewport capture")
 
 
+def press(control: Locator) -> None:
+    """Press as the emulated device does: a tap leaves no mouse to open hover hints later."""
+    if control.evaluate("() => navigator.maxTouchPoints > 0"):
+        control.tap()
+    else:
+        control.click()
+
+
 def dismiss_captured_popup(page: Page, popup: Locator) -> None:
     viewport = page.viewport_size
     assert viewport is not None
@@ -695,7 +703,7 @@ def test_gallery_snapshot(
             label = f"{name} breadcrumb"
             family_trigger = breadcrumb_group.get_by_role("button", name=label, exact=True)
             family_trigger.evaluate("el => el.scrollIntoView({block: 'center'})")
-            family_trigger.click()
+            press(family_trigger)
             overlay = page.get_by_role("dialog", name=label, exact=True)
             expect(overlay.get_by_role("heading", name=section_heading, exact=True)).to_be_visible()
             slug = f"open-breadcrumb-{name.lower()}"
@@ -711,7 +719,7 @@ def test_gallery_snapshot(
             except AssertionError as error:
                 failures.append(str(error))
             card = overlay.locator("[data-container]").first
-            card.get_by_role("button").first.click()
+            press(card.get_by_role("button").first)
             submenu = overlay.locator("[data-submenu-level]").last
             expect(submenu.locator(".ui-menu-card-header [data-card-name]")).to_be_visible()
             slug = f"open-breadcrumb-{name.lower()}-card-menu"
