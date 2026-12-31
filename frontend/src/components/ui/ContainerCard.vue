@@ -99,6 +99,12 @@ function pointerDown(event: PointerEvent) {
 function leaveControl() {
     if (root.value?.contains(document.activeElement)) root.value.focus({preventScroll: true})
 }
+/** A cell that only explains itself. It leaves its clicks to the card, so it is no dead spot. */
+const isInert = (event: MouseEvent) => !!(event.target as Element).closest("[data-card-target]")?.matches("span")
+/** Browsers open no tab for a scripted `auxclick`, but they do for a `click` of the middle button. */
+function giveToSurface({button, ctrlKey, metaKey, shiftKey, altKey}: MouseEvent) {
+    surfaceElement()?.dispatchEvent(new MouseEvent("click", {bubbles: true, cancelable: true, button, ctrlKey, metaKey, shiftKey, altKey}))
+}
 function clickCard(event: MouseEvent) {
     const from = pressed
     pressed = undefined
@@ -108,31 +114,35 @@ function clickCard(event: MouseEvent) {
         event.stopImmediatePropagation()
         return
     }
+    // Sessions came or went between press and release: this click meant another place.
+    const moved = !!event.detail && from !== destination.value.key
+    if (isInert(event)) {
+        // As the surface first, so that marking and new tabs work as they do around it.
+        if (props.selecting || !moved) giveToSurface(event)
+        if (props.selecting && event.detail) leaveControl()
+        return
+    }
     if (selectClick(event)) {
         if (event.detail) leaveControl()
         return
     }
     const control = (event.target as Element).closest("a, button, input, select, textarea, summary, label, [tabindex]")
     const onSurface = !!control && control === surfaceElement()
-    // A cell that only explains itself leaves the click to the card, so it is no dead spot.
-    const inert = !!control?.matches("span[data-card-target]")
-    if (!onSurface && !inert && control !== agentPill.value) return
-    // Sessions came or went between press and release: this click meant another place.
-    if (event.detail && from !== destination.value.key) {
+    if (!onSurface && control !== agentPill.value) return
+    if (moved) {
         event.preventDefault()
         event.stopImmediatePropagation()
-    } else if (inert) {
-        const {ctrlKey, metaKey, shiftKey, altKey} = event
-        surfaceElement()?.dispatchEvent(new MouseEvent("click", {bubbles: true, cancelable: true, ctrlKey, metaKey, shiftKey, altKey}))
-    } else if (onSurface && destination.value.to) emit("navigate")
+    } else if (onSurface && destination.value.to && event.button === 0) emit("navigate")
 }
 
-/** A middle click would open a link in a tab, but while cards are being marked nothing navigates. */
+/** A middle click opens a link in a tab, but while cards are being marked nothing navigates. */
 function auxClick(event: MouseEvent) {
-    if (!props.selecting || event.button !== 1) return
-    event.preventDefault()
-    event.stopImmediatePropagation()
-    leaveControl()
+    if (event.button !== 1) return
+    if (props.selecting) {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        leaveControl()
+    } else if (isInert(event) && destination.value.to && pressed === destination.value.key) giveToSurface(event)
 }
 
 const ownPartActions = useContextActions()

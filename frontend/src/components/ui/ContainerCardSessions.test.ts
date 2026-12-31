@@ -69,6 +69,59 @@ describe("Opening agent sessions from the card", () => {
         mounted.card.unmount()
     })
 
+    describe("a click on a figure that only explains itself", () => {
+        /** What the card's own link gets of a click on the context figure. */
+        async function clicked(type: "click" | "auxclick", init: MouseEventInit, props = {}, change?: ContainerRow) {
+            const {card} = await mountCard(rowOf(BUSY), {selectionEnabled: true, ...props})
+            const got: [string, number, boolean][] = []
+            const watch = (event: Event) => {
+                if (event.target !== card.get("[data-card-surface]").element) return
+                const {type, button, ctrlKey} = event as MouseEvent
+                got.push([type, button, ctrlKey])
+                event.preventDefault()
+            }
+            document.body.addEventListener("click", watch)
+            document.body.addEventListener("auxclick", watch)
+            const figure = card.get("span[data-context-meter]").element
+            figure.dispatchEvent(new MouseEvent("pointerdown", {bubbles: true, button: init.button}))
+            if (change) await card.setProps({row: change})
+            const event = new MouseEvent(type, {bubbles: true, cancelable: true, detail: 1, ...init})
+            figure.dispatchEvent(event)
+            await flushPromises()
+            document.body.removeEventListener("click", watch)
+            document.body.removeEventListener("auxclick", watch)
+            const selected = card.emitted("select")
+            card.unmount()
+            return {got, selected}
+        }
+        it("is the card's own, also in a new tab", async () => {
+            expect(await clicked("click", {ctrlKey: true})).toEqual({got: [["click", 0, true]], selected: undefined})
+            expect(await clicked("auxclick", {button: 1})).toEqual({got: [["click", 1, false]], selected: undefined})
+            expect((await clicked("auxclick", {button: 2})).got).toEqual([])
+        })
+        it("opens no chooser for a middle click", async () => {
+            const mounted = await mountCard(rowOf(BUSY, WAITING))
+            const figure = mounted.card.get("span[data-context-meter]")
+            for (const [type, button, open] of [["auxclick", 1, false], ["click", 0, true]] as const) {
+                await figure.trigger("pointerdown", {button})
+                await figure.trigger(type, {button, detail: 1})
+                await flushPromises()
+                expect(!!chooser()).toBe(open)
+            }
+            mounted.card.unmount()
+        })
+        it("marks the card once while cards are being marked, and opens nothing", async () => {
+            const marking = await clicked("click", {ctrlKey: true}, {selecting: true})
+            expect(marking.got).toEqual([])
+            expect(marking.selected).toEqual([[{shiftKey: false, ctrlKey: true}]])
+            expect(await clicked("auxclick", {button: 1}, {selecting: true})).toEqual({got: [], selected: undefined})
+        })
+        it("opens nothing when the session changed under the press", async () => {
+            for (const [type, button] of [["click", 0], ["auxclick", 1]] as const)
+                expect((await clicked(type, {button}, {}, rowOf(IDLE))).got).toEqual([])
+        })
+    })
+
     // The server sends the sessions it could read, so an unreadable agent leaves an empty list.
     const unread = (...sessions: CardSession[]): ContainerRow => container("alpha", "work", {short_name: "alpha", card: {sessions, sessions_known: false}})
 

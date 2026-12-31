@@ -128,6 +128,25 @@ def test_modified_and_middle_clicks_open_the_transcript_in_a_new_tab(
         assert page.url == url
 
 
+def test_a_figure_that_only_explains_itself_opens_what_the_card_does(
+    cards: E2EServer, page: Page
+) -> None:
+    _push(cards, ("fix", "busy"))
+    card = _card(page)
+    figure = card.locator("span[data-context-meter]")
+    transcript = f"{cards.url}/#/repos/work/sessions/claude/{IDS['fix']}"
+    url = page.url
+    for click in ({"modifiers": ["ControlOrMeta"]}, {"button": "middle"}):
+        with page.context.expect_page() as opened:
+            figure.click(**click)
+        expect(opened.value).to_have_url(transcript)
+        opened.value.close()
+        assert page.url == url
+        expect(page.locator("[data-selection-mark]")).to_have_count(0)
+    figure.click()
+    expect(page).to_have_url(transcript)
+
+
 def test_the_name_opens_the_container_whatever_the_sessions(cards: E2EServer, page: Page) -> None:
     _push(cards, ("fix", "busy"))
     _card(page).get_by_role("link", name="main", exact=True).click()

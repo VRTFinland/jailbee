@@ -50,7 +50,12 @@ def _push(server: E2EServer, *rows: ContainerInfo) -> None:
     server.push(snapshot_of(group))
 
 
-def _finish(server: E2EServer, status: int = 0, error: str | None = None) -> None:
+def _finish(
+    server: E2EServer,
+    status: int = 0,
+    error: str | None = None,
+    finished_at: datetime | None = None,
+) -> None:
     source = server.snapshots.only
     request = source.runs[-1]
     source.entries[request.entry_id] = ActionEntry(
@@ -66,6 +71,7 @@ def _finish(server: E2EServer, status: int = 0, error: str | None = None) -> Non
         state="failed" if status else "done",
         status=status,
         error=error,
+        finished_at=finished_at,
     )
 
 
@@ -187,6 +193,29 @@ def test_network_and_egress_have_their_own_targets(
     egress.click()
     expect(page.get_by_role("dialog", name=re.compile("^Egress"))).to_be_visible()
     assert len(source.runs) == 1
+
+
+def test_renewing_the_same_loose_time_is_no_failure(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server(front_page_refresh_seconds=None, action_policy=_policy(network=True))
+
+    def loose() -> ContainerInfo:
+        return _base(network="loose", loose_until=datetime.now(UTC) + timedelta(hours=1))
+
+    network = _open(server, page, loose()).locator("[data-network]")
+    network.click()
+    page.get_by_role("menuitem", name="Loose for 1 hour", exact=True).click()
+    source = server.snapshots.only
+    wait_until(lambda: bool(source.runs))
+    _finish(server, finished_at=START)
+    # The snapshot of before the command, sent once more, proves nothing.
+    _push(server, loose())
+    expect(network.locator(".spinner")).to_be_visible()
+    group = repo_group("work", loose())
+    server.push(replace(snapshot_of(group), gathered_at=START + timedelta(seconds=5)))
+    expect(network.locator(".spinner")).to_have_count(0)
+    expect(network).not_to_have_accessible_description(re.compile("Last change failed"))
 
 
 def _sync(**fields: Any) -> GitStatus:
