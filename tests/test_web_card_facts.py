@@ -13,6 +13,7 @@ from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.config.models_litellm import LiteLLMConfig, LiteLLMRepoView
 from jailbee.dashboard.model import RepoGroup
 from jailbee.git_status import GitStatus
+from jailbee.host_target import SyncTarget
 from jailbee.lifecycle import ContainerInfo
 from jailbee.litellm_render import alias_routes
 from jailbee.orchestration.view import ChildView
@@ -477,6 +478,16 @@ def test_children_that_could_not_be_read_are_unknown_not_quiet():
     )
     group.agent_state_complete = False
     assert needs(page(group)) == (2, 0, 0, 1)
+
+
+def test_an_orchestrator_known_only_from_the_git_status_is_hidden_while_any_repository_is():
+    """Without a child record nothing says which repository it belongs to."""
+    sync = SyncTarget("parent", "secret-lead", "a" * 40, "")
+    group = repo_group("alpha", container("alpha-one", git_status=status(sync_target=sync)))
+    assert card(page(group)).git.ref_label == "vs orchestrator secret-lead"
+    scoped = page(group, excluded=("secret",))
+    assert card(scoped).git.ref_label == "vs hidden orchestrator"
+    assert "secret-lead" not in scoped.model_dump_json()
 
 
 def test_a_hidden_child_is_not_counted():
