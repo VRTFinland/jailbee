@@ -9,6 +9,7 @@ import {agentStatus, exactAge} from "./status"
 import {tokenRates} from "./tokenRate"
 import {computed} from "vue"
 import {looseLabel, mountLabel} from "./exceptions"
+import {MORE_SESSIONS, SESSIONS_UNKNOWN} from "./card/cardSessions"
 const props = defineProps<{details: ContainerDetailsView; fields?: string[] | null; part?: 'attention' | 'details'}>()
 const attention = computed(() => (shows('inbox') && (props.details.card.inbox_unread ?? 0) > 0) || (shows('warnings') && !!props.details.card.warnings?.length) || (shows('network') && props.details.card.network === 'loose'))
 /** Each section is addressable (`data-section`, and an id per container), so a
@@ -24,8 +25,9 @@ const rates = computed(() => tokenRates(props.details.history))
         <template v-if="part !== 'attention'">
         <section v-if="shows('agent') || shows('context')" :id="sectionId('sessions')" data-section="sessions">
             <h4>Agent sessions</h4>
-            <p v-if="!details.card.sessions.length">No live sessions</p>
-            <ul v-else><li v-for="(session, i) in details.card.sessions" :key="session.session_id ?? i">
+            <p v-if="details.card.sessions_known === false">{{ details.card.sessions.length ? MORE_SESSIONS : SESSIONS_UNKNOWN }}</p>
+            <p v-else-if="!details.card.sessions.length">No live sessions</p>
+            <ul v-if="details.card.sessions.length"><li v-for="(session, i) in details.card.sessions" :key="session.session_id ?? i">
                 <strong>{{ session.agent }}</strong> · {{ agentStatus(session.state)?.label ?? session.state }} · {{ age(session.activity_age_seconds) }}
                 <p v-if="session.cache_state" class="cache" :data-cache="session.cache_state"><span v-if="session.cache_state !== 'warm'" aria-hidden="true">{{ session.cache_state === 'cooling' ? '⧗' : '❆' }}</span> prompt cache {{ session.cache_state }}<template v-if="session.cache_age_seconds != null">, last model call {{ exactAge(session.cache_age_seconds) }} ago</template><template v-if="session.model"> · {{ session.model }}</template></p>
                 <p v-if="shows('agent')">{{ session.latest_task ?? 'Latest task unavailable' }}</p>

@@ -14,12 +14,13 @@ import InboxBadge from './InboxBadge.vue'
 import ExceptionLinks from './ExceptionLinks.vue'
 import {agentStatus, containerStatus, sortSessions} from './status'
 import {sessionLabel} from './sessionLabel'
+import {MORE_SESSIONS, SESSIONS_UNKNOWN} from './card/cardSessions'
 
 function dotLabel(session: ContainerCardData['sessions'][number]) {
     const usage = session.context
     const amount = !usage ? 'unknown' : usage.context_percent !== null ? `${usage.context_percent}%` : `${contextSize(usage.context_tokens)} tokens`
     const urgency = usage && usage.context_urgency !== 'normal' ? ` ${usage.context_label}` : ''
-    return [sessionLabel(session), session.model ?? 'Model unknown', `Context ${amount}${urgency}`, `Cache ${session.cache_state ?? 'unknown'}`, session.latest_task].filter(Boolean).join(' · ')
+    return [sessionLabel(session), session.model ?? 'Model unknown', `Context ${amount}${urgency}`, `Cache ${session.cache_state ?? 'unknown'}`, session.latest_task, unread.value && MORE_SESSIONS].filter(Boolean).join(' · ')
 }
 function dotRoute(session: ContainerCardData['sessions'][number]) {
     return props.prefix && session.session_id ? {name: 'session', params: {prefix: props.prefix, agent: session.agent, sessionId: session.session_id}} : null
@@ -48,6 +49,7 @@ const hasSection = computed(() => section.value && !exceptionKind.value && (
 const card = computed(() => props.row.card)
 const context = computed(() => props.column === 'context' ? card.value?.context : null)
 const contextFill = computed(() => context.value?.context_percent ?? null)
+const unread = computed(() => card.value?.sessions_known === false)
 const sessions = computed(() => sortSessions(card.value?.sessions ?? []))
 const state = computed(() => containerStatus(props.row))
 const busy = computed(() => props.row.create_phase ? `Creating · ${props.row.create_phase}` : props.busyLabel)
@@ -97,7 +99,7 @@ const outbox = computed(() => props.text.trim().match(/^✉?\s*([1-9]\d*)$/)?.[1
                 <span class="session-dot" :data-activity="agentStatus(session.state)?.status" :data-cold="session.cache_state === 'cold' || undefined" aria-hidden="true" />
             </component>
         </span>
-        <router-link v-else :to="{name: 'container', params: {name: row.name}}" @click.stop>{{ text || '—' }}</router-link>
+        <router-link v-else :to="{name: 'container', params: {name: row.name}}" :aria-label="unread ? SESSIONS_UNKNOWN : undefined" :title="unread ? SESSIONS_UNKNOWN : undefined" @click.stop>{{ unread ? '?' : text || '—' }}</router-link>
     </template>
     <template v-else-if="column === 'state'">
         <Spinner v-if="busy" :label="busy" :title="busy" />

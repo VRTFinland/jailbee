@@ -189,6 +189,19 @@ describe("ContainerView", () => {
         wrapper.unmount()
     })
 
+    it("does not say that no session is live when the agents could not be read", async () => {
+        updateSettings({liveSessionsOnly: true})
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        const view = orchestrationView()
+        const row = view.repos.flatMap(repo => repo.containers).find(row => row.name === "alpha-orch")!
+        row.card = {...row.card!, sessions: [], sessions_known: false}
+        dashboard.state.view = view
+        const {wrapper} = await mountContainer(serve({...liveList, sessions: []}), dashboard, "alpha-orch")
+        expect(wrapper.text()).not.toContain("No live sessions")
+        expect(wrapper.text()).toContain("Live sessions unknown")
+        wrapper.unmount()
+    })
+
     it.each([0, 1, 2])("never opens a live session on its own, whatever an old stored setting says (%i)", async count => {
         localStorage.setItem("jailbee.openOnlyLiveSession", "1")
         updateSettings({liveSessionsOnly: true})

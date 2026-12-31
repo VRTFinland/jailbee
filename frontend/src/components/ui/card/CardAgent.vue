@@ -4,7 +4,7 @@ import AgentPill from "../AgentPill.vue"
 import CardTarget from "../CardTarget.vue"
 import {exactAge} from "../status"
 import {cacheSentence} from "../sessionLabel"
-import {agentReading, sessionRefusal, stateLabel, type CardSession} from "./cardSessions"
+import {agentReading, MORE_SESSIONS, sessionRefusal, SESSIONS_UNKNOWN, sessionsKnown, stateLabel, type CardSession} from "./cardSessions"
 import {modelEvidence} from "./sessionModel"
 import {useCard} from "./cardContext"
 
@@ -26,12 +26,14 @@ const evidence = (session: CardSession) => [
     cacheSentence(session),
     ...modelEvidence(session),
 ]
+const known = computed(() => sessionsKnown(card.value))
 const facts = computed(() => {
     const [first] = sessions.value
-    if (!first) return {label: card.value ? "No live session" : "Sessions unknown"}
+    if (!first) return known.value ? {label: "No live session"} : {label: SESSIONS_UNKNOWN, hint: card.value && "The agents could not be read"}
+    const more = !known.value && MORE_SESSIONS
     if (sessions.value.length > 1) return {label: `${sessions.value.length} live sessions of ${row.value.short_name}`,
-        hint: [...sessions.value.map(stateLabel), "Choose a session"].join("\n")}
-    return {label: stateLabel(first), hint: [...evidence(first),
+        hint: [...sessions.value.map(stateLabel), more, "Choose a session"].filter(Boolean).join("\n")}
+    return {label: stateLabel(first), hint: [...evidence(first), more,
         sessionRefusal(prefix.value, first) ?? (destination.value.kind === "session" ? "Open the transcript" : "Choose a session")].filter(Boolean).join("\n")}
 })
 function setPill(target: unknown) { agentPill.value = (target as {$el?: HTMLElement} | null)?.$el }
@@ -44,7 +46,7 @@ function setPill(target: unknown) { agentPill.value = (target as {$el?: HTMLElem
         @activate="destination.kind === 'chooser' ? chooserOpen = true : navigated()">
         <AgentPill :sessions="readings" :choice="reader" />
     </CardTarget>
-    <CardTarget v-else :ref="setPill" key="none" class="agent" data-agent-pill :label="facts.label"><AgentPill :sessions="[]" :unknown="!card" /></CardTarget>
+    <CardTarget v-else :ref="setPill" key="none" class="agent" data-agent-pill :label="facts.label" :hint="facts.hint"><AgentPill :sessions="[]" :unknown="!known" /></CardTarget>
 </template>
 
 <style scoped>

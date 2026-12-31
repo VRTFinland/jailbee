@@ -112,6 +112,10 @@ describe("SessionContainerCard", () => {
         dashboard.state.view = {...dashboard.state.view!, repos: [{...dashboard.state.view!.repos[0]!, containers: [{...row, card: {...row.card!, sessions: []}}]}]}
         await flushPromises()
         expect(pill().text()).toBe('—')
+        dashboard.state.view = {...dashboard.state.view!, repos: [{...dashboard.state.view!.repos[0]!, containers: [{...row, card: {...row.card!, sessions: [], sessions_known: false}}]}]}
+        await flushPromises()
+        expect(pill().text()).toBe('?')
+        expect(card(wrapper).get('[data-card-size]').attributes('aria-description')).toContain('Sessions unknown')
     })
 
     it("returns focus to the opposite control when a key changed the size", async () => {

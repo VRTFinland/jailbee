@@ -12,7 +12,7 @@ import Icon from "./Icon.vue"
 import ListRow from "./ListRow.vue"
 import SessionPill from "./SessionPill.vue"
 import SessionPillPlaceholder from "./SessionPillPlaceholder.vue"
-import {sessionKeys, sessionRefusal, sessionRoute} from "./card/cardSessions"
+import {MORE_SESSIONS, sessionKeys, sessionRefusal, sessionRoute} from "./card/cardSessions"
 import {modelLabel} from "./card/sessionModel"
 import {agentStatus} from "./status"
 
@@ -24,6 +24,8 @@ import {agentStatus} from "./status"
 const props = defineProps<{
     /** Most urgent first. */
     sessions: readonly CardSession[]
+    /** Some live agents could not be read, so others may be missing from `sessions`. */
+    incomplete?: boolean
     /** The container's short name. */
     name: string
     prefix?: string
@@ -64,7 +66,7 @@ const entries = computed(() => rows.value.map(({key, session, live}) => {
     const current = key === currentKey.value
     const model = modelLabel(session)
     return {key, session, live, current, to: sessionRoute(props.prefix, session), title: session.title || `${session.agent} session`,
-        facts: [session.agent, live ? agentStatus(session.state)!.label : "ended", model !== "?" && model, current && "Current", refusal].filter(Boolean).join(" · ")}
+        facts: [session.agent, live ? agentStatus(session.state)!.label : props.incomplete ? "live or ended" : "ended", model !== "?" && model, current && "Current", refusal].filter(Boolean).join(" · ")}
 }))
 const liveCount = computed(() => rows.value.filter(row => row.live).length)
 const history = computed<RouteLocationRaw | undefined>(() => props.prefix ? {name: "repo-sessions", params: {prefix: props.prefix}} : undefined)
@@ -81,8 +83,9 @@ function followed(event: MouseEvent) {
 
 <template>
     <Dialog v-model:open="open" :title="`${name} · ${liveCount} live`" placement="popover" :popover-anchor="anchor" :return-focus="origin" close-label="Close sessions">
+        <p v-if="incomplete" class="incomplete">{{ MORE_SESSIONS }}.</p>
         <ul class="sessions">
-            <ListRow v-for="entry in entries" :key="entry.key" compact pill-leading :to="entry.to" :title="entry.title" :secondary="entry.facts" :selected="entry.current" :ended="!entry.live" @click="followed">
+            <ListRow v-for="entry in entries" :key="entry.key" compact pill-leading :to="entry.to" :title="entry.title" :secondary="entry.facts" :selected="entry.current" :ended="!entry.live && !incomplete" @click="followed">
                 <template #leading>
                     <SessionPill v-if="entry.live" :state="entry.session.state" :age="entry.session.state_age_seconds" :recent-idle="entry.session.recent_idle" :agent="entry.session.agent" :cache="entry.session.cache_state" :cache-age="entry.session.cache_age_seconds" />
                     <SessionPillPlaceholder v-else />
@@ -97,5 +100,6 @@ function followed(event: MouseEvent) {
 </template>
 
 <style scoped>
+.incomplete { margin: var(--md-space-8) 0 0; color: var(--md-on-surface-variant); font-size: var(--md-type-label-small-size); }
 .sessions { display: grid; gap: var(--md-space-4); margin: var(--md-space-8) 0 0; padding: 0; list-style: none; }
 </style>

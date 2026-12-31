@@ -8,7 +8,7 @@ import {contextLabel, contextSize} from "../context"
 import {coreSeries, resourceSeries} from "../resourceSeries"
 import {cacheSentence} from "../sessionLabel"
 import {bytes, compactBytes, cores, exactContext, loadWords} from "./cardFormat"
-import {sessionRoute} from "./cardSessions"
+import {sessionRoute, sessionsKnown} from "./cardSessions"
 import {lines, useCard} from "./cardContext"
 
 /** What the container uses: context, then processor and memory, each a meter with its limit. */
@@ -24,8 +24,9 @@ const LOAD_LEVELS: Record<LoadLevel, "normal" | "warn" | "crit"> = {ok: "normal"
 const freshTokens = computed(() => card.value?.fresh_tokens == null ? "" : `Fresh tokens ${card.value.fresh_tokens} in all sessions, cache reads excluded`)
 const context = computed(() => {
     const value = card.value?.context
-    if (!value) return {figure: card.value?.sessions.length === 0 ? "—" : "?", window: "", share: null, level: "normal" as const,
-        label: card.value?.sessions.length === 0 ? "No session context" : "Context unknown", hint: lines(freshTokens.value)}
+    const none = sessionsKnown(card.value) && card.value?.sessions.length === 0
+    if (!value) return {figure: none ? "—" : "?", window: "", share: null, level: "normal" as const,
+        label: none ? "No session context" : "Context unknown", hint: lines(freshTokens.value)}
     const cache = session.value?.cache_state
     return {
         figure: contextSize(value.context_tokens), window: value.context_window === null ? "" : contextSize(value.context_window),

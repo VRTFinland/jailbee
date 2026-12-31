@@ -18,7 +18,7 @@ import SessionChooser, {type CurrentSession} from "./SessionChooser.vue"
 import {CARD_TARGETS_TABBABLE} from "./cardTargetFocus"
 import {provideCard} from "./card/cardContext"
 import {FOOTER_GRID} from "./card/footerTitle"
-import {cardDestination} from "./card/cardSessions"
+import {cardDestination, sessionsKnown} from "./card/cardSessions"
 import type {MenuItem} from "./menuTree"
 import {agentStatus, sortSessions} from "./status"
 
@@ -182,7 +182,7 @@ provideCard(() => props.row, {
             <CardUsage class="card-column" />
         </div>
         <CardFooter class="card-footer" :style="FOOTER_GRID"><template #title><CardTitle /></template></CardFooter>
-        <SessionChooser v-model:open="chooserOpen" :sessions="sessions" :name="row.short_name" :prefix="prefix" :current="currentSession" :anchor="agentPill" :origin="chooserOrigin" @navigate="emit('navigate')" />
+        <SessionChooser v-model:open="chooserOpen" :sessions="sessions" :incomplete="!sessionsKnown(row.card)" :name="row.short_name" :prefix="prefix" :current="currentSession" :anchor="agentPill" :origin="chooserOrigin" @navigate="emit('navigate')" />
         <ContextActionViews v-if="partActions === ownPartActions" :actions="ownPartActions" />
         <slot />
     </li>

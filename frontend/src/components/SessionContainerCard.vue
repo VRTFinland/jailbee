@@ -10,7 +10,7 @@ import AgentPill from "./ui/AgentPill.vue"
 import CardTarget from "./ui/CardTarget.vue"
 import Icon from "./ui/Icon.vue"
 import SplitName from "./ui/SplitName.vue"
-import {agentReading, stateLabel} from "./ui/card/cardSessions"
+import {agentReading, MORE_SESSIONS, SESSIONS_UNKNOWN, sessionsKnown, stateLabel} from "./ui/card/cardSessions"
 import {sortSessions} from "./ui/status"
 import {viewportBounds, viewportListeners} from "./ui/viewportPlacement"
 
@@ -49,7 +49,8 @@ async function toggle(focus = '[data-row-menu]') {
 /** A key keeps its place on the control that undoes it; a pointer leaves the card idle and translucent. */
 const toggleDirectly = (event: MouseEvent) => toggle(event.detail ? '' : '[data-card-size]')
 const sessions = computed(() => sortSessions(row.value?.card?.sessions ?? []))
-const agents = computed(() => sessions.value.length ? sessions.value.map(stateLabel) : [row.value?.card ? 'No live session' : 'Sessions unknown'])
+const known = computed(() => sessionsKnown(row.value?.card))
+const agents = computed(() => sessions.value.length ? [...sessions.value.map(stateLabel), ...known.value ? [] : [MORE_SESSIONS]] : [known.value ? 'No live session' : SESSIONS_UNKNOWN])
 const cardSizeAction = computed(() => ({item: {value: 'local:toggle-card-size', label: collapsed.value ? 'Expand card' : 'Minimize card', icon: collapsed.value ? 'expand-content' as const : 'collapse-content' as const}, run: () => void toggle()}))
 watch([collapsed, () => row.value?.name, actionsAvailable, () => settings.sessionContainerCard], () => { menuOpen.value = false })
 const onCompactChange = (event: MediaQueryListEvent) => load(event.matches)
@@ -102,7 +103,7 @@ onBeforeUnmount(() => {
             <div v-if="collapsed" class="minimized" :class="{stale: !!dashboard?.staleReason}">
                 <CardTarget action class="restore" data-card-size :label="`Expand card, ${row.short_name}`" :hint="agents.join('\n')" @activate="toggleDirectly">
                     <SplitName class="mini-name" :name="row.short_name" />
-                    <AgentPill class="mini-agents" :sessions="sessions.map(agentReading)" :unknown="!row.card" brief />
+                    <AgentPill class="mini-agents" :sessions="sessions.map(agentReading)" :unknown="!known" brief />
                 </CardTarget>
                 <ContainerActions v-if="actionsAvailable" :name="row.name" v-model:open="menuOpen" :reset-position="reset" :card-size-action="cardSizeAction" viewport-anchor />
             </div>

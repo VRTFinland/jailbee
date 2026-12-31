@@ -51,6 +51,12 @@ describe("CardTitle", () => {
         expect(link().attributes("data-ended")).toBeUndefined()
         expect(link().attributes("aria-description")).toContain("live or ended: the agents could not be read")
     })
+    it("does not take the server's word for ended when some agents could not be read", () => {
+        const row = rowOf({live: false})
+        const {link} = mountTitle({...row, card: {...row.card!, sessions_known: false}})
+        expect(link().attributes("data-ended")).toBeUndefined()
+        expect(link().attributes("aria-description")).toContain("live or ended: the agents could not be read")
+    })
     it.each([["no latest session", null], ["a title that names no work", {title: "Claude session", title_is_generic: true}], ["how the session began", {title: "please look at this", title_is_fallback: true}], ["an empty title", {title: " "}]])(
         "stays empty for %s", (_, latest) => {
             const {link} = mountTitle(rowOf(latest))

@@ -69,6 +69,60 @@ describe("Opening agent sessions from the card", () => {
         mounted.card.unmount()
     })
 
+    // The server sends the sessions it could read, so an unreadable agent leaves an empty list.
+    const unread = (...sessions: CardSession[]): ContainerRow => container("alpha", "work", {short_name: "alpha", card: {sessions, sessions_known: false}})
+
+    it("does not call unread agents none, and still opens the container", async () => {
+        const mounted = await mountCard(unread())
+        expect(pill(mounted).attributes("aria-label")).toBe("Sessions unknown")
+        expect(pill(mounted).text()).toBe("?")
+        expect(pill(mounted).attributes("aria-description")).toContain("agents could not be read")
+        expect(mounted.card.get("[data-context-meter]").attributes("aria-label")).toBe("Context unknown")
+        expect(mounted.card.get("[data-context-meter]").text()).toBe("?")
+        expect(surface(mounted).attributes("href")).toBe("/containers/alpha")
+        mounted.card.unmount()
+    })
+
+    it("shows the sessions it could read and says that others may be missing", async () => {
+        for (const sessions of [[BUSY], [BUSY, WAITING]]) {
+            const mounted = await mountCard(unread(...sessions))
+            expect(pill(mounted).findAll("[data-state]")).toHaveLength(sessions.length)
+            expect(pill(mounted).attributes("aria-description")).toContain("there may be more sessions")
+            await mounted.card.setProps({row: rowOf(...sessions)})
+            expect(pill(mounted).attributes("aria-description")).not.toContain("there may be more sessions")
+            mounted.card.unmount()
+        }
+    })
+
+    it("does not call a session ended in the chooser when it could not be read, and says what is missing", async () => {
+        const mounted = await mountCard(rowOf(BUSY, WAITING))
+        await surface(mounted).trigger("click")
+        await flushPromises()
+        expect(chooser()!.textContent).not.toContain("could not be read")
+        await mounted.card.setProps({row: unread(WAITING)})
+        await flushPromises()
+        expect(rows()).toEqual(["◆14m Task wait claude · waiting for you", "Task busy claude · live or ended", "Session history"])
+        expect(chooser()!.textContent).toContain("Some agents could not be read, so there may be more sessions")
+        await mounted.card.setProps({row: rowOf(WAITING)})
+        await flushPromises()
+        expect(rows()[1]).toBe("Task busy claude · ended")
+        mounted.card.unmount()
+    })
+
+    it("says so in the menu row too", async () => {
+        const words = async (row: ContainerRow) => {
+            const {card} = await mountCard(row, {breadcrumb: true})
+            const found = [card.get(".row-words").text(), card.get(".row-status").text()]
+            card.unmount()
+            return found
+        }
+        expect((await words(rowOf()))[0]).toBe("running")
+        const [none, shown] = await words(unread())
+        expect(none).toBe("running; Sessions unknown")
+        expect(shown).toMatch(/\?$/)
+        expect((await words(unread(BUSY)))[0]).toContain("there may be more sessions")
+    })
+
     it.each(TARGETS)("opens one chooser of every session from the %s", async (_name, target) => {
         const mounted = await mountCard(rowOf(IDLE, BUSY, WAITING))
         expect(target(mounted).element.tagName).toBe("BUTTON")

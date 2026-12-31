@@ -37,7 +37,7 @@ async function mountSessions(fetchMock: ReturnType<typeof vi.fn<typeof fetch>>, 
     }
     const wrapper = mount(RepoSessionsView, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
     await flushPromises()
-    return {wrapper, router, fetchMock}
+    return {wrapper, router, fetchMock, dashboard}
 }
 
 describe("RepoSessionsView", () => {
@@ -86,6 +86,18 @@ describe("RepoSessionsView", () => {
         expect(wrapper.text()).toContain("No live sessions")
         await wrapper.findAll("button").find(b => b.text() === "Show all sessions")!.trigger("click")
         expect(wrapper.findAll("li.session")).toHaveLength(1)
+        wrapper.unmount()
+    })
+
+    it("does not say that none is live when a container's agents could not be read", async () => {
+        updateSettings({liveSessionsOnly: true})
+        const {wrapper, dashboard} = await mountSessions(vi.fn().mockResolvedValue(jsonResponse(200, {sessions: [sessions[1]]})), "alpha", true)
+        expect(wrapper.text()).toContain("No live sessions")
+        const row = dashboard.state.view!.repos.find(repo => repo.prefix === "alpha")!.containers[0]!
+        row.card = {...row.card!, sessions: [], sessions_known: false}
+        await flushPromises()
+        expect(wrapper.text()).not.toContain("No live sessions")
+        expect(wrapper.text()).toContain("Live sessions unknown")
         wrapper.unmount()
     })
 

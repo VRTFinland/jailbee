@@ -35,6 +35,18 @@ describe('container token details', () => {
     })
 })
 
+describe('container sessions', () => {
+    const text = (sessions: ContainerDetailsView['card']['sessions'], known: boolean) => mount(ContainerDetails, {props: {
+        details: {...details, card: {...details.card, sessions, sessions_known: known}}, fields: ['agent']}, global: {plugins: [createAppRouter(createMemoryHistory())]}}).get('[data-section="sessions"]').text()
+    it('tells agents that could not be read from none', () => {
+        expect(text([], true)).toContain('No live sessions')
+        expect(text([], false)).not.toContain('No live sessions')
+        expect(text([], false)).toContain('Sessions unknown')
+        expect(text(details.card.sessions, true)).not.toContain('may be more')
+        expect(text(details.card.sessions, false)).toContain('there may be more sessions')
+    })
+})
+
 describe('container context details', () => {
     it('shows known usage and names unknown usage even when agent activity is disabled', () => {
         const view = mount(ContainerDetails, {props: {details, fields: ['context']}, global: {plugins: [createAppRouter(createMemoryHistory())]}})

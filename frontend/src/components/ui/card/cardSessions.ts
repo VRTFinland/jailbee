@@ -1,10 +1,18 @@
 import type {RouteLocationRaw} from "vue-router"
-import type {CardSession} from "../../../protocol"
+import type {CardSession, ContainerCardData} from "../../../protocol"
 import type {AgentReading} from "../AgentPill.vue"
 import {sessionLabel} from "../sessionLabel"
 import {modelLabel} from "./sessionModel"
 
 export type {CardSession} from "../../../protocol"
+
+/** False while live agents may be missing from the card's `sessions`, so that an empty list is unknown and not none. */
+export function sessionsKnown(card: ContainerCardData | undefined): boolean {
+    return !!card && card.sessions_known !== false
+}
+export const SESSIONS_UNKNOWN = "Sessions unknown"
+/** Beside the sessions that could be read. */
+export const MORE_SESSIONS = "Some agents could not be read, so there may be more sessions"
 
 /** Where the card's surface and its agent pill lead: always the same place. */
 export type CardDestination =

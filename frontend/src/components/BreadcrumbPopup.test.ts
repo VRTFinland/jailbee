@@ -58,6 +58,13 @@ describe('breadcrumb sibling switcher', () => {
         expect(getByRole(dialog, 'button', {name: 'New session (claude)'})).toBeTruthy()
         expect(getByRole(dialog, 'button', {name: 'New session with claude-jb'})).toBeTruthy()
     })
+    it.each([[true, 'No live sessions'], [false, 'Sessions unknown']])('words an empty session list by whether the agents were read: %s', async (known, words) => {
+        vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
+        const {dialog, wrapper} = await popup('session')
+        await wrapper.setProps({session: null, row: {...row, card: {...row.card!, sessions: [], sessions_known: known}}})
+        expect(dialog.textContent).toContain(words)
+        expect(dialog.textContent!.includes('No live sessions')).toBe(known)
+    })
     it('shows icons immediately and retains options on row refresh', async () => {
         vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
         const {dialog, wrapper} = await popup('session')

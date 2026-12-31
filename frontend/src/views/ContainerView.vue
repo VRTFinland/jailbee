@@ -278,7 +278,7 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
             <p v-if="error" class="notice ui-notice">{{ error }}</p>
             <p v-else-if="live === null" class="muted">Loading…</p>
             <div v-else-if="liveOnly && sessions.length === 0">
-                <p class="muted">No live sessions.</p>
+                <p class="muted">{{ info?.card?.sessions_known === false ? 'Live sessions unknown: the agents could not be read.' : 'No live sessions.' }}</p>
                 <Button variant="tonal" @click="liveOnly = false">Show all sessions</Button>
             </div>
             <p v-else-if="sessions.length === 0 && !historyPending && !historyFailed && !historyQuery" class="muted">No sessions.</p>

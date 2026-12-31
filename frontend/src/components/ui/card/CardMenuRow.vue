@@ -8,6 +8,7 @@ import Spinner from "../Spinner.vue"
 import StatusChip from "../StatusChip.vue"
 import {sessionsTooltip} from "../sessionLabel"
 import {containerStatus, sortSessions} from "../status"
+import {MORE_SESSIONS, SESSIONS_UNKNOWN} from "./cardSessions"
 
 /** A container as one menu item: a single button that opens its submenu. */
 const props = defineProps<{row: ContainerRow; current?: boolean; expanded?: boolean; working?: string}>()
@@ -15,6 +16,7 @@ defineEmits<{open: [event: MouseEvent]}>()
 const descriptionId = useId()
 const status = computed(() => containerStatus(props.row))
 const sessions = computed(() => sortSessions(props.row.card?.sessions ?? []))
+const unread = computed(() => props.row.card?.sessions_known === false)
 const facts = computed(() => [
     props.current && "this container", props.working,
     props.row.child && `State: ${props.row.child.state}`,
@@ -32,8 +34,9 @@ const facts = computed(() => [
         </template>
         <template #trailing>
             <span :id="descriptionId" class="row-status">
-                <span class="row-words">{{ [status.label ?? status.status, facts, sessionsTooltip(sessions)].filter(Boolean).join('; ') }}</span>
+                <span class="row-words">{{ [status.label ?? status.status, facts, sessionsTooltip(sessions), unread && (sessions.length ? MORE_SESSIONS : SESSIONS_UNKNOWN)].filter(Boolean).join('; ') }}</span>
                 <SessionPill v-if="sessions[0]" aria-hidden="true" :state="sessions[0].state" :age="sessions[0].activity_age_seconds" :recent-idle="sessions[0].recent_idle" :agent="sessions[0].agent" />
+                <span v-else-if="unread" aria-hidden="true">?</span>
                 <span v-if="sessions.length > 1" aria-hidden="true">+{{ sessions.length - 1 }}</span>
             </span>
             <Icon name="forward" size="small" />

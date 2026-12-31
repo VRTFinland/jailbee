@@ -19,6 +19,7 @@ import {liveSessions, recentSessions, type LiveSession} from '../recentSessions'
 import {containerName} from '../containerNames'
 import ContextActionViews from "./ContextActionViews.vue"
 import {sortSessions} from "./ui/status"
+import {SESSIONS_UNKNOWN} from "./ui/card/cardSessions"
 import {actionMenuEntries, currentItems, flatMenuItems, menuRows, type MenuEntry, type MenuSubmenu} from "./ui/menuTree"
 import {containerActions, isNewContainerAction, presentContextActions, useContextActions} from "../composables/contextActions"
 import {useDashboard} from "../dashboard"
@@ -191,7 +192,7 @@ function select(id: string, depth = 0, origin?: HTMLElement) {
                         </MenuRow>
                         <MenuRow v-if="session && !sessions.some(s => s.agent === session?.agent && s.session_id === session?.id)"
                             :to="{name: 'session', params: {prefix: repo?.prefix, agent: session.agent, sessionId: session.id}}" current @click="close"><SessionTitle :title="session.title || label" /><SessionPillPlaceholder /></MenuRow>
-                        <MenuRow v-else-if="!sessions.length">No live sessions</MenuRow>
+                        <MenuRow v-else-if="!sessions.length">{{ row?.card?.sessions_known === false ? SESSIONS_UNKNOWN : 'No live sessions' }}</MenuRow>
                     </template>
                 </template>
             </SubmenuLevels>
