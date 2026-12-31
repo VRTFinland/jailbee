@@ -580,6 +580,7 @@ useWholePixelGroups(gallery)
                             <Menu label="Sample column display" :items="[{kind: 'group', heading: 'Display', selected: 'both', items: [{value: 'number', label: 'Number'}, {value: 'bar', label: 'Bar'}, {value: 'both', label: 'Both'}]}]">
                                 <template #trigger><IconButton icon="menu" label="Sample column display" compact /></template>
                             </Menu>
+                            <ListCell column="agent" text="" :row="{...LIST_CELL_SAMPLE, card: {...LIST_CELL_SAMPLE.card!, sessions: [], sessions_known: false}}" />
                             <ListCell column="state" text="Stopped" :row="{...LIST_CELL_SAMPLE, state: 'Stopped', phase: null}" />
                             <ListCell column="state" text="Booting" :row="{...LIST_CELL_SAMPLE, phase: 'booting'}" />
                             <ListCell column="state" text="" :row="{...LIST_CELL_SAMPLE, create_phase: 'cloning repository'}" />
@@ -1079,6 +1080,7 @@ useWholePixelGroups(gallery)
                                 <MenuRow action section-start>Save preferences</MenuRow>
                             </Dialog>
                             <SessionChooserSample />
+                            <SessionChooserSample incomplete />
                             <!-- The headed dropdown uses MenuRow's label-only semantics, unlike preferences headings. -->
                             <Menu label="Container actions" :items="MENU_SAMPLE">
                                 <template #trigger><Button>Container actions</Button></template>

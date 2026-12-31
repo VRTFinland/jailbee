@@ -899,6 +899,7 @@ def test_gallery_snapshot(
             ("drawer", "Open drawer", "dialog"),
             ("preferences", "Open preferences", "dialog"),
             ("session-chooser", "Open session chooser", "dialog"),
+            ("incomplete-session-chooser", "Open incomplete session chooser", "dialog"),
             ("breadcrumb-repository", "Repository breadcrumb", "dialog"),
             ("breadcrumb-container", "Container breadcrumb", "dialog"),
             ("menu", "Container actions", "menu"),
@@ -911,7 +912,11 @@ def test_gallery_snapshot(
             )
             trigger_box = None
             trigger_element = None
-            if name in {"preferences", "session-chooser"} or name.startswith("breadcrumb-"):
+            if name in {
+                "preferences",
+                "session-chooser",
+                "incomplete-session-chooser",
+            } or name.startswith("breadcrumb-"):
                 control.evaluate("el => el.scrollIntoView({block: 'start'})")
                 trigger_box = control.bounding_box()
                 trigger_element = control.element_handle()
@@ -924,7 +929,11 @@ def test_gallery_snapshot(
                 else page.get_by_role(role)
             )
             expect(overlay).to_be_visible()
-            if name in {"preferences", "session-chooser"} or name.startswith("breadcrumb-"):
+            if name in {
+                "preferences",
+                "session-chooser",
+                "incomplete-session-chooser",
+            } or name.startswith("breadcrumb-"):
                 assert trigger_box is not None
                 assert trigger_element is not None
                 overlay.evaluate(
