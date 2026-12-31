@@ -147,6 +147,28 @@ def test_a_figure_that_only_explains_itself_opens_what_the_card_does(
     expect(page).to_have_url(transcript)
 
 
+@pytest.mark.browser_context_args(has_touch=True, is_mobile=True)
+def test_a_tap_on_such_a_figure_opens_the_card_and_a_held_one_explains(
+    cards: E2EServer, page: Page
+) -> None:
+    _push(cards, ("fix", "busy"))
+    figure = _card(page).locator("span[data-context-meter]")
+    url = page.url
+    figure.scroll_into_view_if_needed()
+    box = figure.bounding_box()
+    assert box is not None
+    point = {"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2}
+    session = page.context.new_cdp_session(page)
+    session.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
+    expect(page.get_by_role("tooltip")).to_be_visible()
+    session.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    assert page.url == url
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("tooltip")).to_have_count(0)
+    figure.tap()
+    expect(page).to_have_url(f"{cards.url}/#/repos/work/sessions/claude/{IDS['fix']}")
+
+
 def test_the_name_opens_the_container_whatever_the_sessions(cards: E2EServer, page: Page) -> None:
     _push(cards, ("fix", "busy"))
     _card(page).get_by_role("link", name="main", exact=True).click()

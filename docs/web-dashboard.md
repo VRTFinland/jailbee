@@ -179,7 +179,8 @@ stay and `+N` counts the rest, with how many of those are attached. Activate the
 cell for shortcuts to attach, extend or detach a mount; **All mount details** opens
 the full Mounts panel, which also lists permanent mounts. Each names its access
 mode (read-only, read-write or unknown). A lock alone is a strict network; a globe is a
-loose one with its time left. Activate it to choose strict, a timed or an unlimited
+loose one with its time left, on a narrow card only its largest unit; its
+explanation has the exact time. Activate it to choose strict, a timed or an unlimited
 loose network, or the egress settings. A shield counts extra egress entries and
 opens their settings. Opening any of these changes nothing, choices you may not use
 say why, and the card shows a change only after the state service has seen it.
