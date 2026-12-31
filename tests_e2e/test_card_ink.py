@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import io
+import re
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import timedelta
-from itertools import combinations
+from datetime import UTC, datetime, timedelta
+from itertools import combinations, pairwise
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -200,6 +201,76 @@ def test_nothing_in_the_card_overlaps_at_any_text_size(
         assert rest.evaluate(_ONE_LINE_INSIDE), name
     # Whatever the agents do, nothing in the header moves.
     assert places[0] == places[1] == places[2]
+
+
+# What the access cells draw, each with the box it has to stay in: the network and
+# egress targets, and the notes below the mount letters.
+_ACCESS = """card => {
+    const span = rects => [Math.min(...rects.map(r => r.left)),
+        Math.max(...rects.map(r => r.right))];
+    const ink = el => { const range = document.createRange(); range.selectNodeContents(el);
+        return span([...range.getClientRects(),
+            ...[...el.querySelectorAll('svg')].map(svg => svg.getBoundingClientRect())]
+            .filter(r => r.width && r.height)); };
+    const box = el => { const r = el.getBoundingClientRect(); return [r.left, r.right]; };
+    const targets = ['network', 'egress'].map(key => card.querySelector(`[data-${key}]`));
+    const mounts = card.querySelector('[data-mounts]');
+    return {figures: targets.map(el => [ink(el), box(el)]),
+        notes: [...mounts.querySelectorAll('small')].map(el => [ink(el), box(mounts)])};
+}"""
+
+
+@pytest.mark.browser_context_args(has_touch=True, is_mobile=True)
+@pytest.mark.parametrize(
+    ("width", "scale", "font"), [*SIZES, (360, "90", "16"), (390, "90", "28"), (430, "100", "16")]
+)
+def test_the_access_figures_stay_in_their_cells(
+    server: E2EServer, logged_in: Page, width: int, scale: str, font: str
+) -> None:
+    page = logged_in
+    kinds = tuple("abcdefghijklm")
+    until = datetime.now(UTC) + timedelta(hours=23, minutes=58, seconds=50)
+    rows = [
+        container(
+            f"work-{entries}-authentication-flow",
+            "work",
+            network="loose",
+            loose_until=until,
+            egress_extra=tuple(f"host-{i}.example.com" for i in range(entries)),
+            configured_mounts=kinds,
+            optional_mounts=kinds,
+            mount_until=dict.fromkeys(kinds, until),
+        )
+        for entries in (3, 12, 120)
+    ]
+    server.push(snapshot_of(repo_group("work", *rows)))
+    _resize(page, width, scale, font)
+    for entries in (3, 12, 120):
+        card = _card(page, str(entries))
+        expect(card.locator("[data-mount-rest] small")).to_have_text("10 on")
+        network = card.locator("[data-network]")
+        assert re.fullmatch(r"23h\s*", network.inner_text())
+        expect(network).to_have_accessible_description(re.compile("23h 58m left"))
+        found = card.evaluate(_ACCESS)
+        for group in found.values():
+            for (left, right), (start, end) in group:
+                assert start - 0.5 <= left and right <= end + 0.5, f"{entries}: {found}"
+            for (before, _), (after, _) in pairwise(group):
+                assert before[1] <= after[0], f"{entries}: {found}"
+
+
+def test_a_card_at_its_full_width_shows_the_exact_loose_time(
+    server: E2EServer, logged_in: Page
+) -> None:
+    until = datetime.now(UTC) + timedelta(hours=23, minutes=58, seconds=50)
+    row = container("work-main", "work", network="loose", loose_until=until)
+    server.push(snapshot_of(repo_group("work", row)))
+    show_container_cards(logged_in)
+    card = logged_in.locator('[data-container="work-main"]')
+    assert card.locator("[data-network]").inner_text() == "23h58m"
+    box = card.bounding_box()
+    assert box is not None
+    assert (round(box["width"], 1), round(box["height"], 1)) == (377, 124)
 
 
 # The first digit of a meter's figure and the bar around it.

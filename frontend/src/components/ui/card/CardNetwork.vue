@@ -23,6 +23,9 @@ const reading = computed(() => {
         : {icon: "globe" as const, label: "Loose network", figure: "?", left: "time left unknown"}
 })
 
+/** `23h` and `58m`: a narrow card has room for the largest unit alone. */
+const time = computed(() => /^(\d+[dh])(\d.*)$/.exec(reading.value.figure)?.slice(1) ?? [reading.value.figure])
+
 const MODES: QuickKey[] = ["net-strict", "net-loose-15m", "net-loose-1h", "net-loose-never"]
 const LOOSE_FOR: Partial<Record<QuickKey, number>> = {"net-loose-15m": 15 * 60_000, "net-loose-1h": 60 * 60_000}
 const choices = computed(() => MODES.flatMap(key => quick(key) ?? []))
@@ -64,19 +67,20 @@ const egressLabel = computed(() => egressKnown.value ? `${egress.value.length} e
         <template #trigger>
             <CardTarget action class="figure" :label="reading.label" reading data-network
                 :hint="lines(reading.left, running && `Changing to: ${running}`, failure && `Last change failed: ${failure}`, 'Open network choices')">
-                <Spinner v-if="running" class="busy" /><Icon v-else-if="reading.icon" :name="reading.icon" size="extra-small" :data-strict="reading.strict" />{{ reading.figure }}
+                <Spinner v-if="running" class="busy" /><Icon v-else-if="reading.icon" :name="reading.icon" size="extra-small" :data-strict="reading.strict" /><span v-if="time[0]">{{ time[0] }}<span v-if="time[1]" class="minor">{{ time[1] }}</span></span>
             </CardTarget>
         </template>
         <template v-if="failure" #leading><p class="ui-field-error" role="alert">{{ failure }}</p></template>
     </Menu>
-    <CardTarget v-else class="figure" :label="reading.label" :hint="reading.left" data-network><Icon v-if="reading.icon" :name="reading.icon" size="extra-small" :data-strict="reading.strict" />{{ reading.figure }}</CardTarget>
+    <CardTarget v-else class="figure" :label="reading.label" :hint="reading.left" data-network><Icon v-if="reading.icon" :name="reading.icon" size="extra-small" :data-strict="reading.strict" /><span v-if="time[0]">{{ time[0] }}<span v-if="time[1]" class="minor">{{ time[1] }}</span></span></CardTarget>
     <CardTarget v-if="egress.length || !egressKnown" class="figure" :label="egressLabel" v-bind="egressTarget" :hint="lines(...egress, egressTarget.hint)" reading data-egress @activate="openQuick('egress')"><span class="extra"><Icon name="shield" size="extra-small" />{{ egressKnown ? `+${capped(egress.length)}` : "?" }}</span></CardTarget>
 </template>
 
 <style scoped>
-.figure { justify-content: center; gap: var(--md-container-card-inset); font-size: var(--md-container-card-count); white-space: nowrap; }
+.figure { justify-content: center; gap: var(--md-container-card-inset); font-size: var(--md-container-card-access); white-space: nowrap; }
 .figure > svg { flex: none; }
 [data-strict] { background: var(--md-indicator-surface); color: var(--md-indicator-network); }
 .busy { width: var(--md-icon-extra-small); height: var(--md-icon-extra-small); }
 .extra { display: inline-flex; align-items: center; gap: var(--md-container-card-inset); background: var(--md-indicator-surface); color: var(--md-indicator-network); }
+@container (max-width: 23.5rem) { .minor { display: none; } }
 </style>

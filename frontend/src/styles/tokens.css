@@ -44,6 +44,7 @@
     /* The name keeps a few letters, a change count stays between its dividers. */
     --md-container-card-name: min(var(--md-type-title-small-size), 7cqi);
     --md-container-card-change: min(var(--md-container-card-figure), 4cqi);
+    --md-container-card-access: min(var(--md-container-card-count), 3.8cqi);
     --md-container-card-mount-gap: min(var(--md-container-card-inset), 0.6cqi);
     /* The latest session's title in the footer's free span. */
     --md-container-card-label: min(calc(0.6875rem / 0.9), 4.9cqi);
