@@ -259,10 +259,17 @@ def test_grid_shortcuts_run_nothing_and_keep_the_marks_and_focus(
     source.disconnect()
     expect(_notice(page)).to_be_visible()
     expect(card).to_be_focused()
-    # Restart's letter on a card, then the bulk one with a mark.
+    # Restart's letter belongs to the Lifecycle submenu: on a card it does nothing.
     page.keyboard.press("R")
     feedback = page.get_by_label("Action feedback")
+    heading = page.locator('[data-repo-heading="work"]')
+    heading.focus()
+    expect(feedback).not_to_contain_text("Nothing was sent")
+    # New container is at the root of the repository's menu.
+    page.keyboard.press("n")
     expect(feedback).to_contain_text("Nothing was sent")
+    expect(heading).to_be_focused()
+    card.focus()
     page.keyboard.press("Space")
     bar = page.get_by_role("toolbar", name="Selected containers")
     expect(bar).to_contain_text("1")

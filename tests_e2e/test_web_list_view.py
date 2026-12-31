@@ -634,7 +634,8 @@ def test_cursor_frame_and_selection_mark_cover_long_name(
     page = logged_in
     page.set_viewport_size({"width": 1000, "height": 600})
     long_name = "work-" + "long-name-" * 10
-    info = container(long_name, "work", git_status=GitStatus("clean", "clean", "0", "conflict"))
+    git = GitStatus("clean", "clean", "0", "conflict", unmerged=0)
+    info = container(long_name, "work", git_status=git)
     server.push(snapshot_of(repo_group("work", info)))
     row = page.locator("tr[data-container]").first
     expect(row).to_be_visible()

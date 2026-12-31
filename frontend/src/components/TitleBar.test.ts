@@ -276,6 +276,7 @@ describe("TitleBar breadcrumbs", () => {
         ]})
         await router.push('/repos/work/sessions/claude/live')
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.connected = true
         dashboard.state.view = view
         // The pushed session list is sufficient even without the old three-dot tree.
         dashboard.state.ownSessionMenus['work-one'] = [
