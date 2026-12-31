@@ -74,6 +74,11 @@ class LatestSessions:
         self.revision = 0
         """Grows whenever `current` answers differently."""
 
+    @property
+    def found(self) -> Mapping[str, EndedSession]:
+        """What the last look found, without starting one: for a single container's reply."""
+        return self._found
+
     def current(self, groups: Sequence[RepoGroup]) -> Mapping[str, EndedSession]:
         """What the last look found; starts a new one when it is due.
 

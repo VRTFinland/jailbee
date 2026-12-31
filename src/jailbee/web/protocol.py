@@ -175,6 +175,8 @@ from jailbee.web.container_sessions import NewSessionOptions
 #    ``CardGit`` gains ``applicable``, ``wt`` and ``target_missing``. The
 #    ``conflict`` warning is only the predicted one; open conflicts are
 #    ``unresolved``.
+#    ``ContainerCard`` gains ``sessions_known`` and ``conflicts_known``: without
+#    them no session and no conflict warning read as none.
 #    ``ContainerCard`` gains ``context_session`` and ``outbox_pending``, and
 #    ``inbox_unread`` is 0 or None (unavailable) also for a container that is not
 #    running. ``ContainerJob`` gains ``kind``, ``phase`` and ``error``.
@@ -958,6 +960,9 @@ class ContainerCard(BaseModel):
 
     model_config = ConfigDict(frozen=True)
     sessions: list[CardSession]
+    # False: the live agents could not all be read, so ``sessions`` may lack some
+    # and an empty one is unknown, not none.
+    sessions_known: bool = False
     # None without trustworthy data, also while the newest session has no openable identity.
     latest_session: CardLatestSession | None = None
     context: CardContext | None = None
@@ -975,6 +980,9 @@ class ContainerCard(BaseModel):
     # Unpublished PR and issue proposals together; None when either is unavailable.
     outbox_pending: int | None = None
     warnings: list[CardWarning]
+    # False: open or predicted conflicts could not be read, so their absence from
+    # ``warnings`` says nothing. True for a container without Git state of its own.
+    conflicts_known: bool = False
     network: NetworkMode | None
     exceptions: CardExceptions = CardExceptions()
     history: list[HistorySample] = []

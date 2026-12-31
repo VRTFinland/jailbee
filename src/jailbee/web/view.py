@@ -417,13 +417,11 @@ class CardScope:
         snapshot: Snapshot,
         scope: RemoteRepoScope,
         ended: Mapping[str, EndedSession] | None = None,
-        *,
-        orchestrators: Orchestrators | None = None,
     ) -> CardScope:
         allowed = [g for g in snapshot.groups if scope.allows(g.prefix)]
         seen = _live_sessions(allowed)
         return cls(
-            orchestrators=orchestrators or Orchestrators.of(snapshot.groups, scope),
+            orchestrators=Orchestrators.of(snapshot.groups, scope),
             live=frozenset(seen),
             ambiguous=frozenset(key for key, count in seen.items() if count > 1),
             ended=ended or {},
@@ -512,6 +510,7 @@ def container_card(
     cached = [mark.cache_read_tokens for mark in marks if mark.cache_read_tokens is not None]
     return ContainerCard(
         sessions=sessions,
+        sessions_known=info.name not in visible.unread,
         latest_session=_latest_session(info, sessions, now, visible),
         context=context,
         context_session=_context_session(info) if context is not None else None,
@@ -551,6 +550,7 @@ def container_card(
         if info.outbox_pr is None or info.outbox_issue is None
         else info.outbox_pr + info.outbox_issue,
         warnings=_warnings(info),
+        conflicts_known=_conflicts_known(info),
         network="strict"
         if info.network == "strict"
         else "loose"
@@ -644,6 +644,14 @@ def _warnings(info: ContainerInfo) -> list[CardWarning]:
     if row_phase(info) == "failed":
         found.append(CardWarning(kind="failed_job", label="Failed job"))
     return found
+
+
+def _conflicts_known(info: ContainerInfo) -> bool:
+    """Whether `_warnings` would name an open and a predicted conflict if there was one."""
+    if info.mode == "mount":  # no clone, so no Git state of its own
+        return True
+    git = info.git_status
+    return git is not None and git.unmerged is not None and git.conflict in ("ok", "conflict")
 
 
 def _job_visible(info: ContainerInfo, snapshot: Snapshot) -> bool:

@@ -32,7 +32,6 @@ from jailbee.web.auth import SessionInfo, token_hash
 from jailbee.web.context import WebContext
 from jailbee.web.deps import anonymous_session, get_context
 from jailbee.web.orchestration import edit_orchestration
-from jailbee.web.orchestrators import Orchestrators
 from jailbee.web.protocol import (
     CLOSE_BAD_MESSAGE,
     CLOSE_INTERNAL_ERROR,
@@ -464,13 +463,12 @@ async def _details(ctx: WebContext, request: ContainerDetailsRequest, outbox: _O
     from jailbee.state_service import StateServiceUnavailable
 
     snapshot = ctx.hub.latest()
-    visible = snapshot and any(
+    if snapshot is None or not any(
         c.name == request.name
         for g in snapshot.groups
         if ctx.scope.allows(g.prefix)
         for c in g.containers
-    )
-    if not visible:
+    ):
         await outbox.send(
             ContainerDetailsError(request_id=request.request_id, message="Container not found")
         )
@@ -506,14 +504,10 @@ async def _details(ctx: WebContext, request: ContainerDetailsRequest, outbox: _O
                     info,
                     reply.snapshot,
                     ctx.deps.clock(),
+                    # The reply's snapshot has no groups. The one that showed the
+                    # container stands in when the source closed meanwhile.
                     CardScope.of(
-                        reply.snapshot,
-                        ctx.scope,
-                        ctx.ended_sessions(reply.snapshot),
-                        # The reply carries no groups to look the orchestrator up in.
-                        orchestrators=Orchestrators.of(
-                            latest.groups if (latest := ctx.hub.latest()) else [], ctx.scope
-                        ),
+                        ctx.hub.latest() or snapshot, ctx.scope, ctx.latest_sessions.found
                     ),
                 ),
                 history=[

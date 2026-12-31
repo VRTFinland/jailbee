@@ -8,7 +8,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -20,8 +20,12 @@ from sqlmodel import Session
 from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.db import get_engine
 from jailbee.db.models import ContainerSession
+from jailbee.git_status import GitStatus
+from jailbee.host_target import SyncTarget
+from jailbee.orchestration.view import ChildView
 from jailbee.remote_ssh.repo_scope import RemoteRepoScope
 from jailbee.state_service.protocol import Snapshot
+from jailbee.state_service.session_log import ended_sessions
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from jailbee.web.latest_sessions import LatestSessions
@@ -29,6 +33,7 @@ from jailbee.web.protocol import PROTOCOL_VERSION
 from tests.web_fakes import (
     START,
     FakeClock,
+    FakeSnapshotSource,
     FakeSourceFactory,
     container,
     pin_sequence,
@@ -83,8 +88,11 @@ def live(session_id: str | None, minutes: float | None, title: str = "Live work"
 class Page:
     """The newest front page a connected browser holds."""
 
-    def __init__(self, ws: Any, source: FakeSourceFactory, clock: FakeClock) -> None:
-        self._ws, self._source, self.clock = ws, source, clock
+    def __init__(
+        self, ws: Any, source: FakeSourceFactory, clock: FakeClock, client: TestClient
+    ) -> None:
+        self._ws, self._source, self.clock, self._client = ws, source, clock, client
+        self.pages = 0
 
     def push(self, snap: Snapshot) -> None:
         self._source.push(snap)
@@ -93,7 +101,7 @@ class Page:
         """The card's latest session once ``settle`` more front pages arrived."""
         rows: dict[str, Any] = {}
         while settle:
-            message = self._ws.receive_json()
+            message = self._receive()
             if message["type"] == "front_page":
                 settle -= 1
                 rows = {
@@ -101,9 +109,40 @@ class Page:
                     for repo in message["view"]["repos"]
                     for row in repo["containers"]
                 }
-        found = rows[name]["card"]["latest_session"]
+        self.card: dict[str, Any] = rows[name]["card"]
+        found = self.card["latest_session"]
         assert found is None or isinstance(found, dict)
         return found
+
+    def _receive(self) -> Any:
+        message = self._ws.receive_json()
+        self.pages += message["type"] == "front_page"
+        return message
+
+    def details(self, name: str = "alpha-1") -> dict[str, Any]:
+        """The card a container view opens with."""
+        self._ws.send_json(
+            {
+                "type": "container_details",
+                "v": PROTOCOL_VERSION,
+                "request_id": "details",
+                "name": name,
+            }
+        )
+        while (message := self._receive())["type"] != "container_details":
+            assert message["type"] != "container_details_error", message["message"]
+        found = message["details"]["card"]
+        assert isinstance(found, dict)
+        return found
+
+    @property
+    def sessions(self) -> LatestSessions:
+        return cast(LatestSessions, self._client.app.state.web.latest_sessions)  # type: ignore[attr-defined]  # a FastAPI app
+
+    def settled(self) -> None:
+        """Wait until a look in flight, if any, has ended."""
+        assert self._client.portal is not None
+        self._client.portal.call(self.sessions.aclose)
 
 
 @contextmanager
@@ -133,7 +172,7 @@ def browser(home: Path, snap: Snapshot, *rows: ContainerSession, **deps: Any) ->
         ).json()["token"]
         with client.websocket_connect("/api/ws") as ws:
             ws.send_text(json.dumps({"type": "auth", "v": PROTOCOL_VERSION, "token": token}))
-            yield Page(ws, source, clock)
+            yield Page(ws, source, clock, client)
 
 
 def alone(*, readable: bool = True, **fields: Any) -> Snapshot:
@@ -242,6 +281,96 @@ def test_a_session_now_live_elsewhere_is_not_shown_as_ended_here(tmp_path: Path)
         assert page.latest() is not None
         page.push(moved)
         assert page.latest() is None
+
+
+def test_opening_a_container_names_its_ended_session_without_looking_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    transcript(tmp_path, A, "Ended work", 20)
+    looks: list[object] = []
+
+    def looked(*args: Any, **kwargs: Any) -> Any:
+        looks.append(args)
+        return ended_sessions(*args, **kwargs)
+
+    monkeypatch.setattr("jailbee.web.latest_sessions.ended_sessions", looked)
+    with browser(tmp_path, alone(), recorded("u-1", A, 20)) as page:
+        page.latest()
+        page.latest()
+        before = (len(looks), page.sessions.revision, page.pages)
+        # Also when the next look is due: only a page build starts one.
+        page.clock.advance(timedelta(seconds=61))
+        for _ in range(3):
+            opened = page.details()["latest_session"]
+            page.settled()
+            assert opened is not None and (opened["title"], opened["live"]) == ("Ended work", False)
+        assert page.pages == before[2], "no page is sent for it"
+        assert page.sessions.revision == before[1], "nothing changed for any browser"
+        assert len(looks) == before[0] == 1, "a details request starts no look"
+
+
+def test_an_opened_card_knows_what_the_other_containers_hold(tmp_path: Path) -> None:
+    transcript(tmp_path, A, "Moved", 5)
+    transcript(tmp_path, C, "Maybe running", 5)
+
+    def gathered(*moved: Any) -> Snapshot:
+        group = repo_group(
+            "alpha",
+            container("alpha-1", uuid="u-1"),
+            container("alpha-2", uuid="u-2", agent_status=(*live(B, 9), *moved)),
+            container(
+                "alpha-3",
+                uuid="u-3",
+                agent_status=live(B, 9),
+                child=ChildView("secret-tools-1", "working", (), False, ()),
+                git_status=GitStatus(
+                    "clean", "clean", "0", "ok", sync_target=SyncTarget("parent", "1", "a" * 40, "")
+                ),
+            ),
+            container("alpha-4", uuid="u-4"),
+        )
+        group.agent_state_complete = False
+        # Its name alone would place this orchestrator in the excluded "secret".
+        tools = repo_group("secret-tools", container("secret-tools-1", "secret-tools"))
+        return snapshot_of(group, tools)
+
+    rows = (recorded("u-1", A, 5), recorded("u-4", C, 5, "alpha-4"))
+    with browser(tmp_path, gathered(), *rows) as page:
+        page.latest()
+        page.latest()
+        page.push(gathered(*live(A, 5)))
+        page.latest()
+        assert page.details("alpha-1")["latest_session"] is None, "live in alpha-2 by now"
+        unread = page.details("alpha-4")["latest_session"]
+        assert unread is not None
+        assert (unread["title"], unread["live"]) == ("Maybe running", None)
+        shared = page.details("alpha-3")
+        assert [s["identity"] for s in shared["sessions"]] == ["ambiguous"]
+        assert shared["git"]["ref_label"] == "vs orchestrator 1"
+
+
+def test_an_opened_card_survives_a_source_that_closes_while_it_is_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The reply came: what the last snapshot said about the others still holds."""
+    snap = snapshot_of(
+        repo_group(
+            "alpha",
+            container("alpha-1", uuid="u-1", agent_status=live(B, 9)),
+            container("alpha-2", uuid="u-2", agent_status=live(B, 9)),
+        )
+    )
+    answer = FakeSnapshotSource.container_details
+
+    def closing(self: FakeSnapshotSource, name: str, timeout: float = 5.0) -> Any:
+        reply = answer(self, name, timeout)
+        self._latest = None
+        return reply
+
+    with browser(tmp_path, snap) as page:
+        page.latest()
+        monkeypatch.setattr(FakeSnapshotSource, "container_details", closing)
+        assert [s["identity"] for s in page.details()["sessions"]] == ["ambiguous"]
 
 
 def test_an_excluded_repositorys_transcripts_are_never_looked_up(tmp_path: Path) -> None:

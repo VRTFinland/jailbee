@@ -316,8 +316,12 @@ class FakeSnapshotSource:
             if self._latest
             else None
         )
+        # As the state service answers: the host's facts, but no repository group.
         return ContainerDetailsReply(
-            "fake", info, self.history.samples(name, info.uuid) if info else [], self._latest
+            "fake",
+            info,
+            self.history.samples(name, info.uuid) if info else [],
+            replace(self._latest, groups=[]) if info and self._latest else None,
         )
 
     def host_history(
@@ -470,8 +474,10 @@ def container(name: str, repo: str = "alpha", **fields: Any) -> ContainerInfo:
 
 
 def repo_group(prefix: str, *containers: ContainerInfo) -> RepoGroup:
+    """A repository whose running agents were all read; a test of the opposite says so."""
     group = RepoGroup(prefix, f"/repos/{prefix}", Path(f"/repos/{prefix}/.jailbee/config.yaml"), [])
     group.containers.extend(containers)
+    group.agent_state_complete = True
     return group
 
 
