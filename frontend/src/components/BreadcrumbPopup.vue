@@ -22,6 +22,7 @@ import {sortSessions} from "./ui/status"
 import {SESSIONS_UNKNOWN} from "./ui/card/cardSessions"
 import {actionMenuEntries, currentItems, flatMenuItems, menuRows, type MenuEntry, type MenuSubmenu} from "./ui/menuTree"
 import {containerActions, isNewContainerAction, presentContextActions, useContextActions} from "../composables/contextActions"
+import {closedFor} from "../blockedRuns"
 import {useDashboard} from "../dashboard"
 import {menuContainers, menuSiblings} from "../menuOrder"
 import {settings} from "../settings"
@@ -42,6 +43,7 @@ const actions = useContextActions()
 const dashboard = useDashboard()
 const newSession = computed(() => props.row?.new_session ?? null)
 const menuIO = inject(SESSION_MENU_IO, null)
+const closed = computed(() => closedFor(dashboard?.mutationsBlocked))
 const {start: startSession, starting} = useAgentSessionStart(() => props.row?.name ?? '')
 function openSession(agent: string | null = null) {
     if (menuIO) { menuIO.start(agent); return }
@@ -181,8 +183,8 @@ function select(id: string, depth = 0, origin?: HTMLElement) {
                     </template>
                     <template v-else-if="level === 'session'">
                         <template v-if="newSession">
-                            <MenuRow action icon="add" :disabled="starting" @click="openSession()">{{ newSession.effective ? `New session (${newSession.effective})` : 'New session' }}</MenuRow>
-                            <MenuRow v-for="agent in newSession.agents" :key="agent" action icon="add" :disabled="starting" @click="openSession(agent)">New session with {{ agent }}</MenuRow>
+                            <MenuRow action icon="add" :disabled="starting" v-bind="closed" @click="openSession()">{{ newSession.effective ? `New session (${newSession.effective})` : 'New session' }}</MenuRow>
+                            <MenuRow v-for="agent in newSession.agents" :key="agent" action icon="add" :disabled="starting" v-bind="closed" @click="openSession(agent)">New session with {{ agent }}</MenuRow>
                         </template>
                         <MenuRow v-for="s in sessions" :key="`${s.agent}/${s.session_id}`"
                             :to="{name: 'session', params: {prefix: repo?.prefix, agent: s.agent, sessionId: s.session_id}}"

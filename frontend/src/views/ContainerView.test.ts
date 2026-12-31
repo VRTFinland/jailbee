@@ -87,6 +87,25 @@ describe("ContainerView files", () => {
     })
 })
 
+it('closes what starts a session with the reason while the state is not current', async () => {
+    let handlers!: SocketHandlers
+    const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send() {}} })
+    dashboard.start()
+    handlers.onConnectionChange?.(true)
+    handlers.onMessage({type: 'front_page', v: PROTOCOL_VERSION, view: orchestrationView()})
+    const offered = {effective: 'claude', agents: ['codex'], resumable: ['claude']}
+    const {wrapper} = await mountContainer(serve({...liveList, new_session: offered}, {...historyList, new_session: offered}), dashboard, 'alpha-orch')
+    await wrapper.get('[role="switch"]').trigger('click')
+    await flushPromises()
+    const names = [/^New session(?! with)/, 'New session with another agent', 'Resume Claude session']
+    const buttons = () => names.map(name => getByRole<HTMLButtonElement>(wrapper.element as HTMLElement, 'button', {name}))
+    expect(buttons().map(button => button.disabled)).toEqual([false, false, false])
+    handlers.onConnectionChange?.(false)
+    await flushPromises()
+    expect(buttons().map(button => [button.disabled, button.title])).toEqual(Array(3).fill([true, 'Unavailable: not connected to the server']))
+    wrapper.unmount()
+})
+
 it('shows the container card and live details inline', async () => {
     let handlers!: SocketHandlers
     const sent: import('../protocol').ClientMessage[] = []

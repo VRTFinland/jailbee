@@ -4,6 +4,7 @@ import {computed, inject, nextTick, onBeforeUnmount, onMounted, ref, useId, watc
 import {useRoute, useRouter} from "vue-router"
 import {useAgentSessionStart} from "../composables/useAgentSessionStart"
 import {safeAreaBottom} from "../composables/readableBottom"
+import {closedFor} from "../blockedRuns"
 import {busyContainer, useDashboard} from "../dashboard"
 import {containerName} from '../containerNames'
 import {liveSessions, recentSessions, type LiveSession} from "../recentSessions"
@@ -410,7 +411,7 @@ onBeforeUnmount(() => {
             <template v-else-if="entry === 'close'">
                 <p class="menu-row">Close this session? Its agent ends; the transcript stays readable.</p>
                 <p v-if="closeNotice" class="menu-row" role="alert">{{ closeNotice }}</p>
-                <div class="menu-row"><Button variant="danger" data-action="confirm-close-session" :disabled="closing || !closable" @click="closeSession">Close session</Button></div>
+                <div class="menu-row"><Button variant="danger" data-action="confirm-close-session" :disabled="closing || !closable" v-bind="closedFor(dashboard?.mutationsBlocked)" @click="closeSession">Close session</Button></div>
             </template>
             <template v-else-if="!entry || entry === 'session'">
                 <MenuRowList :rows="sessionRows" :item-attrs="localAttrs" @select="selectContext" />

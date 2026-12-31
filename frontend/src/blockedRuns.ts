@@ -14,6 +14,11 @@ const originals = new WeakMap<object, ActionMenuEntry>()
 /** Whether `item` is closed only because the state is not current. */
 export const isBlockedRun = (item: ActionMenuItem): boolean => originals.has(toRaw(item))
 
+/** A button outside the menus that starts a run: closed with the reason, which its tooltip and description give, or untouched. */
+export const closedFor = (reason: string | null | undefined): {disabled?: true; title?: string} =>
+    reason ? {disabled: true, title: unavailable(reason)} : {}
+const unavailable = (reason: string) => `Unavailable: ${reason}`
+
 /** `entries` with every run closed for `reason`, or as the server sent them when it is null. */
 export function blockRuns<T extends ActionMenuEntry>(entries: readonly T[], reason: string | null): T[] {
     return entries.map(shown => {
@@ -21,7 +26,7 @@ export function blockRuns<T extends ActionMenuEntry>(entries: readonly T[], reas
         if (reason === null) return entry
         let closed: ActionMenuEntry
         if ("items" in entry) closed = {...entry, items: blockRuns(entry.items, reason)}
-        else if (!entry.disabled && isRun(entry)) closed = {...entry, disabled: true, reason: `Unavailable: ${reason}`}
+        else if (!entry.disabled && isRun(entry)) closed = {...entry, disabled: true, reason: unavailable(reason)}
         else return entry
         originals.set(closed, entry)
         return closed as T

@@ -19,6 +19,7 @@ import Switch from "../components/ui/Switch.vue"
 import {useSessionList} from "../composables/useSessionList"
 import {useAgentSessionStart} from "../composables/useAgentSessionStart"
 import {sessionStatus} from "../components/ui/status"
+import {closedFor} from "../blockedRuns"
 import {useDashboard} from "../dashboard"
 import {usePager} from "../composables/usePager"
 import type {ContainerSessionHistory, ContainerSessionList, ContainerSession} from "../protocol"
@@ -128,6 +129,7 @@ watch(search, (value, _previous, onCleanup) => {
     onCleanup(() => window.clearTimeout(timer))
 })
 const historyFailed = ref(false)
+const closed = computed(() => closedFor(dashboard?.mutationsBlocked))
 const {start: startSession, starting} = useAgentSessionStart(() => name.value)
 const newSession = computed(() => live.value?.new_session ?? null)
 const newSessionLabel = computed(() => newSession.value?.effective ? `New session (${newSession.value.effective})` : "New session")
@@ -264,9 +266,9 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
             </section>
             <h2>Sessions</h2>
             <div v-if="newSession || fileRoot" class="new-session">
-                <Button v-if="newSession" variant="tonal" icon="add" :aria-label="newSessionLabel" :disabled="starting" @click="openSession()">New session</Button>
+                <Button v-if="newSession" variant="tonal" icon="add" :aria-label="newSessionLabel" :disabled="starting" v-bind="closed" @click="openSession()">New session</Button>
                 <Menu v-if="otherAgents.length" label="New session with another agent" :items="otherAgents" @select="openSession($event)">
-                    <template #trigger><IconButton icon="expand" label="New session with another agent" :disabled="starting" /></template>
+                    <template #trigger><IconButton icon="expand" label="New session with another agent" :disabled="starting" v-bind="closed" /></template>
                 </Menu>
                 <IconButton v-if="fileRoot" icon="folder" :disabled="fileRoot.state !== 'Running' || !fileRoot.path" :label="fileRoot.state !== 'Running' ? 'Browse files (container stopped)' : !fileRoot.path ? 'Browse files (repository directory unavailable)' : 'Browse files'" @click="openFiles" />
                 <span v-if="starting" class="muted" role="status">Starting the agent…</span>
@@ -292,7 +294,7 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
                     <template #title><span class="title" :class="{fallback: s.title_is_fallback}" :title="s.title">{{ s.title }}</span></template>
                     <template #trailing v-if="sessionStatus(s) || canResume(s)">
                         <StatusChip v-if="sessionStatus(s)" v-bind="sessionStatus(s)!" />
-                        <IconButton v-if="canResume(s)" icon="history" :label="`Resume ${s.title}`" :disabled="starting" @click="resumeSession(s)" />
+                        <IconButton v-if="canResume(s)" icon="history" :label="`Resume ${s.title}`" :disabled="starting" v-bind="closed" @click="resumeSession(s)" />
                     </template>
                     <template #secondary>
                         <span class="meta">

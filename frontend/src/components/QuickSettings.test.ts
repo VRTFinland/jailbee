@@ -394,6 +394,7 @@ describe("Quick settings", () => {
     describe("Close session", () => {
         async function openSessionMenu(sessionId: string, actionsDisabled = false, state = 'idle') {
             const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+            dashboard.state.connected = true
             seedContextMenus(dashboard, {prefix: "repo", commands: !actionsDisabled})
             dashboard.state.actionsDisabled = actionsDisabled
             dashboard.state.view = {seq: 1, gathered_at: "", stale: false, stale_reason: null, columns: [], repos: [{prefix: "repo", containers: [{name: "box", short_name: "box", state: "Running", phase: null, cells: ["box"], card: {git: {ahead: null, behind: null}, cpu: {percent: null, limit_cores: null, load_level: "ok"}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok"}, sessions: [
@@ -433,6 +434,16 @@ describe("Quick settings", () => {
             await wrapper.get('[data-action="confirm-close-session"]').trigger("click")
             await flushPromises()
             expect(close).toHaveBeenCalledExactlyOnceWith("box", "one")
+        })
+
+        it("closes the confirmation with the reason while the state is not current", async () => {
+            const {dashboard, wrapper} = await openSessionMenu("one")
+            await wrapper.get('[data-action="close-session"]').trigger("click")
+            const confirm = wrapper.get<HTMLButtonElement>('[data-action="confirm-close-session"]')
+            expect([confirm.element.disabled, confirm.element.title]).toEqual([false, ""])
+            dashboard.state.connected = false
+            await flushPromises()
+            expect([confirm.element.disabled, confirm.element.title]).toEqual([true, "Unavailable: not connected to the server"])
         })
 
         it.each(['close-session', 'jump', 'more-sessions'])("returns from breadcrumb %s to the session actions", async action => {

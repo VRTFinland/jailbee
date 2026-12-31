@@ -75,6 +75,15 @@ describe('breadcrumb sibling switcher', () => {
         expect(getByRole(dialog, 'button', {name: 'New session (claude)'})).toBeTruthy()
         expect(getByRole(dialog, 'button', {name: 'New session with codex'})).toBeTruthy()
     })
+    it('closes the new-session rows with the reason while the state is not current', async () => {
+        vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
+        const {dialog, dashboard} = await popup('session')
+        const rows = () => ['New session (claude)', 'New session with claude-jb'].map(name => getByRole<HTMLButtonElement>(dialog, 'button', {name}))
+        expect(rows().map(row => [row.disabled, row.title])).toEqual([[false, ''], [false, '']])
+        dashboard.state.connected = false
+        await flushPromises()
+        expect(rows().map(row => [row.disabled, row.title])).toEqual(Array(2).fill([true, 'Unavailable: not connected to the server']))
+    })
     it('starts another agent and navigates to its new session', async () => {
         let reads = 0
         vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({container: row.name, repo: repo.prefix, sessions: ++reads >= 2 ? [{agent: 'claude', session_id: 'new-id', live: true}] : [], new_session: {effective: 'claude', agents: ['claude-jb'], resumable: []}}), {status: 200})))
