@@ -170,7 +170,11 @@ class ActivityReader:
                 title = session_display_title(
                     session.agent, session.profile, title_entry[3], fallback=title_entry[4]
                 )
-                activity = replace(activity, session_title=title)
+                activity = replace(
+                    activity,
+                    session_title=title,
+                    session_title_is_fallback=title_entry[4] or not title_entry[3],
+                )
         return activity
 
 

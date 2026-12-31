@@ -150,6 +150,7 @@ def open_agent_session(
     """Run `jailbee agent open` for the request, or refuse it (audited either way)."""
     ctx = actions.ctx
     try:
+        ctx.hub.require_current()
         argv = open_argv(message.container, message.agent, message.session_id)
         found = _target(ctx, message.container)
         if found is None:
@@ -181,6 +182,7 @@ def close_agent_session(
     """Run `jailbee agent close` for the request, or refuse it (audited either way)."""
     ctx = actions.ctx
     try:
+        ctx.hub.require_current()
         argv = close_argv(message.container, message.session_id)
         found = _target(ctx, message.container)
         if found is None:
@@ -204,6 +206,7 @@ def restart_agent_session(
 ) -> ActionStarted | ActionRejected:
     """Build and authorize the restart; the command owns the confirmation."""
     try:
+        actions.ctx.hub.require_current()
         argv = close_argv(message.container, message.session_id)
         argv[1] = "restart"
         if message.choose:

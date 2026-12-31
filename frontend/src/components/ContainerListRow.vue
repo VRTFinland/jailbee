@@ -2,6 +2,7 @@
 import {computed} from 'vue'
 import Menu from './ui/Menu.vue'
 import {looseLabel, mountLabel} from './ui/exceptions'
+import {unknownConflicts} from './ui/card/cardFormat'
 import {actionMenuEntries, flatMenuItems} from './ui/menuTree'
 import {containerName} from '../containerNames'
 import {busyContainer, useDashboard} from '../dashboard'
@@ -20,7 +21,10 @@ const props = defineProps<{
     /** Merge-target mode: this row cannot take the merge. */
     ineligible?: boolean
 }>()
-const warnings = computed(() => props.row.card?.warnings?.map(warning => warning.label).join(' · '))
+const unknown = computed(() => props.row.card ? unknownConflicts(props.row.card) : null)
+const warnings = computed(() => [...props.row.card?.warnings?.map(warning => warning.label) ?? [], unknown.value].filter(Boolean).join(' · '))
+/** Nothing to warn about, only something that was not read. */
+const onlyUnknown = computed(() => !props.row.card?.warnings?.length)
 const dashboard = useDashboard()
 const busy = computed(() => dashboard ? busyContainer(dashboard.state, props.row.name) : null)
 const label = computed(() => containerName(dashboard?.state.view, props.row.name))
@@ -43,7 +47,7 @@ function networkLabel(column: string) {
 function editorDescription(column: string, text: string) {
     const exceptions = props.row.card?.exceptions
     if (!exceptions) return text?.trim() || undefined
-    if (column === 'mounts') return exceptions.mounts.map(mountLabel).join('; ') || 'No mounts'
+    if (column === 'mounts') return exceptions.mounts.map(mount => mountLabel(mount, props.row.card?.exceptions)).join('; ') || 'No mounts'
     const network = exceptions.loose ? `Network loose, ${looseLabel(exceptions)}` : 'Network strict'
     return exceptions.egress.length ? `${network}; ${exceptions.egress.length} extra egress entries` : network
 }
@@ -57,7 +61,7 @@ function dockedClick(event: MouseEvent, section?: string) {
     }
     return false
 }
-const {actionOpen, actionPoint, selectClick, beginPress, movePress, cancelPress, contextMenu} = useContainerRowGestures(props, gesture => emit('select', gesture), true)
+const {actionOpen, actionPoint, selectClick, beginPress, movePress, cancelPress, contextMenu} = useContainerRowGestures(props, gesture => emit("select", gesture), {pointerMenu: true})
 function rowClick(event: MouseEvent) {
     const target = event.target as Element
     if (target.closest('.actions-cell') || selectClick(event)) return
@@ -88,7 +92,7 @@ function rowFocus(event: FocusEvent) {
                 <span v-if="selecting" class="selection-mark" role="img" :aria-label="selected ? 'Selected' : 'Not selected'">{{ selected ? '✓' : '' }}</span>
                 <span v-if="row.depth > 0" class="tree-mark" aria-hidden="true">└</span>
                 <router-link v-slot="{href, navigate}" custom :to="{name: 'container', params: {name: row.name}}"><a class="ui-focus-ring" data-row-link :title="row.name" :href="href" @click="dockedClick($event) || navigate($event)">{{ row.cells[index] }}</a></router-link>
-                <span v-if="warnings" class="name-warning" role="img" :aria-label="warnings" :title="warnings"><Icon name="warning" size="small" /></span>
+                <span v-if="warnings" class="name-warning" :data-unknown="onlyUnknown || undefined" role="img" :aria-label="warnings" :title="warnings"><Icon :name="onlyUnknown ? 'question' : 'warning'" size="small" /></span>
             </div>
             <button v-else-if="editor(column.name) === 'mounts'" type="button" class="cell-editor ui-focus-ring" :aria-label="`Mounts for ${label}`" :aria-description="editorDescription(column.name, row.cells[index])" @click.stop="emit('mounts')">
                 <ListCell :column="column.name" :text="row.cells[index]" :row="row" exception-display-only />
@@ -132,6 +136,7 @@ td { height: var(--md-space-32); padding-inline: var(--md-space-8); border-botto
 .name-cell a:hover { text-decoration: underline; }
 .tree-mark { color: var(--md-on-surface-variant); }
 .name-warning { flex: none; display: inline-flex; color: var(--md-indicator-negative); background: var(--md-indicator-surface); }
+.name-warning[data-unknown] { background: none; color: var(--md-on-surface-variant); }
 .selection-mark { flex: none; display: grid; place-items: center; width: var(--md-icon-small); height: var(--md-icon-small); border: 1px solid var(--md-outline); border-radius: var(--md-shape-extra-small); }
 .selected .selection-mark { background: var(--md-primary); color: var(--md-on-primary); }
 .table-spacer { padding: 0; }

@@ -90,6 +90,7 @@ ACTION_HOST_PROTOCOL = 45
 CONNECT_TIMEOUT_SECONDS = 5.0
 BACKOFF_SECONDS: tuple[float, ...] = (1.0, 2.0, 4.0, 8.0, 10.0)
 DISCONNECTED = "state service disconnected — reconnecting"
+AWAITING_STATE = "waiting for current state from the state service"
 MAX_DRAFT_OUTCOMES = 4096
 """Remembered (draft, origin) write outcomes; the oldest are forgotten first."""
 
@@ -177,6 +178,9 @@ class StateClient:
         self._lock = threading.Lock()
         self._sock: socket.socket | None = None
         self._latest: Snapshot | None = None
+        # The connection that delivered `_latest`, and the failed gather after it.
+        self._latest_connection = 0
+        self._gather_error: GatherError | None = None
         self._notifications: dict[str, UserNotification] = {}
         self._notifications_synced = False
         self._drafts: dict[DraftKey, Draft] | None = None
@@ -441,6 +445,21 @@ class StateClient:
         with self._lock:
             return self._status
 
+    def stale_reason(self) -> str | None:
+        """Why `latest` may not be current; None only while it is.
+
+        A snapshot is current when the connection open now delivered it and no
+        gather has failed since: being connected is not enough.
+        """
+        with self._lock:
+            if self._sock is None:
+                return self._status or DISCONNECTED
+            if self._status is not None:
+                return self._status
+            if self._latest is None or self._latest_connection != self._connection_generation:
+                return AWAITING_STATE
+            return None
+
     def refresh(self, settle: float = DEFAULT_SETTLE_SECONDS) -> None:
         """Gather now, then keep gathering fast for ``settle`` seconds."""
         self._send(Refresh(settle))
@@ -609,6 +628,9 @@ class StateClient:
                     return
                 self._sock = sock
                 self._connection_generation += 1
+                self._gather_error = None
+                if self._latest is not None or self._status is not None:
+                    self._status = AWAITING_STATE
                 self._action_synced = False
                 self._notifications_synced = False
                 self._drafts = None
@@ -620,6 +642,7 @@ class StateClient:
                         sock.sendall(encode(Active(False)))
             with self._lock:
                 self._replay_entries = None
+            self._notify()
             got_snapshot = False
             try:
                 while line := reader.readline(MAX_WIRE_LINE_BYTES + 1):
@@ -828,12 +851,18 @@ class StateClient:
         if isinstance(message, Snapshot):
             with self._lock:
                 self._latest = message
-                self._status = None
+                self._latest_connection = self._connection_generation
+                error = self._gather_error
+                if error is None or message.seq > error.seq:
+                    self._gather_error = None
+                    self._status = None
             self._ever_connected = True
             self._first.set()
             self._notify()
             return True
         if isinstance(message, GatherError):
+            with self._lock:
+                self._gather_error = message
             self._set_status(f"refresh failed: {message.message}")
         return False
 

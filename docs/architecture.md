@@ -492,6 +492,19 @@ origin in the queue and web audit log. Browser tabs retain only presentation
 state: selection, expanded output, deferred questions and which action the user
 is with. A browser closing never owns cancellation of service-hosted work.
 
+A page is stale while the state behind it is only retained: the state service is
+lost, a new connection has not delivered a snapshot yet, or its last gather
+failed. The state client decides (`StateClient.stale_reason`), the page carries
+`stale` and `stale_reason`, and a change of either wakes the push even when the
+snapshot is the same object. Every run path asks `StateHub.require_current()`
+before it resolves its target and once more before dispatch, and scope and policy
+are checked against the state that then arrives. Runs are never queued across an
+outage. Messages, attachments and model changes for a live agent are refused the
+same way (503 from their routes), because the agent was chosen from that state;
+the browser keeps the draft and its files. Stopping a run, answering its question
+and dismissing notifications act on the action queue, not on gathered state, and
+stay available, as does cancelling a model change that has not been sent.
+
 Light and heavy socket work are separated by design (#226). Action menus cost
 seconds of CPU on a large dashboard, so one `MenuPublisher` per server builds
 them in a worker thread, once per menu context (the container a tab's title bar

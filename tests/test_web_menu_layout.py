@@ -44,6 +44,7 @@ def _rich_menus(*, files: bool = True) -> dict:
         optional_mounts=("aws",),
         alias="nick",
         repo_dir="/home/dev/alpha",
+        outbox_pr=1,
     )
     stopped = container("alpha-two", state="Stopped", repo_dir="/home/dev/alpha")
     group = repo_group("alpha", running, stopped)

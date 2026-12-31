@@ -28,6 +28,7 @@ async function popup(level: 'global' | 'repository' | 'container' | 'session', a
     ]})
     await router.push(at)
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.connected = true
     const run = vi.spyOn(dashboard, 'runMenuItem')
     const sibling = repo.containers[1]!
     dashboard.state.actionMenus[sibling.name] = [{id: 'sibling-action', label: 'Sibling action', section: '', danger: false}]
@@ -43,12 +44,26 @@ async function popup(level: 'global' | 'repository' | 'container' | 'session', a
 }
 
 describe('breadcrumb sibling switcher', () => {
+    it('runs the current action when the menus are refreshed under its open submenu', async () => {
+        const {dialog, user, run, wrapper} = await popup('repository')
+        await user.click(getByRole(dialog, 'button', {name: 'Actions'}))
+        await wrapper.setProps({items: [{...own[0]!, id: 'own-refreshed'} as ActionMenuEntry]})
+        await user.click(getByRole(document.body, 'button', {name: 'Own action'}))
+        expect(run).toHaveBeenCalledExactlyOnceWith('own-refreshed')
+    })
     it('offers the container new-session choices in the session menu', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({container: row.name, repo: repo.prefix, sessions: [], new_session: {effective: 'claude', agents: ['claude-jb'], resumable: []}}), {status: 200})))
         const {dialog} = await popup('session')
         await flushPromises()
         expect(getByRole(dialog, 'button', {name: 'New session (claude)'})).toBeTruthy()
         expect(getByRole(dialog, 'button', {name: 'New session with claude-jb'})).toBeTruthy()
+    })
+    it.each([[true, 'No live sessions'], [false, 'Sessions unknown']])('words an empty session list by whether the agents were read: %s', async (known, words) => {
+        vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
+        const {dialog, wrapper} = await popup('session')
+        await wrapper.setProps({session: null, row: {...row, card: {...row.card!, sessions: [], sessions_known: known}}})
+        expect(dialog.textContent).toContain(words)
+        expect(dialog.textContent!.includes('No live sessions')).toBe(known)
     })
     it('shows icons immediately and retains options on row refresh', async () => {
         vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
@@ -59,6 +74,15 @@ describe('breadcrumb sibling switcher', () => {
         await wrapper.setProps({row: {...row, new_session: {...row.new_session, agents: ['codex']}}})
         expect(getByRole(dialog, 'button', {name: 'New session (claude)'})).toBeTruthy()
         expect(getByRole(dialog, 'button', {name: 'New session with codex'})).toBeTruthy()
+    })
+    it('closes the new-session rows with the reason while the state is not current', async () => {
+        vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
+        const {dialog, dashboard} = await popup('session')
+        const rows = () => ['New session (claude)', 'New session with claude-jb'].map(name => getByRole<HTMLButtonElement>(dialog, 'button', {name}))
+        expect(rows().map(row => [row.disabled, row.title])).toEqual([[false, ''], [false, '']])
+        dashboard.state.connected = false
+        await flushPromises()
+        expect(rows().map(row => [row.disabled, row.title])).toEqual(Array(2).fill([true, 'Unavailable: not connected to the server']))
     })
     it('starts another agent and navigates to its new session', async () => {
         let reads = 0
@@ -416,31 +440,22 @@ describe('breadcrumb sibling switcher', () => {
         await user.click(getByRole(dialog, 'button', {name: 'Sibling action'}))
         expect(run).toHaveBeenCalledWith('sibling-action')
     })
-    it('navigates to resource history and closes the breadcrumb on CPU click', async () => {
+    it('draws a container as one submenu row without independent links or controls', async () => {
+        const {wrapper, dialog} = await popup('container')
+        const sibling = repo.containers[1]!
+        const orchestrator = {...sibling, orchestrator: true, card: {...row.card!, pr: {number: 42, state: 'open' as const, slug: 'example/widgets'}}}
+        await wrapper.setProps({repo: {...repo, containers: [row, orchestrator]}})
+        const item = dialog.querySelector(`[data-container="${sibling.name}"]`) as HTMLElement
+        expect(item.querySelectorAll('a, button, [tabindex]')).toHaveLength(1)
+        expect(getByRole(item, 'button', {name: sibling.short_name}).getAttribute('data-submenu')).toBe(sibling.name)
+    })
+    it('opens the pinned card\'s resource history and closes the breadcrumb', async () => {
         const {dialog, user, router} = await popup('container')
-        const card = dialog.querySelector(`[data-container="${row.name}"]`)!
-        const figure = card.querySelector<HTMLElement>('[aria-label^="CPU "]')!
-        await user.click(figure)
+        await user.click(getByRole(dialog.querySelector(`[data-container="${row.name}"]`)!, 'button', {name: row.short_name}))
+        await user.click(dialog.querySelector('.ui-menu-card-header [data-resource-action="cpu"]')!)
         await flushPromises()
         expect(dialog.isConnected).toBe(false)
-        expect(router.currentRoute.value.name).toBe('container')
-        expect(router.currentRoute.value.params.name).toBe(row.name)
-        expect(router.currentRoute.value.query.section).toBe('activity')
-    })
-    it('keeps an orchestrator card neutral and follows its PR link without entering actions', async () => {
-        const {wrapper, dialog, user, router} = await popup('container')
-        const sibling = repo.containers[1]!, slug = 'example/widgets'
-        const orchestrator = {...sibling, orchestrator: true, card: {...row.card!, pr: {number: 42, state: 'open' as const, slug}}}
-        await wrapper.setProps({repo: {...repo, containers: [row, orchestrator]}})
-        const card = dialog.querySelector(`[data-container="${sibling.name}"]`) as HTMLElement
-        expect(card.classList.contains('orchestrator')).toBe(false)
-        expect(getByRole(card, 'img', {name: 'Orchestrator'})).toBeTruthy()
-        const link = getByRole(card, 'link', {name: /42/})
-        expect(link.getAttribute('href')).toBe('https://github.com/example/widgets/pull/42')
-        link.addEventListener('click', event => event.preventDefault(), {once: true})
-        await user.click(link)
-        expect(dialog.isConnected).toBe(false)
-        expect(router.currentRoute.value.name).toBe('front')
+        expect(router.currentRoute.value.fullPath).toBe(`/containers/${row.name}?section=activity`)
     })
     it('opens a sibling card menu without closing the popup and executes its action', async () => {
         const {dialog, user, run} = await popup('container')
@@ -476,12 +491,15 @@ describe('breadcrumb sibling switcher', () => {
         const views = vi.spyOn(dashboard, 'actionView').mockReturnValue(() => {})
         dashboard.state.actionsDisabled = false
         dashboard.state.actionMenus[sibling.name] = [{id: kind, label: kind, view: kind, section: '', danger: false}]
+        dashboard.state.cardActions[sibling.name] = [{id: kind, label: kind, view: kind, section: '', danger: false, quick: kind}]
         const updated: ContainerRow = {...sibling, card: {...row.card!, exceptions: {loose: false, loose_seconds_left: null, egress: ['docs.example.test'], mounts: [{kind: 'docs', letter: 'D', attached: true, configured: true, level: 'hour', seconds_left: 100}]}}}
         const updatedRepo = {...repo, containers: [row, updated]}
         await wrapper.setProps({repo: updatedRepo, repos: [updatedRepo]})
         await user.click(getByRole(dialog, 'button', {name: sibling.cells[0]}))
-        await user.click(getByRole(document.body, 'button', {name: /^2 exceptions: /}))
-        await user.click(getByRole(document.body, 'button', {name: kind === 'mounts' ? 'Edit mounts' : 'Open egress settings'}))
+        if (kind === 'mounts') {
+            await user.click(getByRole(document.body, 'button', {name: '1 of 1 optional mounts attached'}))
+            await user.click(getByRole(document.body, 'button', {name: 'All mount details'}))
+        } else await user.click(getByRole(document.body, 'button', {name: '1 extra egress entry'}))
         await flushPromises()
         expect(dialog.isConnected).toBe(false)
         if (kind === 'mounts') expect(openMounts).toHaveBeenCalledExactlyOnceWith(sibling.name)

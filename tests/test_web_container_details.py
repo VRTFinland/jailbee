@@ -6,6 +6,7 @@ import json
 import threading
 from dataclasses import replace
 from datetime import timedelta
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -537,7 +538,15 @@ def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch
                 gathered_at=START + timedelta(seconds=603),
             )
             Running(restarted, next_path, engine=get_engine())
-            while ws.receive_json()["type"] != "front_page":
+
+            def current(page: dict[str, Any]) -> bool:
+                """The restarted service's page, not the old one marked stale meanwhile."""
+                if page["type"] != "front_page" or page["view"]["stale"]:
+                    return False
+                (row,) = page["view"]["repos"][0]["containers"]
+                return bool(row["card"]["cpu"]["percent"] == 42)
+
+            while not current(ws.receive_json()):
                 pass
             ws.send_json(
                 {
@@ -548,7 +557,7 @@ def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch
                 }
             )
             while (response := ws.receive_json())["type"] != "container_details":
-                pass
+                assert response["type"] != "container_details_error", response["message"]
             assert [s["cpu_percent"] for s in response["details"]["history"]] == [42]
 
 

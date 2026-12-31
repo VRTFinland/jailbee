@@ -17,7 +17,7 @@ import ContainerActions from './ContainerActions.vue'
 import {useContextActions} from '../composables/contextActions'
 
 const mounted: ReturnType<typeof mount>[] = []
-const view: FrontPageView = {seq: 1, gathered_at: '2026-12-03T12:00:00Z', columns: [], repos: [
+const view: FrontPageView = {seq: 1, gathered_at: '2026-12-03T12:00:00Z', stale: false, stale_reason: null, columns: [], repos: [
     {prefix: 'alpha', containers: [{name: 'box', short_name: 'box', cells: ['box'], state: 'Running', agent: null,
         phase: null, depth: 0, orchestrator: false, child_count: 0, child: null}]},
 ]}
@@ -128,6 +128,7 @@ it.each(['mounts', 'egress'] as const)('keeps the child %s dialog open after the
     dashboard.state.view = {...view, repos: [{prefix: 'alpha', containers: [parent, child]}]}
     dashboard.state.actionMenus.box = [{label: 'Child containers (1)', items: [], child_containers: ['child']}]
     dashboard.state.actionMenus.child = [{id: part, label: part, view: part, section: '', danger: false}]
+    dashboard.state.cardActions.child = [{id: part, label: part, view: part, section: '', danger: false, quick: part}]
     const router = createAppRouter(createMemoryHistory())
     await router.push('/')
     const openMounts = vi.fn()
@@ -136,9 +137,11 @@ it.each(['mounts', 'egress'] as const)('keeps the child %s dialog open after the
     const user = userEvent.setup()
     await user.click(getByRole(document.body, 'button', {name: 'Actions for box'}))
     await user.click(getByRole(document.body, 'menuitem', {name: 'Child containers (1)'}))
-    await user.click(getByRole(document.body, 'button', {name: 'box'}))
-    await user.click(getByRole(document.body, 'button', {name: /^2 exceptions: /}))
-    await user.click(getByRole(document.body, 'button', {name: part === 'mounts' ? 'Edit mounts' : 'Open egress settings'}))
+    await user.click(getByRole(document.body, 'button', {name: 'child'}))
+    if (part === 'mounts') {
+        await user.click(getByRole(document.body, 'button', {name: '1 of 1 optional mounts attached'}))
+        await user.click(getByRole(document.body, 'button', {name: 'All mount details'}))
+    } else await user.click(getByRole(document.body, 'button', {name: '1 extra egress entry'}))
     await flushPromises()
     expect(queryByRole(document.body, 'menu')).toBeNull()
     if (part === 'mounts') expect(openMounts).toHaveBeenCalledExactlyOnceWith('child')

@@ -14,7 +14,7 @@ from playwright.sync_api import expect
 from tests.load_env import scaled
 
 if TYPE_CHECKING:
-    from playwright.sync_api import Locator, Page
+    from playwright.sync_api import Locator, Page, Position
 
 
 def outbox_plan(proposal: str, revision: str = "r1", *, notes: list[str] | None = None) -> str:
@@ -84,6 +84,17 @@ def wait_for_scroll_settled(page: Page) -> None:
     }""")
 
 
+def wait_for_animations(surface: Locator) -> None:
+    """Let the surface and its content finish moving and fading; endless animations go on.
+
+    A click inside a frame of a surface that still moves can miss its target:
+    only the frame's own content is checked for being stable.
+    """
+    surface.evaluate("""el => Promise.all(el.getAnimations({subtree: true})
+        .filter(animation => Number.isFinite(animation.effect.getComputedTiming().endTime))
+        .map(animation => animation.finished.catch(() => undefined)))""")
+
+
 def log_in_with_pin(page: Page, url: str, pin: str) -> None:
     """Open the dashboard at ``url``, land on the login page and log in with ``pin``."""
     # Start at the hash router's canonical URL, avoiding its startup rewrite.
@@ -114,9 +125,25 @@ def show_container_cards(page: Page) -> None:
     expect(show_list).to_be_visible()
 
 
+def card_body(card: Locator) -> Position:
+    """The card's own edge: its body, which no cell or footer title can take."""
+    box = card.bounding_box()
+    assert box is not None
+    return {"x": 4, "y": box["height"] / 2}
+
+
+def tab_to(control: Locator) -> None:
+    """Focus a control from the keyboard: only visible focus explains it."""
+    control.focus()
+    control.press("Shift+Tab")
+    control.page.keyboard.press("Tab")
+    expect(control).to_be_focused()
+
+
 def long_press_card(page: Page, name: str) -> None:
     """Mark a card by long press: a modifier click on its covering link stays native."""
-    page.locator(f'[data-container="{name}"] .list-row-link').hover()
+    card = page.locator(f'[data-container="{name}"]')
+    card.hover(position=card_body(card))
     page.mouse.down()
     page.wait_for_timeout(800)  # timing-policy: Hold past the long-press marking threshold.
     page.mouse.up()

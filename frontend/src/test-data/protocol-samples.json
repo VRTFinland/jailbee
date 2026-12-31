@@ -1,5 +1,107 @@
 {
  "action_menus": {
+  "card": {
+   "alpha-one": [
+    {
+     "danger": false,
+     "icon": "mount",
+     "id": "Mounts",
+     "label": "Mounts",
+     "quick": "mounts",
+     "section": "",
+     "target": "alpha-one",
+     "view": "mounts"
+    },
+    {
+     "danger": false,
+     "icon": "egress",
+     "id": "Egress…",
+     "label": "Egress…",
+     "quick": "egress",
+     "section": "",
+     "target": "alpha-one",
+     "view": "egress"
+    },
+    {
+     "danger": false,
+     "icon": "git-pull",
+     "id": "Send commits to host (git pull)",
+     "label": "Send commits to host (git pull)",
+     "quick": "git-pull",
+     "section": "",
+     "target": "alpha-one"
+    },
+    {
+     "danger": false,
+     "icon": "git-update",
+     "id": "Update from base (git push)",
+     "label": "Update from base (git push)",
+     "quick": "git-push",
+     "section": "",
+     "target": "alpha-one"
+    },
+    {
+     "danger": false,
+     "disabled": true,
+     "id": "Strict",
+     "label": "Strict",
+     "quick": "net-strict",
+     "reason": "The network is already strict",
+     "section": "",
+     "target": "alpha-one"
+    },
+    {
+     "danger": false,
+     "disabled": true,
+     "id": "Loose for 15 minutes",
+     "label": "Loose for 15 minutes",
+     "quick": "net-loose-15m",
+     "reason": "disabled for remote use: remote.web.network is off",
+     "section": "",
+     "target": "alpha-one"
+    },
+    {
+     "danger": false,
+     "disabled": true,
+     "id": "Loose for 1 hour",
+     "label": "Loose for 1 hour",
+     "quick": "net-loose-1h",
+     "reason": "disabled for remote use: remote.web.network is off",
+     "section": "",
+     "target": "alpha-one"
+    },
+    {
+     "danger": false,
+     "disabled": true,
+     "id": "Loose without expiry",
+     "label": "Loose without expiry",
+     "quick": "net-loose-never",
+     "reason": "disabled for remote use: remote.web.network is off",
+     "section": "",
+     "target": "alpha-one"
+    },
+    {
+     "danger": false,
+     "disabled": true,
+     "id": "Committed diff",
+     "label": "Committed diff",
+     "output": true,
+     "quick": "diff-target",
+     "reason": "The commit to compare with is not known",
+     "section": "",
+     "target": "alpha-one"
+    },
+    {
+     "danger": false,
+     "id": "Working tree diff",
+     "label": "Working tree diff",
+     "output": true,
+     "quick": "diff-wt",
+     "section": "",
+     "target": "alpha-one"
+    }
+   ]
+  },
   "containers": {
    "alpha-one": [
     {
@@ -27,18 +129,6 @@
      "short_title": "Sessions",
      "target": "alpha-one",
      "view": "sessions"
-    },
-    {
-     "context": "container",
-     "danger": false,
-     "hotkey": "o",
-     "icon": "outbox",
-     "id": "Outbox",
-     "label": "Outbox",
-     "section": "Quick",
-     "short_title": "Outbox",
-     "target": "alpha-one",
-     "view": "outbox"
     },
     {
      "context": "container",
@@ -1233,7 +1323,7 @@
    }
   ],
   "type": "action_menus",
-  "v": 83
+  "v": 84
  },
  "action_state": {
   "entries": [
@@ -1263,7 +1353,7 @@
    }
   ],
   "type": "action_state",
-  "v": 83
+  "v": 84
  },
  "answers": {
   "content_blocks": {
@@ -1812,7 +1902,7 @@
  },
  "front_page": {
   "type": "front_page",
-  "v": 83,
+  "v": 84,
   "view": {
    "columns": [
     {
@@ -1924,13 +2014,15 @@
     {
      "containers": [
       {
-       "actions_key": "[true,\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
+       "actions_key": "[true,\"Running\",null,\"strict\",\"clone\",0,0,null,null,null]",
        "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
        "card": {
         "cache_read_tokens": null,
+        "conflicts_known": false,
         "context": null,
+        "context_session": null,
         "cpu": {
          "limit_cores": null,
          "load_level": "ok",
@@ -1938,21 +2030,25 @@
         },
         "exceptions": {
          "egress": [],
+         "egress_known": true,
          "loose": false,
+         "loose_expiry_known": true,
          "loose_seconds_left": null,
-         "mounts": []
+         "mounts": [],
+         "mounts_access": "live",
+         "mounts_known": true
         },
         "fresh_tokens": null,
         "git": {
          "ahead": null,
+         "applicable": true,
          "behind": null,
          "diff": null,
          "fallback": false,
-         "host_ahead": null,
-         "host_behind": null,
-         "host_ref_label": null,
          "ref_label": null,
-         "target": null
+         "target": null,
+         "target_missing": false,
+         "wt": null
         },
         "history": [
          {
@@ -1964,15 +2060,18 @@
           "memory_bytes": null
          }
         ],
-        "inbox_unread": null,
+        "inbox_unread": 0,
+        "latest_session": null,
         "memory": {
          "limit_bytes": null,
          "load_level": "ok",
          "used_bytes": null
         },
         "network": "strict",
+        "outbox_pending": 0,
         "pr": null,
         "sessions": [],
+        "sessions_known": true,
         "warnings": []
        },
        "cells": [
@@ -1996,6 +2095,7 @@
        "child_states": {},
        "create_phase": null,
        "depth": 0,
+       "error_child_count": 0,
        "job": null,
        "name": "alpha-one",
        "new_session": {
@@ -2008,7 +2108,9 @@
        "orchestrator": false,
        "phase": null,
        "short_name": "one",
-       "state": "Running"
+       "state": "Running",
+       "unknown_child_count": 0,
+       "waiting_child_count": 0
       }
      ],
      "prefix": "alpha"
@@ -2017,7 +2119,9 @@
    "repository_activity_order": [
     "alpha"
    ],
-   "seq": 1
+   "seq": 1,
+   "stale": false,
+   "stale_reason": null
   }
  },
  "front_pages": {
@@ -2139,13 +2243,15 @@
     {
      "containers": [
       {
-       "actions_key": "[true,\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
+       "actions_key": "[true,\"Running\",null,\"strict\",\"clone\",0,0,null,null,null]",
        "active_child_count": 0,
        "agent": "busy",
        "agent_recent_idle": null,
        "card": {
         "cache_read_tokens": null,
+        "conflicts_known": false,
         "context": null,
+        "context_session": null,
         "cpu": {
          "limit_cores": null,
          "load_level": "ok",
@@ -2153,21 +2259,25 @@
         },
         "exceptions": {
          "egress": [],
+         "egress_known": true,
          "loose": false,
+         "loose_expiry_known": true,
          "loose_seconds_left": null,
-         "mounts": []
+         "mounts": [],
+         "mounts_access": "live",
+         "mounts_known": true
         },
         "fresh_tokens": null,
         "git": {
          "ahead": null,
+         "applicable": true,
          "behind": null,
          "diff": null,
          "fallback": false,
-         "host_ahead": null,
-         "host_behind": null,
-         "host_ref_label": null,
          "ref_label": null,
-         "target": null
+         "target": null,
+         "target_missing": false,
+         "wt": null
         },
         "history": [
          {
@@ -2179,13 +2289,15 @@
           "memory_bytes": null
          }
         ],
-        "inbox_unread": null,
+        "inbox_unread": 0,
+        "latest_session": null,
         "memory": {
          "limit_bytes": null,
          "load_level": "ok",
          "used_bytes": null
         },
         "network": "strict",
+        "outbox_pending": 0,
         "pr": null,
         "sessions": [
          {
@@ -2194,16 +2306,22 @@
           "cache_age_seconds": null,
           "cache_state": null,
           "context": null,
+          "identity": "missing",
           "latest_task": null,
           "model": null,
+          "profile": null,
           "quota_account": null,
           "recent_idle": false,
+          "route": null,
           "session_id": null,
           "state": "busy",
           "state_age_seconds": 60.0,
-          "title": "Claude session"
+          "title": "Claude session",
+          "title_is_fallback": true,
+          "title_is_generic": true
          }
         ],
+        "sessions_known": true,
         "warnings": []
        },
        "cells": [
@@ -2233,22 +2351,27 @@
        "child_states": {},
        "create_phase": null,
        "depth": 0,
+       "error_child_count": 0,
        "job": null,
        "name": "work-one",
        "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "one",
-       "state": "Running"
+       "state": "Running",
+       "unknown_child_count": 0,
+       "waiting_child_count": 0
       },
       {
-       "actions_key": "[true,\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
+       "actions_key": "[true,\"Running\",null,\"strict\",\"clone\",0,0,null,null,null]",
        "active_child_count": 0,
        "agent": "error:quota",
        "agent_recent_idle": "4m",
        "card": {
         "cache_read_tokens": null,
+        "conflicts_known": false,
         "context": null,
+        "context_session": null,
         "cpu": {
          "limit_cores": null,
          "load_level": "ok",
@@ -2256,21 +2379,25 @@
         },
         "exceptions": {
          "egress": [],
+         "egress_known": true,
          "loose": false,
+         "loose_expiry_known": true,
          "loose_seconds_left": null,
-         "mounts": []
+         "mounts": [],
+         "mounts_access": "live",
+         "mounts_known": true
         },
         "fresh_tokens": null,
         "git": {
          "ahead": null,
+         "applicable": true,
          "behind": null,
          "diff": null,
          "fallback": false,
-         "host_ahead": null,
-         "host_behind": null,
-         "host_ref_label": null,
          "ref_label": null,
-         "target": null
+         "target": null,
+         "target_missing": false,
+         "wt": null
         },
         "history": [
          {
@@ -2282,13 +2409,15 @@
           "memory_bytes": null
          }
         ],
-        "inbox_unread": null,
+        "inbox_unread": 0,
+        "latest_session": null,
         "memory": {
          "limit_bytes": null,
          "load_level": "ok",
          "used_bytes": null
         },
         "network": "strict",
+        "outbox_pending": 0,
         "pr": null,
         "sessions": [
          {
@@ -2297,14 +2426,19 @@
           "cache_age_seconds": null,
           "cache_state": null,
           "context": null,
+          "identity": "missing",
           "latest_task": null,
           "model": null,
+          "profile": null,
           "quota_account": null,
           "recent_idle": false,
+          "route": null,
           "session_id": null,
           "state": "idle",
           "state_age_seconds": 5400.0,
-          "title": "Claude session"
+          "title": "Claude session",
+          "title_is_fallback": true,
+          "title_is_generic": true
          },
          {
           "activity_age_seconds": 120.0,
@@ -2312,14 +2446,19 @@
           "cache_age_seconds": null,
           "cache_state": null,
           "context": null,
+          "identity": "missing",
           "latest_task": null,
           "model": null,
+          "profile": null,
           "quota_account": null,
           "recent_idle": false,
+          "route": null,
           "session_id": null,
           "state": "busy",
           "state_age_seconds": 120.0,
-          "title": "Claude session"
+          "title": "Claude session",
+          "title_is_fallback": true,
+          "title_is_generic": true
          },
          {
           "activity_age_seconds": 240.0,
@@ -2327,14 +2466,19 @@
           "cache_age_seconds": null,
           "cache_state": null,
           "context": null,
+          "identity": "missing",
           "latest_task": null,
           "model": null,
+          "profile": null,
           "quota_account": null,
           "recent_idle": true,
+          "route": null,
           "session_id": null,
           "state": "idle",
           "state_age_seconds": 240.0,
-          "title": "Claude session"
+          "title": "Claude session",
+          "title_is_fallback": true,
+          "title_is_generic": true
          },
          {
           "activity_age_seconds": 360.0,
@@ -2342,14 +2486,19 @@
           "cache_age_seconds": null,
           "cache_state": null,
           "context": null,
+          "identity": "missing",
           "latest_task": null,
           "model": null,
+          "profile": null,
           "quota_account": null,
           "recent_idle": false,
+          "route": null,
           "session_id": null,
           "state": "waiting",
           "state_age_seconds": 360.0,
-          "title": "Claude session"
+          "title": "Claude session",
+          "title_is_fallback": true,
+          "title_is_generic": true
          },
          {
           "activity_age_seconds": 300.0,
@@ -2357,14 +2506,19 @@
           "cache_age_seconds": null,
           "cache_state": null,
           "context": null,
+          "identity": "missing",
           "latest_task": null,
           "model": null,
+          "profile": null,
           "quota_account": null,
           "recent_idle": false,
+          "route": null,
           "session_id": null,
           "state": "shell",
           "state_age_seconds": 300.0,
-          "title": "Claude session"
+          "title": "Claude session",
+          "title_is_fallback": true,
+          "title_is_generic": true
          },
          {
           "activity_age_seconds": 180.0,
@@ -2372,16 +2526,22 @@
           "cache_age_seconds": null,
           "cache_state": null,
           "context": null,
+          "identity": "missing",
           "latest_task": null,
           "model": null,
+          "profile": null,
           "quota_account": null,
           "recent_idle": false,
+          "route": null,
           "session_id": null,
           "state": "error:quota",
           "state_age_seconds": 180.0,
-          "title": "Claude session"
+          "title": "Claude session",
+          "title_is_fallback": true,
+          "title_is_generic": true
          }
         ],
+        "sessions_known": true,
         "warnings": []
        },
        "cells": [
@@ -2411,13 +2571,16 @@
        "child_states": {},
        "create_phase": null,
        "depth": 0,
+       "error_child_count": 0,
        "job": null,
        "name": "work-many",
        "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "many",
-       "state": "Running"
+       "state": "Running",
+       "unknown_child_count": 0,
+       "waiting_child_count": 0
       }
      ],
      "prefix": "work"
@@ -2426,7 +2589,9 @@
    "repository_activity_order": [
     "work"
    ],
-   "seq": 1
+   "seq": 1,
+   "stale": false,
+   "stale_reason": null
   },
   "cache_sessions": {
    "columns": [
@@ -2544,13 +2709,15 @@
     {
      "containers": [
       {
-       "actions_key": "[true,\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
+       "actions_key": "[true,\"Running\",null,\"strict\",\"clone\",0,0,null,null,null]",
        "active_child_count": 0,
        "agent": "waiting",
        "agent_recent_idle": null,
        "card": {
         "cache_read_tokens": null,
+        "conflicts_known": false,
         "context": null,
+        "context_session": null,
         "cpu": {
          "limit_cores": null,
          "load_level": "ok",
@@ -2558,21 +2725,25 @@
         },
         "exceptions": {
          "egress": [],
+         "egress_known": true,
          "loose": false,
+         "loose_expiry_known": true,
          "loose_seconds_left": null,
-         "mounts": []
+         "mounts": [],
+         "mounts_access": "live",
+         "mounts_known": true
         },
         "fresh_tokens": null,
         "git": {
          "ahead": null,
+         "applicable": true,
          "behind": null,
          "diff": null,
          "fallback": false,
-         "host_ahead": null,
-         "host_behind": null,
-         "host_ref_label": null,
          "ref_label": null,
-         "target": null
+         "target": null,
+         "target_missing": false,
+         "wt": null
         },
         "history": [
          {
@@ -2584,13 +2755,24 @@
           "memory_bytes": null
          }
         ],
-        "inbox_unread": null,
+        "inbox_unread": 0,
+        "latest_session": {
+         "activity_age_seconds": 60.0,
+         "agent": "claude",
+         "live": true,
+         "prefix": "work",
+         "session_id": "warm",
+         "title": "Claude session",
+         "title_is_fallback": true,
+         "title_is_generic": true
+        },
         "memory": {
          "limit_bytes": null,
          "load_level": "ok",
          "used_bytes": null
         },
         "network": "strict",
+        "outbox_pending": 0,
         "pr": null,
         "sessions": [
          {
@@ -2599,14 +2781,19 @@
           "cache_age_seconds": 252.0,
           "cache_state": "cooling",
           "context": null,
+          "identity": "unique",
           "latest_task": null,
           "model": "claude-opus-4-1-20250805",
+          "profile": null,
           "quota_account": null,
           "recent_idle": false,
+          "route": null,
           "session_id": "cooling",
           "state": "waiting",
           "state_age_seconds": 240.0,
-          "title": "Claude session"
+          "title": "Claude session",
+          "title_is_fallback": true,
+          "title_is_generic": true
          },
          {
           "activity_age_seconds": 2400.0,
@@ -2614,14 +2801,19 @@
           "cache_age_seconds": 2400.0,
           "cache_state": "cold",
           "context": null,
+          "identity": "unique",
           "latest_task": null,
           "model": "claude-sonnet-4-5-20250929",
+          "profile": null,
           "quota_account": null,
           "recent_idle": false,
+          "route": null,
           "session_id": "cold",
           "state": "idle",
           "state_age_seconds": 2400.0,
-          "title": "Claude session"
+          "title": "Claude session",
+          "title_is_fallback": true,
+          "title_is_generic": true
          },
          {
           "activity_age_seconds": 60.0,
@@ -2629,16 +2821,22 @@
           "cache_age_seconds": null,
           "cache_state": null,
           "context": null,
+          "identity": "unique",
           "latest_task": null,
           "model": "gpt-5",
+          "profile": null,
           "quota_account": null,
           "recent_idle": false,
+          "route": null,
           "session_id": "warm",
           "state": "busy",
           "state_age_seconds": 60.0,
-          "title": "Claude session"
+          "title": "Claude session",
+          "title_is_fallback": true,
+          "title_is_generic": true
          }
         ],
+        "sessions_known": true,
         "warnings": []
        },
        "cells": [
@@ -2668,13 +2866,16 @@
        "child_states": {},
        "create_phase": null,
        "depth": 0,
+       "error_child_count": 0,
        "job": null,
        "name": "work-cache",
        "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "cache",
-       "state": "Running"
+       "state": "Running",
+       "unknown_child_count": 0,
+       "waiting_child_count": 0
       }
      ],
      "prefix": "work"
@@ -2683,7 +2884,9 @@
    "repository_activity_order": [
     "work"
    ],
-   "seq": 1
+   "seq": 1,
+   "stale": false,
+   "stale_reason": null
   },
   "empty_repo": {
    "columns": [
@@ -2802,7 +3005,9 @@
    "repository_activity_order": [
     "work"
    ],
-   "seq": 1
+   "seq": 1,
+   "stale": false,
+   "stale_reason": null
   },
   "exceptions": {
    "columns": [
@@ -2922,13 +3127,15 @@
     {
      "containers": [
       {
-       "actions_key": "[true,\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
+       "actions_key": "[true,\"Running\",null,\"strict\",\"clone\",0,0,null,null,null]",
        "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
        "card": {
         "cache_read_tokens": null,
+        "conflicts_known": false,
         "context": null,
+        "context_session": null,
         "cpu": {
          "limit_cores": null,
          "load_level": "ok",
@@ -2936,38 +3143,46 @@
         },
         "exceptions": {
          "egress": [],
+         "egress_known": true,
          "loose": false,
+         "loose_expiry_known": true,
          "loose_seconds_left": null,
          "mounts": [
           {
            "attached": false,
            "configured": true,
+           "expiry_known": true,
            "kind": "docs",
            "letter": "D",
            "level": "off",
+           "mode": null,
            "seconds_left": null
           },
           {
            "attached": false,
            "configured": true,
+           "expiry_known": true,
            "kind": "ssh",
            "letter": "S",
            "level": "off",
+           "mode": null,
            "seconds_left": null
           }
-         ]
+         ],
+         "mounts_access": "live",
+         "mounts_known": true
         },
         "fresh_tokens": null,
         "git": {
          "ahead": null,
+         "applicable": true,
          "behind": null,
          "diff": null,
          "fallback": false,
-         "host_ahead": null,
-         "host_behind": null,
-         "host_ref_label": null,
          "ref_label": null,
-         "target": null
+         "target": null,
+         "target_missing": false,
+         "wt": null
         },
         "history": [
          {
@@ -2979,15 +3194,18 @@
           "memory_bytes": null
          }
         ],
-        "inbox_unread": null,
+        "inbox_unread": 0,
+        "latest_session": null,
         "memory": {
          "limit_bytes": null,
          "load_level": "ok",
          "used_bytes": null
         },
         "network": "strict",
+        "outbox_pending": 0,
         "pr": null,
         "sessions": [],
+        "sessions_known": true,
         "warnings": []
        },
        "cells": [
@@ -3017,22 +3235,27 @@
        "child_states": {},
        "create_phase": null,
        "depth": 0,
+       "error_child_count": 0,
        "job": null,
        "name": "work-base",
        "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "base",
-       "state": "Running"
+       "state": "Running",
+       "unknown_child_count": 0,
+       "waiting_child_count": 0
       },
       {
-       "actions_key": "[true,\"Running\",null,\"loose\",\"clone\",null,null,null,null,null]",
+       "actions_key": "[true,\"Running\",null,\"loose\",\"clone\",0,0,null,null,null]",
        "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
        "card": {
         "cache_read_tokens": null,
+        "conflicts_known": false,
         "context": null,
+        "context_session": null,
         "cpu": {
          "limit_cores": null,
          "load_level": "ok",
@@ -3040,21 +3263,25 @@
         },
         "exceptions": {
          "egress": [],
+         "egress_known": true,
          "loose": true,
+         "loose_expiry_known": true,
          "loose_seconds_left": 2520.0,
-         "mounts": []
+         "mounts": [],
+         "mounts_access": "live",
+         "mounts_known": true
         },
         "fresh_tokens": null,
         "git": {
          "ahead": null,
+         "applicable": true,
          "behind": null,
          "diff": null,
          "fallback": false,
-         "host_ahead": null,
-         "host_behind": null,
-         "host_ref_label": null,
          "ref_label": null,
-         "target": null
+         "target": null,
+         "target_missing": false,
+         "wt": null
         },
         "history": [
          {
@@ -3066,15 +3293,18 @@
           "memory_bytes": null
          }
         ],
-        "inbox_unread": null,
+        "inbox_unread": 0,
+        "latest_session": null,
         "memory": {
          "limit_bytes": null,
          "load_level": "ok",
          "used_bytes": null
         },
         "network": "loose",
+        "outbox_pending": 0,
         "pr": null,
         "sessions": [],
+        "sessions_known": true,
         "warnings": []
        },
        "cells": [
@@ -3104,22 +3334,27 @@
        "child_states": {},
        "create_phase": null,
        "depth": 0,
+       "error_child_count": 0,
        "job": null,
        "name": "work-loose",
        "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "loose",
-       "state": "Running"
+       "state": "Running",
+       "unknown_child_count": 0,
+       "waiting_child_count": 0
       },
       {
-       "actions_key": "[true,\"Running\",null,\"loose\",\"clone\",null,null,null,null,null]",
+       "actions_key": "[true,\"Running\",null,\"loose\",\"clone\",0,0,null,null,null]",
        "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
        "card": {
         "cache_read_tokens": null,
+        "conflicts_known": false,
         "context": null,
+        "context_session": null,
         "cpu": {
          "limit_cores": null,
          "load_level": "ok",
@@ -3127,21 +3362,25 @@
         },
         "exceptions": {
          "egress": [],
+         "egress_known": true,
          "loose": true,
+         "loose_expiry_known": true,
          "loose_seconds_left": null,
-         "mounts": []
+         "mounts": [],
+         "mounts_access": "live",
+         "mounts_known": true
         },
         "fresh_tokens": null,
         "git": {
          "ahead": null,
+         "applicable": true,
          "behind": null,
          "diff": null,
          "fallback": false,
-         "host_ahead": null,
-         "host_behind": null,
-         "host_ref_label": null,
          "ref_label": null,
-         "target": null
+         "target": null,
+         "target_missing": false,
+         "wt": null
         },
         "history": [
          {
@@ -3153,15 +3392,18 @@
           "memory_bytes": null
          }
         ],
-        "inbox_unread": null,
+        "inbox_unread": 0,
+        "latest_session": null,
         "memory": {
          "limit_bytes": null,
          "load_level": "ok",
          "used_bytes": null
         },
         "network": "loose",
+        "outbox_pending": 0,
         "pr": null,
         "sessions": [],
+        "sessions_known": true,
         "warnings": []
        },
        "cells": [
@@ -3191,22 +3433,27 @@
        "child_states": {},
        "create_phase": null,
        "depth": 0,
+       "error_child_count": 0,
        "job": null,
        "name": "work-open",
        "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "open",
-       "state": "Running"
+       "state": "Running",
+       "unknown_child_count": 0,
+       "waiting_child_count": 0
       },
       {
-       "actions_key": "[true,\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
+       "actions_key": "[true,\"Running\",null,\"strict\",\"clone\",0,0,null,null,null]",
        "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
        "card": {
         "cache_read_tokens": null,
+        "conflicts_known": false,
         "context": null,
+        "context_session": null,
         "cpu": {
          "limit_cores": null,
          "load_level": "ok",
@@ -3214,70 +3461,86 @@
         },
         "exceptions": {
          "egress": [],
+         "egress_known": true,
          "loose": false,
+         "loose_expiry_known": true,
          "loose_seconds_left": null,
          "mounts": [
           {
            "attached": true,
            "configured": true,
+           "expiry_known": true,
            "kind": "docs",
            "letter": "D",
            "level": "hour",
+           "mode": null,
            "seconds_left": 2520.0
           },
           {
            "attached": false,
            "configured": true,
+           "expiry_known": true,
            "kind": "ssh",
            "letter": "S",
            "level": "off",
+           "mode": null,
            "seconds_left": null
           },
           {
            "attached": true,
            "configured": true,
+           "expiry_known": true,
            "kind": "npm",
            "letter": "N",
            "level": "short",
+           "mode": null,
            "seconds_left": 300.0
           },
           {
            "attached": true,
            "configured": true,
+           "expiry_known": true,
            "kind": "kube",
            "letter": "K",
            "level": "hours",
+           "mode": null,
            "seconds_left": 7200.0
           },
           {
            "attached": true,
            "configured": true,
+           "expiry_known": true,
            "kind": "gh",
            "letter": "G",
            "level": "long",
+           "mode": null,
            "seconds_left": 18000.0
           },
           {
            "attached": true,
            "configured": false,
+           "expiry_known": true,
            "kind": "legacy",
            "letter": "L",
            "level": "unbounded",
+           "mode": null,
            "seconds_left": null
           }
-         ]
+         ],
+         "mounts_access": "live",
+         "mounts_known": true
         },
         "fresh_tokens": null,
         "git": {
          "ahead": null,
+         "applicable": true,
          "behind": null,
          "diff": null,
          "fallback": false,
-         "host_ahead": null,
-         "host_behind": null,
-         "host_ref_label": null,
          "ref_label": null,
-         "target": null
+         "target": null,
+         "target_missing": false,
+         "wt": null
         },
         "history": [
          {
@@ -3289,15 +3552,18 @@
           "memory_bytes": null
          }
         ],
-        "inbox_unread": null,
+        "inbox_unread": 0,
+        "latest_session": null,
         "memory": {
          "limit_bytes": null,
          "load_level": "ok",
          "used_bytes": null
         },
         "network": "strict",
+        "outbox_pending": 0,
         "pr": null,
         "sessions": [],
+        "sessions_known": true,
         "warnings": []
        },
        "cells": [
@@ -3327,22 +3593,27 @@
        "child_states": {},
        "create_phase": null,
        "depth": 0,
+       "error_child_count": 0,
        "job": null,
        "name": "work-mounts",
        "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "mounts",
-       "state": "Running"
+       "state": "Running",
+       "unknown_child_count": 0,
+       "waiting_child_count": 0
       },
       {
-       "actions_key": "[true,\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
+       "actions_key": "[true,\"Running\",null,\"strict\",\"clone\",0,0,null,null,null]",
        "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
        "card": {
         "cache_read_tokens": null,
+        "conflicts_known": false,
         "context": null,
+        "context_session": null,
         "cpu": {
          "limit_cores": null,
          "load_level": "ok",
@@ -3353,21 +3624,25 @@
           "pypi.org",
           "registry.npmjs.org"
          ],
+         "egress_known": true,
          "loose": false,
+         "loose_expiry_known": true,
          "loose_seconds_left": null,
-         "mounts": []
+         "mounts": [],
+         "mounts_access": "live",
+         "mounts_known": true
         },
         "fresh_tokens": null,
         "git": {
          "ahead": null,
+         "applicable": true,
          "behind": null,
          "diff": null,
          "fallback": false,
-         "host_ahead": null,
-         "host_behind": null,
-         "host_ref_label": null,
          "ref_label": null,
-         "target": null
+         "target": null,
+         "target_missing": false,
+         "wt": null
         },
         "history": [
          {
@@ -3379,15 +3654,18 @@
           "memory_bytes": null
          }
         ],
-        "inbox_unread": null,
+        "inbox_unread": 0,
+        "latest_session": null,
         "memory": {
          "limit_bytes": null,
          "load_level": "ok",
          "used_bytes": null
         },
         "network": "strict",
+        "outbox_pending": 0,
         "pr": null,
         "sessions": [],
+        "sessions_known": true,
         "warnings": []
        },
        "cells": [
@@ -3417,13 +3695,16 @@
        "child_states": {},
        "create_phase": null,
        "depth": 0,
+       "error_child_count": 0,
        "job": null,
        "name": "work-egress",
        "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "egress",
-       "state": "Running"
+       "state": "Running",
+       "unknown_child_count": 0,
+       "waiting_child_count": 0
       }
      ],
      "prefix": "work"
@@ -3432,7 +3713,9 @@
    "repository_activity_order": [
     "work"
    ],
-   "seq": 1
+   "seq": 1,
+   "stale": false,
+   "stale_reason": null
   },
   "git_counts": {
    "columns": [
@@ -3549,13 +3832,15 @@
     {
      "containers": [
       {
-       "actions_key": "[true,\"Running\",null,\"strict\",\"clone\",null,null,null,null,\"1\"]",
+       "actions_key": "[true,\"Running\",null,\"strict\",\"clone\",0,0,null,null,\"1\"]",
        "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
        "card": {
         "cache_read_tokens": null,
+        "conflicts_known": false,
         "context": null,
+        "context_session": null,
         "cpu": {
          "limit_cores": null,
          "load_level": "ok",
@@ -3563,21 +3848,25 @@
         },
         "exceptions": {
          "egress": [],
+         "egress_known": true,
          "loose": false,
+         "loose_expiry_known": true,
          "loose_seconds_left": null,
-         "mounts": []
+         "mounts": [],
+         "mounts_access": "live",
+         "mounts_known": true
         },
         "fresh_tokens": null,
         "git": {
          "ahead": 1,
+         "applicable": true,
          "behind": 123,
          "diff": null,
          "fallback": false,
-         "host_ahead": null,
-         "host_behind": null,
-         "host_ref_label": null,
          "ref_label": null,
-         "target": null
+         "target": null,
+         "target_missing": false,
+         "wt": "clean"
         },
         "history": [
          {
@@ -3589,15 +3878,18 @@
           "memory_bytes": null
          }
         ],
-        "inbox_unread": null,
+        "inbox_unread": 0,
+        "latest_session": null,
         "memory": {
          "limit_bytes": null,
          "load_level": "ok",
          "used_bytes": null
         },
         "network": "strict",
+        "outbox_pending": 0,
         "pr": null,
         "sessions": [],
+        "sessions_known": true,
         "warnings": []
        },
        "cells": [
@@ -3627,22 +3919,27 @@
        "child_states": {},
        "create_phase": null,
        "depth": 0,
+       "error_child_count": 0,
        "job": null,
        "name": "work-host",
        "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "host",
-       "state": "Running"
+       "state": "Running",
+       "unknown_child_count": 0,
+       "waiting_child_count": 0
       },
       {
-       "actions_key": "[true,\"Running\",null,\"strict\",\"clone\",null,null,null,null,\"?\"]",
+       "actions_key": "[true,\"Running\",null,\"strict\",\"clone\",0,0,null,null,\"?\"]",
        "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
        "card": {
         "cache_read_tokens": null,
+        "conflicts_known": false,
         "context": null,
+        "context_session": null,
         "cpu": {
          "limit_cores": null,
          "load_level": "ok",
@@ -3650,21 +3947,25 @@
         },
         "exceptions": {
          "egress": [],
+         "egress_known": true,
          "loose": false,
+         "loose_expiry_known": true,
          "loose_seconds_left": null,
-         "mounts": []
+         "mounts": [],
+         "mounts_access": "live",
+         "mounts_known": true
         },
         "fresh_tokens": null,
         "git": {
          "ahead": 123,
+         "applicable": true,
          "behind": 2,
          "diff": null,
          "fallback": false,
-         "host_ahead": null,
-         "host_behind": null,
-         "host_ref_label": null,
          "ref_label": "vs PR #7 head",
-         "target": "pr"
+         "target": "pr",
+         "target_missing": false,
+         "wt": "clean"
         },
         "history": [
          {
@@ -3676,15 +3977,18 @@
           "memory_bytes": null
          }
         ],
-        "inbox_unread": null,
+        "inbox_unread": 0,
+        "latest_session": null,
         "memory": {
          "limit_bytes": null,
          "load_level": "ok",
          "used_bytes": null
         },
         "network": "strict",
+        "outbox_pending": 0,
         "pr": null,
         "sessions": [],
+        "sessions_known": true,
         "warnings": []
        },
        "cells": [
@@ -3714,13 +4018,16 @@
        "child_states": {},
        "create_phase": null,
        "depth": 0,
+       "error_child_count": 0,
        "job": null,
        "name": "work-pr",
        "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "pr",
-       "state": "Running"
+       "state": "Running",
+       "unknown_child_count": 0,
+       "waiting_child_count": 0
       }
      ],
      "prefix": "work"
@@ -3729,7 +4036,9 @@
    "repository_activity_order": [
     "work"
    ],
-   "seq": 1
+   "seq": 1,
+   "stale": false,
+   "stale_reason": null
   },
   "host_bar": {
    "columns": [
@@ -3889,7 +4198,9 @@
    "recent_repositories": [],
    "repos": [],
    "repository_activity_order": [],
-   "seq": 1
+   "seq": 1,
+   "stale": false,
+   "stale_reason": null
   },
   "none": {
    "columns": [
@@ -4001,7 +4312,9 @@
    "recent_repositories": [],
    "repos": [],
    "repository_activity_order": [],
-   "seq": 1
+   "seq": 1,
+   "stale": false,
+   "stale_reason": null
   },
   "stopped_and_running": {
    "columns": [
@@ -4117,13 +4430,15 @@
     {
      "containers": [
       {
-       "actions_key": "[true,\"Running\",null,\"strict\",\"clone\",null,null,null,null,null]",
+       "actions_key": "[true,\"Running\",null,\"strict\",\"clone\",0,0,null,null,null]",
        "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
        "card": {
         "cache_read_tokens": null,
+        "conflicts_known": false,
         "context": null,
+        "context_session": null,
         "cpu": {
          "limit_cores": null,
          "load_level": "ok",
@@ -4131,21 +4446,25 @@
         },
         "exceptions": {
          "egress": [],
+         "egress_known": true,
          "loose": false,
+         "loose_expiry_known": true,
          "loose_seconds_left": null,
-         "mounts": []
+         "mounts": [],
+         "mounts_access": "live",
+         "mounts_known": true
         },
         "fresh_tokens": null,
         "git": {
          "ahead": null,
+         "applicable": true,
          "behind": null,
          "diff": null,
          "fallback": false,
-         "host_ahead": null,
-         "host_behind": null,
-         "host_ref_label": null,
          "ref_label": null,
-         "target": null
+         "target": null,
+         "target_missing": false,
+         "wt": null
         },
         "history": [
          {
@@ -4157,15 +4476,18 @@
           "memory_bytes": null
          }
         ],
-        "inbox_unread": null,
+        "inbox_unread": 0,
+        "latest_session": null,
         "memory": {
          "limit_bytes": null,
          "load_level": "ok",
          "used_bytes": null
         },
         "network": "strict",
+        "outbox_pending": 0,
         "pr": null,
         "sessions": [],
+        "sessions_known": true,
         "warnings": []
        },
        "cells": [
@@ -4195,22 +4517,27 @@
        "child_states": {},
        "create_phase": null,
        "depth": 0,
+       "error_child_count": 0,
        "job": null,
        "name": "work-next",
        "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "next",
-       "state": "Running"
+       "state": "Running",
+       "unknown_child_count": 0,
+       "waiting_child_count": 0
       },
       {
-       "actions_key": "[true,\"Stopped\",null,\"strict\",\"clone\",null,null,null,null,null]",
+       "actions_key": "[true,\"Stopped\",null,\"strict\",\"clone\",0,0,null,null,null]",
        "active_child_count": 0,
        "agent": null,
        "agent_recent_idle": null,
        "card": {
         "cache_read_tokens": null,
+        "conflicts_known": false,
         "context": null,
+        "context_session": null,
         "cpu": {
          "limit_cores": null,
          "load_level": "ok",
@@ -4218,21 +4545,25 @@
         },
         "exceptions": {
          "egress": [],
+         "egress_known": true,
          "loose": false,
+         "loose_expiry_known": true,
          "loose_seconds_left": null,
-         "mounts": []
+         "mounts": [],
+         "mounts_access": "configured",
+         "mounts_known": true
         },
         "fresh_tokens": null,
         "git": {
          "ahead": null,
+         "applicable": true,
          "behind": null,
          "diff": null,
          "fallback": false,
-         "host_ahead": null,
-         "host_behind": null,
-         "host_ref_label": null,
          "ref_label": null,
-         "target": null
+         "target": null,
+         "target_missing": false,
+         "wt": null
         },
         "history": [
          {
@@ -4244,15 +4575,18 @@
           "memory_bytes": null
          }
         ],
-        "inbox_unread": null,
+        "inbox_unread": 0,
+        "latest_session": null,
         "memory": {
          "limit_bytes": null,
          "load_level": "ok",
          "used_bytes": null
         },
         "network": "strict",
+        "outbox_pending": 0,
         "pr": null,
         "sessions": [],
+        "sessions_known": true,
         "warnings": []
        },
        "cells": [
@@ -4282,13 +4616,16 @@
        "child_states": {},
        "create_phase": null,
        "depth": 0,
+       "error_child_count": 0,
        "job": null,
        "name": "work-main",
        "new_session": null,
        "orchestrator": false,
        "phase": null,
        "short_name": "main",
-       "state": "Stopped"
+       "state": "Stopped",
+       "unknown_child_count": 0,
+       "waiting_child_count": 0
       }
      ],
      "prefix": "work"
@@ -4297,7 +4634,9 @@
    "repository_activity_order": [
     "work"
    ],
-   "seq": 1
+   "seq": 1,
+   "stale": false,
+   "stale_reason": null
   }
  },
  "hello": {
@@ -4310,7 +4649,7 @@
    "max_files": 10,
    "max_request_mib": 1024
   },
-  "v": 83,
+  "v": 84,
   "view_timeout_seconds": 70
  },
  "orchestration_editor": {
@@ -4542,7 +4881,7 @@
   "request_id": "orchestration",
   "rows": [],
   "type": "action_view",
-  "v": 83
+  "v": 84
  },
  "transcript": {
   "agent": "claude",

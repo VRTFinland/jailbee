@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -36,6 +37,7 @@ def _cards() -> list[ContainerInfo]:
             grant=GrantView(4, (), (), False, ()),
         ),
         pr_slug="acme/widgets",
+        inbox_unread=2,
         git_status=GitStatus(
             "clean",
             "clean",
@@ -62,8 +64,10 @@ def test_slots_share_columns_across_cards(
     show_container_cards(logged_in)
     cards = logged_in.locator('[data-repo="work"] [data-container]')
     expect(cards).to_have_count(3)
-    expect(logged_in.get_by_label("Orchestrator", exact=True)).to_be_visible()
-    expect(logged_in.get_by_label("Child of gone", exact=True)).to_be_visible()
+    expect(cards.nth(0).locator(".helm")).to_be_visible()
+    expect(logged_in.get_by_role("link", name="child", exact=True)).to_have_accessible_description(
+        re.compile("Child of gone")
+    )
     # Cards in one grid column compare by slot offset within the card.
     lefts: dict[str, set[int]] = {name: set() for name in SLOTS}
     rows: set[int] = set()
@@ -80,10 +84,9 @@ def test_slots_share_columns_across_cards(
     assert all(len(xs) == 1 for xs in lefts.values()), lefts
     stopped = cards.nth(2)
     # The PR is not a slot: only the card that has one shows it.
-    expect(cards.nth(0).locator("a.pr")).to_have_text("#192")
-    expect(cards.nth(0).locator("a.pr")).to_have_attribute(
-        "href", "https://github.com/acme/widgets/pull/192"
-    )
+    pr = cards.nth(0).get_by_role("link", name=re.compile("^Pull request 192"))
+    expect(pr).to_have_text("#192")
+    expect(pr).to_have_attribute("href", "https://github.com/acme/widgets/pull/192")
     expect(stopped.locator(".pr")).to_have_count(0)
     if width == 390:
         assert len(rows) > 1, "footer remains below the data columns on a phone"
@@ -117,20 +120,56 @@ def test_card_part_hover_shows_action_and_dims_body(
     log_in_with_pin(page, server.url, server.pin.current)
     show_container_cards(page)
     card = page.locator('[data-container="work-mounted"]')
-    # The access column retains the independently actionable exceptions control.
-    icon = card.get_by_role("group", name="Access").locator("[data-exceptions]")
-    expect(icon).to_have_text("3")
-    icon.hover()
-    expect(page.get_by_role("tooltip")).to_have_text("Show exceptions")
-    expect(page.get_by_role("dialog", name="Exceptions")).to_have_count(0)
-    assert icon.evaluate("el => getComputedStyle(el).cursor") == "pointer"
-    assert float(card.evaluate("el => getComputedStyle(el, '::before').opacity")) == 0
-    assert float(icon.evaluate("el => getComputedStyle(el, '::before').opacity")) > 0
-    icon.click()
-    popover = page.get_by_role("dialog", name="Exceptions")
-    part = popover.locator('[data-exception="mounts"]')
-    expect(part).to_have_attribute("aria-label", "Edit mounts")
-    part.hover()
-    expect(page.get_by_role("tooltip")).to_have_text("Edit mounts")
-    assert part.evaluate("el => getComputedStyle(el).cursor") == "pointer"
-    assert float(part.evaluate("el => getComputedStyle(el, '::before').opacity")) > 0
+    cell = card.locator("[data-mounts]")
+    expect(cell).to_have_accessible_name("1 of 1 optional mounts attached")
+    cell.hover()
+    expect(page.get_by_role("tooltip")).to_contain_text("Open mount shortcuts")
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    expect(cell).to_have_css("cursor", "pointer")
+    # Only the hovered cell lights up; the card around it gets a faint outline.
+    # Each style is awaited, never read once: a colour may still be in transition.
+    clear = "rgba(0, 0, 0, 0)"
+    expect(cell).not_to_have_css("background-color", clear)
+    for other in ("[data-network]", "[data-egress]", "[data-row-menu]"):
+        expect(card.locator(other)).to_have_css("background-color", clear)
+    expect(card).to_have_css("outline-style", "solid")
+    cell.click()
+    shortcuts = page.get_by_role("dialog", name="Mount shortcuts for mounted", exact=True)
+    shortcuts.get_by_role("button", name="All mount details", exact=True).click()
+    expect(page.get_by_role("dialog", name="Mounts — mounted", exact=True)).to_be_visible()
+    expect(shortcuts).to_have_count(0)
+
+
+def test_a_long_name_is_cut_in_the_middle_without_a_gap(server: E2EServer, logged_in: Page) -> None:
+    server.push(
+        snapshot_of(repo_group("work", container("work-authentication-of-sessions", "work")))
+    )
+    logged_in.goto(server.url)
+    show_container_cards(logged_in)
+    name = logged_in.locator("[data-card-name] .split-name")
+    for width in (310, 330, 350, 377):
+        logged_in.locator("[data-container]").evaluate(
+            "(card, width) => { card.style.width = `${width}px` }", width
+        )
+        # In monospace, whole letters and the ellipsis fill the head to the tail's edge.
+        gap = name.evaluate(
+            """name => {
+            const probe = document.createElement('span');
+            probe.style.cssText = 'position: absolute; width: 1ch';
+            name.append(probe);
+            const letter = probe.getBoundingClientRect().width;
+            probe.remove();
+            const [head, tail] = [...name.children].map(part => part.getBoundingClientRect());
+            const letters = head.width / letter;
+            const text = name.children[0];
+            return {cut: text.scrollWidth > text.clientWidth, tail: tail.width / letter,
+                rest: letters - Math.round(letters), between: tail.left - head.right};
+        }"""
+        )
+        assert gap["cut"], (width, gap)
+        assert 7 <= gap["tail"] < 7.2, (width, gap)
+        assert 0.01 < gap["rest"] < 0.1, (width, gap)
+        assert abs(gap["between"]) < 0.1, (width, gap)
+    server.push(snapshot_of(repo_group("work", container("work-history-ingestion", "work")), seq=2))
+    expect(name).to_have_text("history-ingestion")
+    assert name.evaluate("name => name.children[0].scrollWidth <= name.children[0].clientWidth")

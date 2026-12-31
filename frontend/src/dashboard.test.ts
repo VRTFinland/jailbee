@@ -185,7 +185,7 @@ describe('Dashboard quota refresh', () => {
         dashboard.start()
         const socket = sockets[0]!
         socket.hello()
-        socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: {seq: 1, gathered_at: '', columns: [], repos: [], quota: []}})
+        socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: {seq: 1, gathered_at: '', stale: false, stale_reason: null, columns: [], repos: [], quota: []}})
         dashboard.refreshQuota()
         const first = socket.sent.at(-1) as {request_id: string}
         dashboard.refreshQuota()
@@ -201,7 +201,7 @@ describe('Dashboard quota refresh', () => {
         dashboard.start()
         const socket = sockets[0]!
         socket.hello()
-        socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: {seq: 1, gathered_at: '', columns: [], repos: [], quota: []}})
+        socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: {seq: 1, gathered_at: '', stale: false, stale_reason: null, columns: [], repos: [], quota: []}})
         const request = () => (socket.sent.at(-1) as {request_id: string}).request_id
         const row = {agent: 'codex', account: 'work', group: null, repos: [], containers: ['box'], observed_at: '2026-12-04T12:00:00Z', windows: []}
         dashboard.refreshQuota()
@@ -220,7 +220,7 @@ describe('Dashboard quota refresh', () => {
         const socket = sockets[0]!
         socket.hello()
         const card = source === 'live session' ? {sessions: [{quota_account: ['codex', 'work', null]}]} : undefined
-        const old = {seq: 1, gathered_at: '2026-12-01T00:00:00Z', repos: [{prefix: 'alpha', containers: [{name: 'box', card}]}], quota: []} as never
+        const old = {seq: 1, gathered_at: '2026-12-01T00:00:00Z', stale: false, stale_reason: null, repos: [{prefix: 'alpha', containers: [{name: 'box', card}]}], quota: []} as never
         socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: structuredClone(old)})
         dashboard.refreshQuota()
         const request = socket.sent.find(m => m.type === 'get_action_view' && m.view === 'quota')!
@@ -229,7 +229,7 @@ describe('Dashboard quota refresh', () => {
         expect(dashboard.state.view?.quota).toEqual([row])
         socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: structuredClone(old)})
         expect(dashboard.state.view?.quota).toEqual([row])
-        socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: {seq: 2, gathered_at: '2026-12-03T00:00:00Z', repos: [], quota: []} as never})
+        socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: {seq: 2, gathered_at: '2026-12-03T00:00:00Z', stale: false, stale_reason: null, repos: [], quota: []} as never})
         expect(dashboard.state.view?.quota).toEqual([])
         dashboard.stop()
     })
@@ -367,7 +367,7 @@ describe("Dashboard optimistic dismissal", () => {
 
     it("shows a new job on a container after dismissing its previous job", () => {
         const {dashboard, socket} = ready()
-        const page = (identity: string) => ({seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'alpha', containers: [{name: 'box', short_name: 'box', agent: null, state: 'Running', phase: null, cells: [], depth: 0, orchestrator: false, child_count: 0, child: null, job: {identity, label: 'failed', failed: true}}]}]})
+        const page = (identity: string) => ({seq: 1, gathered_at: '', stale: false, stale_reason: null, columns: [], repos: [{prefix: 'alpha', containers: [{name: 'box', short_name: 'box', agent: null, state: 'Running', phase: null, cells: [], depth: 0, orchestrator: false, child_count: 0, child: null, job: {identity, label: 'failed', failed: true}}]}]})
         socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: page('old')})
         dashboard.clearFinished([], [], ['box'])
         expect(keys(dashboard)).not.toContain('job:box')
@@ -377,7 +377,7 @@ describe("Dashboard optimistic dismissal", () => {
 
     it("never replays a job dismissal against a replacement job after reconnect", () => {
         const {dashboard, socket} = ready()
-        const page = (identity: string) => ({seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'alpha', containers: [{name: 'box', short_name: 'box', agent: null, state: 'Running', phase: null, cells: [], depth: 0, orchestrator: false, child_count: 0, child: null, job: {identity, label: 'failed', failed: true}}]}]})
+        const page = (identity: string) => ({seq: 1, gathered_at: '', stale: false, stale_reason: null, columns: [], repos: [{prefix: 'alpha', containers: [{name: 'box', short_name: 'box', agent: null, state: 'Running', phase: null, cells: [], depth: 0, orchestrator: false, child_count: 0, child: null, job: {identity, label: 'failed', failed: true}}]}]})
         socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: page('old')})
         dashboard.clearFinished([3], [], ['box'])
         socket.drop()
@@ -1728,7 +1728,7 @@ it("publishes successful details despite continuous snapshot changes and coalesc
     const {dashboard, sockets} = setup(); dashboard.start()
     const socket = sockets[0]!; socket.hello()
     const row = {name: 'alpha', short_name: 'alpha', agent: null, state: 'Running', phase: null, cells: [], depth: 0, orchestrator: false, child_count: 0, child: null}
-    const page = (state: string) => ({seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'alpha', containers: [{...row, state}]}]})
+    const page = (state: string) => ({seq: 1, gathered_at: '', stale: false, stale_reason: null, columns: [], repos: [{prefix: 'alpha', containers: [{...row, state}]}]})
     socket.deliver({type: 'front_page', v: PROTOCOL_VERSION, view: page('Running')})
     const first = vi.fn(), second = vi.fn()
     const close = dashboard.containerDetails('alpha', first)
@@ -1770,7 +1770,7 @@ it("refreshes details on container changes but not age ticks", () => {
     dashboard.start()
     const socket = sockets[0]!
     socket.hello()
-    const page = (state: string, age: number) => ({seq: 1, gathered_at: "2026-01-01", columns: [], repos: [{prefix: "alpha", containers: [{name: "alpha", short_name: "alpha", agent: null, state, phase: null, cells: [`${age}s`], depth: 0, orchestrator: false, child_count: 0, child: null}]}]})
+    const page = (state: string, age: number) => ({seq: 1, gathered_at: "2026-01-01", stale: false, stale_reason: null, columns: [], repos: [{prefix: "alpha", containers: [{name: "alpha", short_name: "alpha", agent: null, state, phase: null, cells: [`${age}s`], depth: 0, orchestrator: false, child_count: 0, child: null}]}]})
     socket.deliver({type: "front_page", v: PROTOCOL_VERSION, view: page("Running", 1)})
     dashboard.containerDetails("alpha", vi.fn())
     const requests = () => socket.sent.filter(m => m.type === "container_details")
@@ -1804,7 +1804,7 @@ it("clears cached details when a container disappears from scope", () => {
     const {dashboard, sockets} = setup()
     dashboard.start(); const socket = sockets[0]!; socket.hello()
     const row = {name: "alpha", short_name: "alpha", agent: null, state: "Running", phase: null, cells: [], depth: 0, orchestrator: false, child_count: 0, child: null}
-    const view = {seq: 1, gathered_at: "", columns: [], repos: [{prefix: "alpha", containers: [row]}]}
+    const view = {seq: 1, gathered_at: "", stale: false, stale_reason: null, columns: [], repos: [{prefix: "alpha", containers: [row]}]}
     socket.deliver({type: "front_page", v: PROTOCOL_VERSION, view})
     const receive = vi.fn()
     dashboard.containerDetails("alpha", receive)
@@ -1846,7 +1846,7 @@ it("fetches open details again after a reconnect", () => {
 describe("details change key", () => {
     const card = (percent: number, samples: number) => ({sessions: [], cpu: {percent, limit_cores: null, load_level: 'ok' as const}, memory: {used_bytes: percent * 1000, limit_bytes: null, load_level: 'ok' as const}, git: {ahead: null, behind: null},
         history: Array.from({length: samples}, (_, i) => ({at: `2026-01-01T00:00:0${i}Z`, cpu_percent: percent, memory_bytes: null}))})
-    const page = (percent: number, samples: number, state = 'Running') => ({seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'alpha', containers: [{name: 'alpha', short_name: 'alpha', agent: null, state, phase: null, cells: [], depth: 0, orchestrator: false, child_count: 0, child: null, card: card(percent, samples)}]}]})
+    const page = (percent: number, samples: number, state = 'Running') => ({seq: 1, gathered_at: '', stale: false, stale_reason: null, columns: [], repos: [{prefix: 'alpha', containers: [{name: 'alpha', short_name: 'alpha', agent: null, state, phase: null, cells: [], depth: 0, orchestrator: false, child_count: 0, child: null, card: card(percent, samples)}]}]})
 
     it("does not refetch details for live resource samples alone", () => {
         const {dashboard, sockets} = setup(); dashboard.start(); const socket = sockets[0]!; socket.hello()

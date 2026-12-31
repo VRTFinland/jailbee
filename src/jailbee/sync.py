@@ -3997,6 +3997,9 @@ esac
 """
 
 
+_COMMIT_RE = re.compile(r"[0-9a-f]{7,64}")
+
+
 def diff_from_container(
     cfg: Config,
     incus: Incus,
@@ -4007,8 +4010,12 @@ def diff_from_container(
     incoming: bool = False,
     stat_only: bool = False,
     color: bool = True,
+    against: str | None = None,
 ) -> str:
     """Stream a `git diff` from inside container `short`.
+
+    ``against`` names a commit to compare the committed tree with instead of the
+    configured host target; nothing stands in for one the container lacks.
 
     - ``mode="committed"``: direct ``git diff <host-target-sha> HEAD`` by
       default, or ``git diff <host-target-sha>...HEAD`` with ``incoming=True``.
@@ -4082,35 +4089,39 @@ def diff_from_container(
             return _run_stat("wt", "")
         return _run_diff(["HEAD"])
 
-    base_label = incus.config_get(full_name, "user.jailbee.base_branch")
-    base_branch = base_label if isinstance(base_label, str) and base_label else None
-    if base_branch is None:
-        raise SyncError(f"Container '{short}' has no configured host target branch.")
-    from jailbee.host_target import resolve_target
+    if against is not None:
+        if not _COMMIT_RE.fullmatch(against):
+            raise SyncError(f"'{against}' is not a commit id (7 to 64 hexadecimal digits).")
+        sha, described = against, f"Commit {against}"
+    else:
+        base_label = incus.config_get(full_name, "user.jailbee.base_branch")
+        base_branch = base_label if isinstance(base_label, str) and base_label else None
+        if base_branch is None:
+            raise SyncError(f"Container '{short}' has no configured host target branch.")
+        from jailbee.host_target import resolve_target
 
-    target = resolve_target(cfg.repo_root, base_branch, cfg.upstream_remote)
-    if target.sha is None:
-        raise SyncError(f"Cannot resolve host target '{base_branch}' for container '{short}'.")
+        target = resolve_target(cfg.repo_root, base_branch, cfg.upstream_remote)
+        if target.sha is None:
+            raise SyncError(f"Cannot resolve host target '{base_branch}' for container '{short}'.")
+        sha, described = target.sha, f"Host target '{base_branch}' ({target.sha})"
     try:
         incus.exec(
             full_name,
-            ["git", "-C", repo_dir, "cat-file", "-e", f"{target.sha}^{{commit}}"],
+            ["git", "-C", repo_dir, "cat-file", "-e", f"{sha}^{{commit}}"],
             uid=uid,
         )
     except IncusError as exc:
-        raise SyncError(
-            f"Host target '{base_branch}' ({target.sha}) is not readable in container '{short}'."
-        ) from exc
+        raise SyncError(f"{described} is not readable in container '{short}'.") from exc
 
     if stat_only:
-        return _run_stat(mode, target.sha)
+        return _run_stat(mode, sha)
 
-    committed_args = [f"{target.sha}...HEAD"] if incoming else [target.sha, "HEAD"]
+    committed_args = [f"{sha}...HEAD"] if incoming else [sha, "HEAD"]
     committed = _run_diff(committed_args)
 
     if mode == "committed":
         return committed
 
     wt = _run_diff(["HEAD"])
-    sep = "\n=== committed (vs host target) ===\n"
+    sep = f"\n=== committed (vs {'host target' if against is None else against}) ===\n"
     return wt + sep + committed

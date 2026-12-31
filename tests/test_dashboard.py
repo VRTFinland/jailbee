@@ -369,6 +369,18 @@ def test_gather_rows_carries_the_repos_checked_out_branch(tmp_path, mocker, make
     assert groups[0].checkout == "feat-1"
 
 
+def test_gather_rows_resolves_the_gateway_aliases_a_session_may_have_recorded(
+    tmp_path, mocker, make_cfg
+):
+    mocker.patch.object(dmodel, "load_repo_config", return_value=make_cfg(tmp_path / "alpha"))
+    mocker.patch.object(dmodel, "list_containers", return_value=[])
+
+    groups = dmodel.gather_rows(mocker.MagicMock(), [tmp_path / "alpha"], with_git=False)
+
+    named = groups[0].alias_routes["jb-default-sol-high"]
+    assert (named.source, named.route, named.builtin) == ("route", "sol-high", True)
+
+
 def test_gather_rows_carries_the_repos_optional_mount_kinds(tmp_path, mocker, make_cfg):
     cfg = make_cfg(
         tmp_path / "alpha",

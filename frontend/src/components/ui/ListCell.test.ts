@@ -19,6 +19,19 @@ const row: ContainerRow = {
 const cell = (column: string, text: string, info = row) => mount(ListCell, {props: {column, text, row: info}})
 
 describe('ListCell', () => {
+    it('tells agents that could not be read from none', () => {
+        const info = (sessions: NonNullable<ContainerRow['card']>['sessions'], known: boolean) => ({...row, card: {...row.card!, sessions, sessions_known: known}})
+        const stubs = {global: {stubs: {RouterLink: {template: '<a><slot /></a>'}}}}
+        const shown = (item: ContainerRow, text = '—') => mount(ListCell, {props: {column: 'agent', text, row: item}, ...stubs})
+        expect(shown(info([], true)).text()).toBe('—')
+        const unknown = shown(info([], false))
+        expect(unknown.text()).toBe('?')
+        expect(unknown.get('a').attributes('aria-label')).toBe('Sessions unknown')
+        const some = (known: boolean) => shown(info(row.card!.sessions, known)).get('.session-dot-target').attributes('aria-label')
+        expect(some(true)).not.toContain('may be more')
+        expect(some(false)).toContain('there may be more sessions')
+    })
+
     it('opens the exceptions section from the list network egress link', async () => {
         const router = createRouter({history: createMemoryHistory(), routes: [
             {path: '/', component: {template: '<div />'}},
@@ -93,6 +106,24 @@ describe('ListCell', () => {
             expect(wrapper.text()).toBe('')
             wrapper.unmount()
         })
+    })
+
+    it('shows an unread merge prediction as unknown, not as a warning', () => {
+        const wrapper = cell('conflict', '?')
+        expect(wrapper.text()).toBe('?')
+        expect(wrapper.get('[role="img"]').attributes('aria-label')).toBe('Merge conflicts unknown')
+        expect(wrapper.find('[data-merge-warning]').exists()).toBe(false)
+        wrapper.unmount()
+    })
+
+    it('tells the context of unread agents from none', () => {
+        const none = (known: boolean) => cell('context', '—', {...row, card: {...row.card!, sessions: [], sessions_known: known, context: null}})
+        const [read, unread] = [none(true), none(false)]
+        expect(read.text()).toBe('—')
+        expect(unread.text()).toBe('?')
+        expect(unread.get('[role="img"]').attributes('aria-label')).toBe('Context unknown')
+        read.unmount()
+        unread.unmount()
     })
 
     it('links PRs without forgetting staged PR actions in the plain cell', () => {

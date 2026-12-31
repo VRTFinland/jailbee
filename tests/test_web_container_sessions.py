@@ -1280,7 +1280,7 @@ def test_messages_queued_behind_an_upload_leave_the_shared_threads_free(home, mo
     send = pane_accepts(Outcome("delivered", "Delivered"))
     monkeypatch.setattr("jailbee.agent_input.send", send)
     deps = WebDeps(
-        snapshot_source=FakeSourceFactory(),
+        snapshot_source=FakeSourceFactory(initial=snapshot_of()),
         engine=get_engine(),
         pin=PinHolder(),
         auth_enabled=False,
@@ -1537,7 +1537,7 @@ def test_upload_scripts_enforce_filesystem_boundary(home, monkeypatch, tmp_path,
     monkeypatch.setattr("jailbee.agent_input.send", send)
     pin = PinHolder(generate=pin_sequence())
     deps = WebDeps(
-        snapshot_source=FakeSourceFactory(),
+        snapshot_source=FakeSourceFactory(initial=snapshot_of()),
         engine=get_engine(),
         pin=pin,
         agent_chat=True,
@@ -1640,7 +1640,7 @@ def test_upload_stream_stops_before_reading_beyond_limit(home, monkeypatch, limi
     monkeypatch.setattr("jailbee.web.chat.target", lambda *args: (None, incus, "alpha-1"))
     pin = PinHolder(generate=pin_sequence())
     deps = WebDeps(
-        snapshot_source=FakeSourceFactory(),
+        snapshot_source=FakeSourceFactory(initial=snapshot_of()),
         engine=get_engine(),
         pin=pin,
         uploads=RemoteWebUploadsConfig(max_file_mib=1, max_request_mib=2 if limit == "file" else 1),
@@ -1823,7 +1823,7 @@ def test_malformed_multipart_is_not_reported_as_oversized(home, monkeypatch, bod
     monkeypatch.setattr("jailbee.web.chat.target", lambda *args: (None, incus, "alpha-1"))
     pin = PinHolder(generate=pin_sequence())
     deps = WebDeps(
-        snapshot_source=FakeSourceFactory(),
+        snapshot_source=FakeSourceFactory(initial=snapshot_of()),
         engine=get_engine(),
         pin=pin,
         agent_chat=True,
@@ -1951,7 +1951,7 @@ def test_multipart_upload_respects_disabled_setting(home):
 
     pin = PinHolder(generate=pin_sequence())
     deps = WebDeps(
-        snapshot_source=FakeSourceFactory(),
+        snapshot_source=FakeSourceFactory(initial=snapshot_of()),
         engine=get_engine(),
         pin=pin,
         uploads=RemoteWebUploadsConfig(enabled=False),
@@ -1981,7 +1981,7 @@ def test_message_post_hides_excluded_repo(home):
 
 def test_message_post_requires_authentication(home):
     deps = WebDeps(
-        snapshot_source=FakeSourceFactory(),
+        snapshot_source=FakeSourceFactory(initial=snapshot_of()),
         engine=get_engine(),
         pin=PinHolder(generate=pin_sequence()),
         agent_chat=True,
@@ -2023,7 +2023,7 @@ def test_transcript_does_not_wait_for_unavailable_snapshot(home):
     import time
 
     deps = WebDeps(
-        snapshot_source=FakeSourceFactory(),
+        snapshot_source=FakeSourceFactory(initial=snapshot_of()),
         engine=get_engine(),
         pin=PinHolder(generate=pin_sequence()),
         agent_chat=True,

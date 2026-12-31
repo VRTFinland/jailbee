@@ -1,14 +1,17 @@
-import {afterEach, describe, expect, inject, it, vi} from "vitest"
-import {enableAutoUnmount, flushPromises, mount} from "@vue/test-utils"
+import {afterAll, describe, expect, inject, it, vi} from "vitest"
+import {flushPromises, mount, type VueWrapper} from "@vue/test-utils"
 import {createMemoryHistory} from "vue-router"
 import {createAppRouter} from "../router"
 import GalleryView from "./GalleryView.vue"
 
-enableAutoUnmount(afterEach)
-
 function mountGallery() {
     return mount(GalleryView, {global: {plugins: [createAppRouter(createMemoryHistory())]}})
 }
+
+// One gallery is a large tree: the tests that only read it share one, or the worker runs out of memory.
+let shared: VueWrapper | undefined
+const gallery = () => shared ??= mountGallery()
+afterAll(() => shared?.unmount())
 
 // The gallery is the visual reference of the design system (#167): every
 // theme in both display profiles, each showing the colour roles and the type
@@ -19,20 +22,20 @@ const PROFILES = ["normal", "e-ink"]
 // Every mount renders the full six-panel gallery; allow for full-suite contention.
 describe("GalleryView", {timeout: inject("galleryTimeout")}, () => {
     it("shows one panel per theme and display profile", () => {
-        const wrapper = mountGallery()
+        const wrapper = gallery()
         const names = wrapper.findAll("section[data-palette][aria-label]").map((s) => s.attributes("aria-label"))
         expect(names).toEqual(["JailBee"].flatMap((a) => THEMES.flatMap((t) => PROFILES.map((p) => `${a} palette, ${t} theme, ${p} profile`))))
     })
 
     it("scopes each panel to its theme and profile", () => {
-        const wrapper = mountGallery()
+        const wrapper = gallery()
         const panel = wrapper.get('section[aria-label="JailBee palette, Dark theme, e-ink profile"]')
         expect(panel.attributes("data-theme")).toBe("dark")
         expect(panel.attributes("data-profile")).toBe("eink")
     })
 
     it("names every colour role and type role in each panel", () => {
-        const wrapper = mountGallery()
+        const wrapper = gallery()
         for (const panel of wrapper.findAll("section[data-palette][aria-label]")) {
             const text = panel.text()
             for (const role of ["surface", "on-surface", "primary", "on-primary-container", "error-container",
@@ -52,7 +55,7 @@ describe("GalleryView", {timeout: inject("galleryTimeout")}, () => {
             "save", "photo-camera", "dns", "hard-drive", "eject", "hub", "more-horiz", "build", "stethoscope", "data-usage",
             "layers", "group", "notifications", "help", "logout", "keyboard", "deployed-code", "folder-open",
             "call-split", "filter", "refresh", "folder", "code", "child", "mail", "warning", "swap-horiz", "speed", "pane-right", "pane-bottom"]
-        const wrapper = mountGallery()
+        const wrapper = gallery()
         for (const panel of wrapper.findAll("section[data-palette][aria-label]")) {
             const icons = panel.findAll('.group').find(group => group.get('.group-title').text() === 'Icons')!.findAll('[role="img"]').map((icon) => icon.attributes("aria-label"))
             expect(icons).toEqual(names)
@@ -62,7 +65,7 @@ describe("GalleryView", {timeout: inject("galleryTimeout")}, () => {
     })
 
     it("shows the keycap style in every panel", () => {
-        const wrapper = mountGallery()
+        const wrapper = gallery()
         for (const panel of wrapper.findAll("section[data-palette][aria-label]")) {
             const keys = panel.findAll('.group').find((group) => group.get('.group-title').text() === 'Keys')!
             expect(keys.findAll('kbd').map((k) => k.text())).toEqual(['Ctrl', 'K', 'Shift', 'Enter'])
@@ -93,7 +96,7 @@ describe("GalleryView", {timeout: inject("galleryTimeout")}, () => {
     })
 
     it("draws each swatch from its token", () => {
-        const wrapper = mountGallery()
+        const wrapper = gallery()
         const swatch = wrapper.get('[data-token="--md-primary-container"]')
         expect(swatch.attributes("style")).toContain("background: var(--md-primary-container)")
     })

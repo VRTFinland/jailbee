@@ -58,6 +58,7 @@ from jailbee.web.menu_layout import (
     icon_key,
     repository_section,
 )
+from jailbee.web.orchestrators import Orchestrators
 from jailbee.web.protocol import (
     ActionMenus,
     ActionOutput,
@@ -73,9 +74,18 @@ from jailbee.web.protocol import (
     RunBulkAction,
     RunMerge,
 )
+from jailbee.web.quick_actions import (
+    JOB_LOG_VERB,
+    MOUNTS_VERB,
+    QUICK_PREFIX,
+    QuickAction,
+    quick_actions,
+)
+from jailbee.web.state import StaleStateError
 
 if TYPE_CHECKING:
     from jailbee.dashboard.model import RepoGroup
+    from jailbee.lifecycle import ContainerInfo
     from jailbee.state_service.protocol import ActionEntry
     from jailbee.web.context import WebContext
     from jailbee.web.protocol import RunMenuItem, StopAction
@@ -329,6 +339,8 @@ class BrowserActions:
                 }
                 if verb in {
                     "git diff",
+                    f"{QUICK_PREFIX}diff-target",
+                    f"{QUICK_PREFIX}diff-wt",
                     "job log",
                     "job log --follow",
                     "service logs",
@@ -337,10 +349,11 @@ class BrowserActions:
                     f"extra:{dact.AUTOSTART_STATUS}",
                     dact.REPO_DOCTOR,
                     dact.REPO_DISK_USAGE,
-                }:
+                    f"{QUICK_PREFIX}autostart-status",
+                } or verb.startswith(JOB_LOG_VERB):
                     item["output"] = True
                 item["target"] = name
-                icon = "mount" if verb == "view:mounts" else icon_key(verb)
+                icon = "mount" if verb == MOUNTS_VERB else icon_key(verb)
                 if icon is not None:
                     item["icon"] = icon
                 if kind == "container" and verb in JOB_ACTIONS:
@@ -354,7 +367,7 @@ class BrowserActions:
                     item["view"] = view
                 if verb == "outbox browse":
                     item["view"] = "outbox"
-                if verb == "view:mounts":
+                if verb == MOUNTS_VERB:
                     item["view"] = "mounts"
                 if kind in {"container", "repository"} and verb == "net egress ls":
                     item["view"] = "egress"
@@ -372,24 +385,38 @@ class BrowserActions:
 
         # Browser-view items (Files, Sessions) run no command, so a container
         # keeps them even when commands are disabled or none is allowed.
-        available, refused = ({}, {}) if commands_disabled else self.container_leaves()
+        card_leaves, card_refused = self.container_leaves()
+        available, refused = ({}, {}) if commands_disabled else (card_leaves, card_refused)
         editors = set() if commands_disabled else self.orchestration_offered()
         repo_leaves, repo_refused = ({}, {}) if commands_disabled else self.repository_leaves()
         global_allowed, global_refused = ([], []) if commands_disabled else self.global_leaves()
         if commands_disabled:
             # Credential assignment keeps its placement even under a read-only
             # command policy; the row explains why it cannot be selected.
-            _, denied_containers = self.container_leaves()
             _, denied_repositories = self.repository_leaves()
             refused = {
                 name: [entry for entry in entries if entry[1] == "credential-group"]
-                for name, entries in denied_containers.items()
+                for name, entries in card_refused.items()
             }
             repo_refused = {
                 name: [entry for entry in entries if entry[1] == "credential-group"]
                 for name, entries in denied_repositories.items()
             }
         from jailbee.dashboard.context_menu import MenuNode, context_menu_tree
+
+        orchestrators = self.orchestrators()
+
+        def quick_wire(info: ContainerInfo, group: RepoGroup) -> list[dict[str, Any]]:
+            items = []
+            for quick in self.quick_actions(info, group, card_leaves, card_refused, orchestrators):
+                (item,) = wire(
+                    "container",
+                    info.name,
+                    [(quick.label, quick.verb)],
+                    {} if quick.reason is None else {quick.verb: quick.reason},
+                )
+                items.append({**item, "quick": quick.key})
+            return items
 
         def context_wire(
             nodes: Sequence[MenuNode], group: Any = None, container: str = ""
@@ -478,6 +505,7 @@ class BrowserActions:
         global_actions = context_wire(context_menu_tree("global", **shared))
         repositories = {}
         containers = {}
+        card: dict[str, list[dict[str, Any]]] = {}
         own_repositories = {}
         own_sessions = {}
         for group in groups:
@@ -505,6 +533,7 @@ class BrowserActions:
                 group,
             )
             for container in group.containers:
+                card[container.name] = quick_wire(container, group)
                 views, disabled = self.view_leaves().get(container.name, ([], frozenset()))
                 allowed = [
                     *views,
@@ -552,6 +581,7 @@ class BrowserActions:
         return ActionMenus(
             disabled=commands_disabled,
             containers=containers or None,
+            card=card or None,
             repositories=repositories or None,
             global_actions=global_actions or None,
             own_repositories=own_repositories or None,
@@ -593,6 +623,70 @@ class BrowserActions:
                     "Help",
                 )
             ],
+        )
+
+    def orchestrators(self) -> Orchestrators:
+        """Which orchestrators' names this server's viewers may read."""
+        snapshot = self.ctx.hub.latest()
+        return Orchestrators.of(snapshot.groups if snapshot else [], self.ctx.scope)
+
+    def quick_actions(
+        self,
+        info: ContainerInfo,
+        group: RepoGroup,
+        leaves: Mapping[str, list[tuple[str, str]]],
+        refused: Mapping[str, list[tuple[str, str, str]]],
+        orchestrators: Orchestrators,
+    ) -> list[QuickAction]:
+        """``info``'s card actions under the current policy."""
+        from jailbee.state_service.action_views import check_view_policy
+
+        policy = self.ctx.deps.action_policy.policy
+        try:
+            check_view_policy(policy, "mounts")
+            mounts_refusal = None
+        except RouteError as error:
+            mounts_refusal = f"disabled for remote use: {error}"
+        return quick_actions(
+            info,
+            group,
+            leaves=leaves.get(info.name, []),
+            refused=refused.get(info.name, []),
+            refusal=lambda argv: refusal_reason(
+                argv, policy, transport="web", excluded_prefixes=self.ctx.scope.excluded
+            ),
+            mounts_refusal=mounts_refusal,
+            orchestrators=orchestrators,
+        )
+
+    def _run_quick(self, message: RunMenuItem, name: str, verb: str) -> ActionStarted:
+        """Resolve a card-only verb against the current snapshot and policy, then run it."""
+        found = next(
+            (
+                (group, info)
+                for group in self.view_groups()
+                for info in group.containers
+                if info.name == name
+            ),
+            None,
+        )
+        if found is None:
+            raise ValueError("Unknown or stale menu item")
+        group, info = found
+        offered = self.quick_actions(info, group, {}, {}, self.orchestrators())
+        action = next((a for a in offered if a.verb == verb), None)
+        if action is None and verb.startswith(JOB_LOG_VERB):
+            raise ValueError("That job is no longer the container's current one")
+        if action is None or action.argv is None:
+            raise ValueError("Unknown or stale menu item")
+        if action.reason is not None:
+            raise ValueError(action.reason)
+        return self.start_command(
+            message.request_id,
+            list(action.argv),
+            target=name,
+            root=_repo_cwd(group),
+            prefix=group.prefix,
         )
 
     def orchestration_offered(self) -> set[str]:
@@ -811,11 +905,7 @@ class BrowserActions:
                 )
                 if group is None:
                     raise ValueError("Container unavailable or outside repository scope")
-                rows = [
-                    self.mount_row(message.name, group, row)
-                    for row in rows
-                    if row.get("kind") in group.optional_mounts
-                ]
+                rows = [self.mount_row(message.name, group, row) for row in rows]
             if message.view in {"accounts", "quota"}:
                 prefixes = {g.prefix for g in groups}
                 names = {c.name for g in groups for c in g.containers}
@@ -882,9 +972,35 @@ class BrowserActions:
         group: RepoGroup,
         row: dict[str, Any],
     ) -> dict[str, Any]:
+        """A mount's facts and what may be done about it.
+
+        Copies the named facts only: a host path the state service might send
+        by mistake stops here. Only a configured kind gets an action.
+        """
         kind = row["kind"]
         policy = self.ctx.deps.action_policy.policy
-        result = dict(row)
+        result: dict[str, Any] = {
+            "kind": kind,
+            "category": row.get("category", "optional"),
+            "description": row.get("description", ""),
+            "path": row.get("path", ""),
+            "attached": row.get("attached"),
+            "mode": row.get("mode"),
+        }
+        if result["category"] == "permanent" or kind not in group.optional_mounts:
+            fixed = (
+                "This mount is part of the container and cannot be changed here"
+                if result["category"] == "permanent"
+                else "This kind is no longer in the repository's configuration,"
+                " so it cannot be mounted or unmounted here"
+            )
+            return {
+                **result,
+                "mount": None,
+                "mount_reason": fixed,
+                "unmount": None,
+                "unmount_reason": fixed,
+            }
         # Publish both directions independently of attachment. The normal run
         # allowlist still checks each ID against the current snapshot and policy.
         for verb, argv in (
@@ -905,7 +1021,10 @@ class BrowserActions:
                 self.items[item_id] = key
                 action = {
                     "id": item_id,
-                    "label": f"{verb.capitalize()} {kind}",
+                    # Mounting an attached kind sets a new duration.
+                    "label": f"Extend {kind}"
+                    if verb == "mount" and row.get("attached")
+                    else f"{verb.capitalize()} {kind}",
                     "section": "",
                     "danger": False,
                 }
@@ -966,7 +1085,12 @@ class BrowserActions:
         run state `updates` iterates belongs to the event loop: it is changed
         there, before the dispatch, so a question the run asks at once is
         already routed as this connection's own.
+
+        Every run comes through here, so this is where retained state is refused
+        whatever path led to it; each path also asks before it resolves
+        anything, or its reason would be about a target it could not find.
         """
+        self.ctx.hub.require_current()
         _on_loop(
             self._track,
             ids,
@@ -983,6 +1107,7 @@ class BrowserActions:
 
     def run_egress(self, message: RunMenuItem) -> ActionStarted | ActionRejected:
         try:
+            self.ctx.hub.require_current()
             name, entry = self.egress_choices[message.item_id]
             group = next(
                 (g for g in self.view_groups() if any(c.name == name for c in g.containers)), None
@@ -1033,16 +1158,24 @@ class BrowserActions:
         policy or the snapshot stays in `run`."""
         if message.item_id in self.egress_choices or self.menu_item(message.item_id) is not None:
             return None
+        try:
+            # Retained state cannot say what an item that its menus dropped was.
+            self.ctx.hub.require_current()
+        except StaleStateError as exc:
+            return self.refused(message.request_id, exc)
         return self.refused(message.request_id, ValueError("Unknown or stale menu item"))
 
     def run(self, message: RunMenuItem) -> ActionStarted | ActionRejected | None:
         if message.item_id in self.egress_choices:
             return self.run_egress(message)
         try:
+            self.ctx.hub.require_current()
             choice = self.menu_item(message.item_id)
             if choice is None:
                 raise ValueError("Unknown or stale menu item")
             (kind, name, verb), context = choice
+            if kind == "container" and verb.startswith(QUICK_PREFIX):
+                return self._run_quick(message, name, verb)
             if kind == "container":
                 permitted, refusals = self.container_leaves(context, only=name)
                 leaves = permitted.get(name, [])
@@ -1240,6 +1373,7 @@ class BrowserActions:
         channel, shown by the originating tab (ADR 0003).
         """
         try:
+            self.ctx.hub.require_current()
             sources = list(dict.fromkeys(message.sources))
             if not any(plan.verb == "merge" for plan in self.bulk_plans(sources)):
                 raise ValueError("Selection unavailable or merge no longer allowed")
@@ -1265,6 +1399,7 @@ class BrowserActions:
 
     def run_bulk(self, message: RunBulkAction) -> ActionStarted | ActionRejected:
         try:
+            self.ctx.hub.require_current()
             plan = next(
                 (plan for plan in self.bulk_plans(message.targets) if plan.verb == message.verb),
                 None,

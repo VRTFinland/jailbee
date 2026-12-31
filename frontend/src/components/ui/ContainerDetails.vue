@@ -9,6 +9,8 @@ import {agentStatus, exactAge} from "./status"
 import {tokenRates} from "./tokenRate"
 import {computed} from "vue"
 import {looseLabel, mountLabel} from "./exceptions"
+import {unknownConflicts} from "./card/cardFormat"
+import {MORE_SESSIONS, SESSIONS_UNKNOWN} from "./card/cardSessions"
 const props = defineProps<{details: ContainerDetailsView; fields?: string[] | null; part?: 'attention' | 'details'}>()
 const attention = computed(() => (shows('inbox') && (props.details.card.inbox_unread ?? 0) > 0) || (shows('warnings') && !!props.details.card.warnings?.length) || (shows('network') && props.details.card.network === 'loose'))
 /** Each section is addressable (`data-section`, and an id per container), so a
@@ -17,6 +19,7 @@ function sectionId(section: string) { return `container-${props.details.name}-${
 function shows(name: string) { return props.fields == null || props.fields.includes(name) }
 function age(seconds: number | null) { return seconds === null ? 'unknown age' : seconds < 60 ? `${Math.floor(seconds)}s` : seconds < 3600 ? `${Math.floor(seconds / 60)}m` : `${Math.floor(seconds / 3600)}h` }
 const mib = (value: number | null) => value === null ? null : value / 1048576
+const conflicts = computed(() => shows('warnings') ? unknownConflicts(props.details.card) : null)
 const rates = computed(() => tokenRates(props.details.history))
 </script>
 <template>
@@ -24,8 +27,9 @@ const rates = computed(() => tokenRates(props.details.history))
         <template v-if="part !== 'attention'">
         <section v-if="shows('agent') || shows('context')" :id="sectionId('sessions')" data-section="sessions">
             <h4>Agent sessions</h4>
-            <p v-if="!details.card.sessions.length">No live sessions</p>
-            <ul v-else><li v-for="(session, i) in details.card.sessions" :key="session.session_id ?? i">
+            <p v-if="details.card.sessions_known === false">{{ details.card.sessions.length ? MORE_SESSIONS : SESSIONS_UNKNOWN }}</p>
+            <p v-else-if="!details.card.sessions.length">No live sessions</p>
+            <ul v-if="details.card.sessions.length"><li v-for="(session, i) in details.card.sessions" :key="session.session_id ?? i">
                 <strong>{{ session.agent }}</strong> · {{ agentStatus(session.state)?.label ?? session.state }} · {{ age(session.activity_age_seconds) }}
                 <p v-if="session.cache_state" class="cache" :data-cache="session.cache_state"><span v-if="session.cache_state !== 'warm'" aria-hidden="true">{{ session.cache_state === 'cooling' ? '⧗' : '❆' }}</span> prompt cache {{ session.cache_state }}<template v-if="session.cache_age_seconds != null">, last model call {{ exactAge(session.cache_age_seconds) }} ago</template><template v-if="session.model"> · {{ session.model }}</template></p>
                 <p v-if="shows('agent')">{{ session.latest_task ?? 'Latest task unavailable' }}</p>
@@ -43,8 +47,9 @@ const rates = computed(() => tokenRates(props.details.history))
         <section v-if="shows('tokens') && details.card.fresh_tokens != null" :id="sectionId('tokens')" data-section="tokens">
             <p :aria-label="`Fresh tokens ${details.card.fresh_tokens}, cache-read tokens ${details.card.cache_read_tokens ?? 'unknown'}`">Tokens: {{ compactNumber(details.card.fresh_tokens) }} fresh · {{ details.card.cache_read_tokens == null ? 'unknown' : compactNumber(details.card.cache_read_tokens) }} cache read</p>
         </section>
-        <section v-if="shows('git') || shows('pr')" :id="sectionId('git')" data-section="git">
+        <section v-if="shows('git') || shows('pr') || conflicts" :id="sectionId('git')" data-section="git">
             <p v-if="shows('git')">Git: ahead {{ details.card.git.ahead ?? 'unknown' }}, behind {{ details.card.git.behind ?? 'unknown' }}</p>
+            <p v-if="conflicts">{{ conflicts }}</p>
             <template v-if="shows('pr')">
                 <p v-if="details.card.pr">PR <PrBadge :pr="details.card.pr" /> · {{ details.card.pr.state ?? 'unknown state' }}</p>
                 <p v-else>No pull request</p>
@@ -54,7 +59,7 @@ const rates = computed(() => tokenRates(props.details.history))
             <h4>Exceptions</h4>
             <div :id="sectionId('mounts')" data-section="mounts">
                 <p v-if="!details.card.exceptions.mounts.length">Mounts: none</p>
-                <template v-else><p>Mounts:</p><ul><li v-for="mount in details.card.exceptions.mounts" :key="mount.kind" :data-level="mount.level"><span class="mount-letter">{{ mount.letter }}</span> {{ mountLabel(mount) }}</li></ul></template>
+                <template v-else><p>Mounts:</p><ul><li v-for="mount in details.card.exceptions.mounts" :key="mount.kind" :data-level="mount.level"><span class="mount-letter">{{ mount.letter }}</span> {{ mountLabel(mount, details.card.exceptions) }}</li></ul></template>
             </div>
             <p v-if="!details.card.exceptions.egress.length">Extra egress: none</p>
             <div v-else data-egress><p>Extra egress:</p><ul><li v-for="entry in details.card.exceptions.egress" :key="entry">{{ entry }}</li></ul></div>

@@ -378,9 +378,11 @@ class ViewPrefs(SQLModel, table=True):
     __tablename__ = "view_prefs"
 
     frontend: str = Field(primary_key=True)
+    # Retired with card customization (#287): unread, kept for a downgrade.
     card_fields: str | None = None
     popup_fields: str | None = None
     seen_card_fields: str | None = None
+    # Retired like card_fields.
     card_sync: str | None = None
     display_modes: str | None = None
     columns: str | None = None

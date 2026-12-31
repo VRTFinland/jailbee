@@ -14,6 +14,7 @@ import Button from './ui/Button.vue'
 import Field from './ui/Field.vue'
 import ListRow from './ui/ListRow.vue'
 import Select from './ui/Select.vue'
+import StaleNotice from './ui/StaleNotice.vue'
 import Switch from './ui/Switch.vue'
 
 const props = defineProps<{name: string}>()
@@ -67,7 +68,7 @@ function load(): void {
 }
 
 function edit(changed: GrantEdit, label: string, fields: string[] = []): void {
-    if (!dashboard || pending.value) return
+    if (!dashboard || busy.value) return
     failure.value = null
     const token = ++editToken
     pending.value = {label, entry: null, slow: false}
@@ -109,7 +110,8 @@ watch([() => props.name, () => dashboard?.state.connected, () => dashboard?.stat
     () => dashboard?.state.view?.seq, () => row.value?.orchestrator, () => row.value?.child_count], load, {immediate: true})
 onBeforeUnmount(() => cancel())
 
-const busy = computed(() => pending.value !== null)
+/** Nothing may be changed: a change is running, or the state is not current. */
+const busy = computed(() => pending.value !== null || !!dashboard?.mutationsBlocked)
 const grant = computed(() => editor.value?.grant ?? null)
 const publish = computed(() => grant.value?.publish ?? null)
 
@@ -183,7 +185,7 @@ function typed(field: string): void { dirty[field] = true }
 </script>
 
 <template>
-    <section class="orchestration" :aria-busy="busy || loading || undefined" :aria-label="`Orchestration for ${containerName(dashboard?.state.view, name)}`">
+    <section class="orchestration" :aria-busy="pending !== null || loading || undefined" :aria-label="`Orchestration for ${containerName(dashboard?.state.view, name)}`">
         <p v-if="loading" role="status">Loading orchestration…</p>
         <p v-else-if="error" role="alert">{{ error }}</p>
         <template v-else-if="editor">
@@ -305,6 +307,7 @@ function typed(field: string): void { dirty[field] = true }
                 </div>
             </template>
         </template>
+        <StaleNotice v-if="dashboard?.staleReason" role="status" :reason="dashboard.staleReason" />
     </section>
 </template>
 

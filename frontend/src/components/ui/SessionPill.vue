@@ -8,7 +8,7 @@
 // prompt cache (`cache`) draws its own marker there: ⧗ amber, ❆ dim blue.
 import {computed} from "vue"
 import type {CacheState} from "../../protocol"
-import {sessionLabel} from "./pillFit"
+import {sessionLabel} from "./sessionLabel"
 import {agentStatus, compactAge, sessionGlyph} from "./status"
 
 const props = defineProps<{
@@ -24,7 +24,6 @@ const props = defineProps<{
     cache?: CacheState | null
     /** Seconds since the last real model call, for the tooltip. */
     cacheAge?: number | null
-    dense?: boolean
 }>()
 const CACHE_MARKERS = {cooling: "⧗", cold: "❆"} as const
 const cacheMarker = computed(() => props.cache === "cooling" || props.cache === "cold" ? CACHE_MARKERS[props.cache] : null)
@@ -37,9 +36,8 @@ const label = computed(() => sessionLabel({agent: props.agent, state: props.stat
 <template>
     <span class="session-pill ui-pill" role="img" :aria-label="label" :title="label" :data-state="status.status"
         :data-recent="recentIdle && status.status === 'idle' || undefined"
-        ><span class="session-pill-glyph" aria-hidden="true">{{ sessionGlyph(status.status) }}</span
-        ><span v-if="dense && agent" class="session-pill-agent">{{ agent }}</span
-        ><span v-else-if="ageText && !dense" class="session-pill-age">{{ ageText }}</span
+        ><span class="session-pill-glyph ui-session-mark" :data-state="status.status" :data-recent="recentIdle && status.status === 'idle' || undefined" aria-hidden="true">{{ sessionGlyph(status.status) }}</span
+        ><span v-if="ageText" class="session-pill-age">{{ ageText }}</span
         ><span v-if="$slots.marker" class="session-pill-marker"><slot name="marker" /></span
         ><span v-else-if="cacheMarker" class="session-pill-marker" :data-cache="cache" aria-hidden="true">{{ cacheMarker }}</span></span>
 </template>
@@ -60,12 +58,6 @@ const label = computed(() => sessionLabel({agent: props.agent, state: props.stat
 .session-pill-marker[data-cache="cooling"] { color: var(--md-cache-cooling); }
 .session-pill-marker[data-cache="cold"] { color: var(--md-cache-cold); }
 .session-pill[data-state="waiting"] { border-color: var(--md-agent-waiting); }
-.session-pill[data-state="waiting"] .session-pill-glyph { color: var(--md-agent-waiting); }
-.session-pill[data-state="busy"] .session-pill-glyph { color: var(--md-agent-busy); }
-.session-pill[data-state="shell"] .session-pill-glyph { color: var(--md-agent-shell); }
-.session-pill[data-state="idle"] .session-pill-glyph { color: var(--md-agent-idle); }
 .session-pill[data-state="idle"][data-recent] { color: var(--md-on-surface); }
-.session-pill[data-state="idle"][data-recent] .session-pill-glyph { color: var(--md-on-surface); }
 .session-pill[data-state="error"] { border-color: var(--md-agent-error); }
-.session-pill[data-state="error"] .session-pill-glyph { color: var(--md-agent-error); }
 </style>

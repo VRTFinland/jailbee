@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from jailbee.dashboard.model import RepoGroup
     from jailbee.incus import Incus
+    from jailbee.lifecycle import ContainerInfo
 
 
 def check_view_policy(policy: Any, view: str, *, transport: Any = "web") -> None:
@@ -31,6 +32,44 @@ def check_view_policy(policy: Any, view: str, *, transport: Any = "web") -> None
         transport=transport,
         excluded_prefixes=frozenset(),
     )
+
+
+def mount_rows(
+    info: ContainerInfo, configured: Sequence[tuple[str, str, str]]
+) -> list[dict[str, Any]]:
+    """Every mount of ``info``, attached or offered: ``configured`` is the repo
+    config's ``(kind, description, container path)``.
+
+    ``attached`` is None while the container's devices are unread. ``mode`` is the
+    device's own (None: not attached, or unreadable). No host path is included.
+    """
+    kinds = {kind for kind, _, _ in configured}
+    rows: list[dict[str, Any]] = [
+        {
+            "kind": kind,
+            "category": "optional" if kind in kinds else "unconfigured",
+            "description": description,
+            "path": path,
+            "attached": kind in info.optional_mounts if info.mounts_known else None,
+            "mode": info.mount_modes.get(kind),
+        }
+        for kind, description, path in [
+            *configured,
+            *((kind, "", "") for kind in info.optional_mounts if kind not in kinds),
+        ]
+    ]
+    rows.extend(
+        {
+            "kind": mount.path,
+            "category": "permanent",
+            "description": mount.label,
+            "path": mount.path,
+            "attached": True,
+            "mode": mount.mode,
+        }
+        for mount in info.permanent_mounts or ()
+    )
+    return rows
 
 
 def outbox_rows(

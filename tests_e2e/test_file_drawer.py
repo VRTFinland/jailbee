@@ -14,7 +14,7 @@ from jailbee.agent_status import AgentSummary
 from tests.artifact_cli import publish_artifact
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.browser_errors import BrowserErrors
-from tests_e2e.flows import log_in_with_pin
+from tests_e2e.flows import log_in_with_pin, wait_for_animations
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -176,6 +176,7 @@ document.querySelector('#run').disabled = false;
     page.get_by_role("link", name="Artifact", exact=True).click()
     expect(drawer.get_by_role("button", name="Preview")).to_have_attribute("aria-pressed", "true")
     frame = drawer.frame_locator('iframe[title="HTML preview: demo.html"]:not([inert])')
+    wait_for_animations(drawer)
     frame.get_by_role("button", name="Run").click()
     expect(frame.locator("#result")).to_have_text("blocked,blocked,blocked,blocked")
     assert attempts == []
@@ -230,6 +231,7 @@ def test_multifile_artifact_runs_deferred_script_with_styles_images_and_font(
     background = status.evaluate("el => getComputedStyle(el).backgroundImage")
     assert background.startswith('url("data:image/svg+xml;base64,')
     expect(frame.get_by_role("img", name="Demo icon")).to_have_js_property("naturalWidth", 13)
+    wait_for_animations(page.get_by_role("dialog"))
     frame.get_by_role("button", name="Run").click()
     expect(status).to_have_text("loaded")
 

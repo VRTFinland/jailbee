@@ -13,13 +13,14 @@ import ChildCountPill from './ChildCountPill.vue'
 import InboxBadge from './InboxBadge.vue'
 import ExceptionLinks from './ExceptionLinks.vue'
 import {agentStatus, containerStatus, sortSessions} from './status'
-import {sessionLabel} from './pillFit'
+import {sessionLabel} from './sessionLabel'
+import {MORE_SESSIONS, SESSIONS_UNKNOWN} from './card/cardSessions'
 
 function dotLabel(session: ContainerCardData['sessions'][number]) {
     const usage = session.context
     const amount = !usage ? 'unknown' : usage.context_percent !== null ? `${usage.context_percent}%` : `${contextSize(usage.context_tokens)} tokens`
     const urgency = usage && usage.context_urgency !== 'normal' ? ` ${usage.context_label}` : ''
-    return [sessionLabel(session), session.model ?? 'Model unknown', `Context ${amount}${urgency}`, `Cache ${session.cache_state ?? 'unknown'}`, session.latest_task].filter(Boolean).join(' · ')
+    return [sessionLabel(session), session.model ?? 'Model unknown', `Context ${amount}${urgency}`, `Cache ${session.cache_state ?? 'unknown'}`, session.latest_task, unread.value && MORE_SESSIONS].filter(Boolean).join(' · ')
 }
 function dotRoute(session: ContainerCardData['sessions'][number]) {
     return props.prefix && session.session_id ? {name: 'session', params: {prefix: props.prefix, agent: session.agent, sessionId: session.session_id}} : null
@@ -48,6 +49,7 @@ const hasSection = computed(() => section.value && !exceptionKind.value && (
 const card = computed(() => props.row.card)
 const context = computed(() => props.column === 'context' ? card.value?.context : null)
 const contextFill = computed(() => context.value?.context_percent ?? null)
+const unread = computed(() => card.value?.sessions_known === false)
 const sessions = computed(() => sortSessions(card.value?.sessions ?? []))
 const state = computed(() => containerStatus(props.row))
 const busy = computed(() => props.row.create_phase ? `Creating · ${props.row.create_phase}` : props.busyLabel)
@@ -63,7 +65,7 @@ const fill = computed(() => {
     return percent == null ? null : `${Math.min(100, Math.max(0, percent))}%`
 })
 const diff = computed(() => props.text.match(/(\+\d+)\s+(-\d+)/))
-const mergeIssue = computed(() => !['', '—', '-', 'clean', 'ok', '✓'].includes(props.text.trim().toLowerCase()))
+const mergeIssue = computed(() => !['', '—', '-', '?', 'clean', 'ok', '✓'].includes(props.text.trim().toLowerCase()))
 const outbox = computed(() => props.text.trim().match(/^✉?\s*([1-9]\d*)$/)?.[1])
 </script>
 
@@ -97,7 +99,7 @@ const outbox = computed(() => props.text.trim().match(/^✉?\s*([1-9]\d*)$/)?.[1
                 <span class="session-dot" :data-activity="agentStatus(session.state)?.status" :data-cold="session.cache_state === 'cold' || undefined" aria-hidden="true" />
             </component>
         </span>
-        <router-link v-else :to="{name: 'container', params: {name: row.name}}" @click.stop>{{ text || '—' }}</router-link>
+        <router-link v-else :to="{name: 'container', params: {name: row.name}}" :aria-label="unread ? SESSIONS_UNKNOWN : undefined" :title="unread ? SESSIONS_UNKNOWN : undefined" @click.stop>{{ unread ? '?' : text || '—' }}</router-link>
     </template>
     <template v-else-if="column === 'state'">
         <Spinner v-if="busy" :label="busy" :title="busy" />
@@ -106,7 +108,9 @@ const outbox = computed(() => props.text.trim().match(/^✉?\s*([1-9]\d*)$/)?.[1
     <span v-else-if="column === 'doing'" class="process" :title="text">{{ text }}</span>
     <template v-else-if="column === 'conflict'">
         <span v-if="mergeIssue" class="conflict" data-merge-warning role="img" :aria-label="text" :title="text"><Icon name="warning" size="small" /></span>
+        <span v-else-if="text.trim() === '?'" class="muted" role="img" aria-label="Merge conflicts unknown" title="Merge conflicts unknown">?</span>
     </template>
+    <span v-else-if="column === 'context' && unread" class="muted" role="img" aria-label="Context unknown" title="Context unknown">?</span>
     <PrBadge v-else-if="column === 'pr' && card?.pr" :pr="card.pr" />
     <template v-else-if="column === 'outbox' && outbox"><button v-if="shortcuts" type="button" class="badge shortcut ui-focus-ring" :aria-label="`${outbox} pending outbox ${outbox === '1' ? 'action' : 'actions'}`" @click.stop="emit('shortcut', 'outbox')"><Icon name="mail" size="small" />{{ outbox }}</button><span v-else class="badge" role="img" :aria-label="`${outbox} pending outbox ${outbox === '1' ? 'action' : 'actions'}`"><Icon name="mail" size="small" />{{ outbox }}</span></template>
     <SyncBadge v-else-if="column === 'sync' && card" :git="card.git" />

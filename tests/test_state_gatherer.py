@@ -445,7 +445,7 @@ def test_a_failed_gather_is_reported_and_retried_on_the_cadence(mocker):
     g = _gatherer(mocker, gather, clock)
 
     result = g.tick(active=True, refresh=False, roots=[])
-    assert result == GatherError("incus is down")
+    assert result == GatherError("incus is down", 1)
     assert g.tick(active=True, refresh=False, roots=[]) is None  # not a hot loop
     clock.t = 3.0
     assert isinstance(g.tick(active=True, refresh=False, roots=[]), GatherError)

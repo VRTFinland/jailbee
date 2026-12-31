@@ -28,6 +28,7 @@ from jailbee.state_service.protocol import (
 from tests.load_env import scaled
 from tests.web_fakes import START, container, repo_group, snapshot, snapshot_of, wait_until
 from tests_e2e.flows import (
+    card_body,
     choose_row_action,
     log_in_with_pin,
     long_press_card,
@@ -1014,7 +1015,8 @@ def test_card_selection_runs_one_bulk_batch_through_real_socket(
     expect(page.get_by_role("button", name="Actions for one", exact=True)).to_be_visible()
     long_press_card(page, "alpha-one")
     # While selecting, a plain click on the card's link marks rather than navigates.
-    page.locator('[data-container="alpha-two"] .list-row-link').click()
+    second = page.locator('[data-container="alpha-two"]')
+    second.click(position=card_body(second))
     bar = page.get_by_role("toolbar", name="Selected containers")
     expect(bar.get_by_role("status")).to_have_attribute("aria-label", "2 selected")
     assert bar.evaluate("el => el.scrollWidth <= el.clientWidth")
@@ -1312,7 +1314,8 @@ def test_phone_selection_more_keeps_destroy_last_and_controls_on_one_line(
     expect(page.get_by_role("button", name="Actions for one", exact=True)).to_be_visible()
     long_press_card(page, "alpha-one")
     # While selecting, a plain click on the card's link marks rather than navigates.
-    page.locator('[data-container="alpha-two"] .list-row-link').click()
+    second = page.locator('[data-container="alpha-two"]')
+    second.click(position=card_body(second))
     bar = page.get_by_role("toolbar", name="Selected containers")
     expect(bar.get_by_role("button", name="More", exact=True)).to_be_visible()
     expect(bar.get_by_role("button", name="Restart", exact=True)).to_be_visible()

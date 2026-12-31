@@ -76,7 +76,8 @@ describe("FrontPage scoped to a repository", () => {
         expect(wrapper.find('[data-container="alpha-task-a"] [data-role-icon]').exists()).toBe(false)
         dashboard.state.view = {...view, repos: [view.repos[1]]}
         await flushPromises()
-        expect(wrapper.get('[data-container="alpha-task-a"] [data-role-icon]').attributes("aria-label")).toBe("Child of orch")
+        expect(wrapper.find('[data-container="alpha-task-a"] [data-role-icon]').exists()).toBe(true)
+        expect(wrapper.get('[data-container="alpha-task-a"] [data-card-name]').attributes("aria-description")).toContain("Child of orch")
         wrapper.unmount()
     })
 

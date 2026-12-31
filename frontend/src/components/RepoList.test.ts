@@ -20,7 +20,7 @@ import {CONTEXT_SAMPLES} from './ui/context-samples'
 
 const view: FrontPageView = {
     seq: 1,
-    gathered_at: "2026-11-21T12:00:00Z",
+    gathered_at: "2026-11-21T12:00:00Z", stale: false, stale_reason: null,
     columns: [
         {name: "name", header: "NAME"},
         {name: "state", header: "ST"},
@@ -333,8 +333,8 @@ describe("RepoList", () => {
         const info = view.repos[0].containers[0]
         const base = {sessions: [], cpu: {percent: null, limit_cores: null, load_level: 'ok' as const},
             memory: {used_bytes: null, limit_bytes: null, load_level: 'ok' as const}, git: {ahead: null, behind: null}}
-        const snapshot = (warnings: NonNullable<NonNullable<typeof info.card>['warnings']>) => ({...view,
-            repos: [{prefix: 'alpha', containers: [{...info, card: {...base, warnings}}]}],
+        const snapshot = (warnings: NonNullable<NonNullable<typeof info.card>['warnings']>, conflicts_known = true) => ({...view,
+            repos: [{prefix: 'alpha', containers: [{...info, card: {...base, warnings, conflicts_known}}]}],
         })
         const wrapper = mount(RepoList, {props: {layout: 'list', view: snapshot([])},
             global: {plugins: [createAppRouter(createMemoryHistory())]}})
@@ -346,9 +346,14 @@ describe("RepoList", () => {
         const warning = getByRole(name().element, 'img', {name: /Merge conflict.*Creation failed/})
         expect(warning.getAttribute('title')).toBe('Merge conflict · Creation failed')
         expect(name().get('a').element.nextElementSibling).toBe(warning.closest('[title]'))
+        expect(warning.hasAttribute('data-unknown')).toBe(false)
+        await wrapper.setProps({view: snapshot([], false)})
+        expect(getByRole(name().element, 'img', {name: 'Merge conflicts unknown'}).hasAttribute('data-unknown')).toBe(true)
+        await wrapper.setProps({view: snapshot([{kind: 'failed_job', label: 'Creation failed'}], false)})
+        expect(getByRole(name().element, 'img', {name: 'Creation failed · Merge conflicts unknown'}).hasAttribute('data-unknown')).toBe(false)
     })
 
-    it.each(['list', 'cards'] as const)('shows a closable compact card only in the table context menu (%s)', async layout => {
+    it.each(['list', 'cards'] as const)('shows a closable full card only in the table context menu (%s)', async layout => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send: vi.fn()}))
         dashboard.state.actionMenus['alpha-1'] = [{id: 'start', label: 'Start', section: '', danger: false}]
         const wrapper = mount(RepoList, {attachTo: document.body, props: {layout, view},
@@ -356,7 +361,7 @@ describe("RepoList", () => {
         await wrapper.get('[data-container="alpha-1"]').trigger('contextmenu', {button: 2, clientX: 120, clientY: 160})
         await flushPromises()
         const menu = getByRole(document.body, 'menu', {name: 'Actions for alpha-1'})
-        const card = menu.querySelector('.compact[data-container="alpha-1"]')
+        const card = menu.querySelector('.ui-menu-summary-card[data-container="alpha-1"]')
         if (layout === 'cards') { expect(card).toBeNull(); return }
         expect(card).not.toBeNull()
         expect(card!.compareDocumentPosition(getByRole(menu, 'menuitem', {name: 'Start'})) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -365,7 +370,7 @@ describe("RepoList", () => {
         expect(queryByRole(document.body, 'menu', {name: 'Actions for alpha-1'})).toBeNull()
         await wrapper.get('tr[data-container="alpha-1"] button[aria-label="Actions for alpha-1"]').trigger('keydown', {key: 'Enter'})
         await flushPromises()
-        expect(getByRole(document.body, 'menu', {name: 'Actions for alpha-1'}).querySelector('.compact[data-container="alpha-1"]')).toBeTruthy()
+        expect(getByRole(document.body, 'menu', {name: 'Actions for alpha-1'}).querySelector('.ui-menu-summary-card[data-container="alpha-1"]')).toBeTruthy()
     })
 
     it('links each populated section cell and leaves plain cells to the cursor', async () => {
@@ -647,7 +652,7 @@ describe("RepoList", () => {
         const group = wrapper.get('[data-family]')
         expect(group.text()).toContain('2 children')
         expect(group.findAll('[data-container]').map(row => row.attributes('data-container'))).toEqual(['parent', 'child', 'sibling'])
-        expect(wrapper.get('[data-container="orphan"] [data-role-icon]').attributes('aria-label')).toBe('Child of parent')
+        expect(wrapper.get('[data-container="orphan"] [data-card-name]').attributes('aria-description')).toContain('Child of parent')
         expect(wrapper.get('[data-container="child"]').find('[data-role-icon]').exists()).toBe(false)
         expect(wrapper.text()).not.toMatch(/[└⑂]/)
     })
@@ -681,9 +686,9 @@ describe("RepoList", () => {
         await wrapper.setProps({view: {...view, repos: [{prefix: 'alpha', containers: [{...first, agent: 'error:quota', card}]}]}})
         expect(wrapper.get('h2').text()).toContain('1 waiting')
         expect(wrapper.get('h2').text()).not.toContain('error')
-        // The pills keep the core's urgency order, an API error first.
-        expect(wrapper.findAll('.session-pill').map(pill => pill.attributes('data-state'))).toEqual(['error', 'waiting'])
-        expect(wrapper.findComponent({name: 'ListRow'}).props('attention')).toBeFalsy()
+        // The marks keep the core's urgency order, an API error first.
+        expect(wrapper.findAll('[data-agent-pill] [data-state]').map(pill => pill.attributes('data-state'))).toEqual(['error', 'waiting'])
+        expect(wrapper.get('li.row').classes()).not.toContain('attention')
     })
 
     it("keeps surviving cards in reading order across snapshots and filter changes", async () => {
@@ -794,12 +799,12 @@ describe("RepoList", () => {
         }}
         await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [row]}]}})
         const card = wrapper.get('[data-container="alpha-1"]')
-        expect(card.text()).toContain("125%")
-        expect(card.text()).toContain("1 GiB")
+        expect(card.text()).toContain("1.25/2")
+        expect(card.get('[data-resource-action="memory"]').text()).toBe("1G")
         expect(card.text()).toContain("↑3")
         expect(card.text()).toContain("↓2")
-        expect(card.findAll('.session-pill').length).toBe(2)
-        expect(card.get("a").attributes("href")).toBe("/containers/alpha-1")
+        expect(card.findAll('[data-agent-pill] [data-state]').length).toBe(2)
+        expect(card.get("[data-card-name]").attributes("href")).toBe("/containers/alpha-1")
         expect(card.find("dl").exists()).toBe(false)
     })
 
@@ -816,13 +821,13 @@ describe("RepoList", () => {
         expect(row.get("a").attributes("href")).toBe("/containers/alpha-1")
     })
 
-    it("shows the container state only when it is not Running", async () => {
+    it("shows the container's state", async () => {
         const wrapper = mountList()
         for (const state of ["Running", "Frozen"]) {
             await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [
                 {...view.repos[0].containers[0], state, phase: null, agent: null},
             ]}]}})
-            expect(wrapper.find(".status-chip").exists()).toBe(state !== "Running")
+            expect(wrapper.get("li.row .status-chip").attributes("data-status")).toBe(state.toLowerCase())
         }
         expect(wrapper.get('.status-chip[data-status="frozen"]').attributes('aria-label')).toBe("frozen")
     })
@@ -902,15 +907,14 @@ describe("RepoList", () => {
         expect(wrapper.get('[data-family] [data-container="alpha-b"]').text()).not.toMatch(/[└├⑂]/)
     })
 
-    it("explains recent-idle membership with a bright idle pill beside a more urgent one", async () => {
+    it("explains recent-idle membership with a bright idle mark beside a more urgent one", async () => {
         const wrapper = mountList()
         const base = view.repos[0].containers[0]
         const sessions = [{agent: "claude", state: "idle", activity_age_seconds: 300, recent_idle: true}, {agent: "claude", state: "waiting", activity_age_seconds: 60}]
         const fresh = {...base, agent: "waiting", agent_recent_idle: "5m", card: {sessions, cpu: {percent: null, limit_cores: null, load_level: "ok" as const}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok" as const}, git: {ahead: null, behind: null}}}
         await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [fresh]}]}})
-        const pills = wrapper.findAll(".session-pill")
-        expect(pills.map(p => [p.attributes("data-state"), p.attributes("data-recent") ?? null])).toEqual([["waiting", null], ["idle", "true"]])
-        expect(pills[1]!.text()).toBe("○5m")
+        const marks = wrapper.findAll("[data-agent-pill] [data-state]")
+        expect(marks.map(p => [p.attributes("data-state"), p.attributes("data-recent") ?? null])).toEqual([["waiting", null], ["idle", "true"]])
     })
 
     it("visibly nests children and shows orchestration facts without colour", async () => {
@@ -932,7 +936,7 @@ describe("RepoList", () => {
         await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [orphan]}]}})
         const row = wrapper.get("li.row")
         expect(row.classes()).not.toContain("nested")
-        expect(row.get("[data-role-icon]").attributes("aria-label")).toBe("Child of missing-parent")
+        expect(row.get("[data-card-name]").attributes("aria-description")).toContain("Child of missing-parent")
     })
 
     it("finds a listed orchestrator in another repository, including a repo-only view", async () => {
@@ -945,7 +949,7 @@ describe("RepoList", () => {
         await wrapper.setProps({view: {...view, repos: [view.repos[0], beta]}})
         expect(wrapper.find('[data-container="beta-task"] [data-role-icon]').exists()).toBe(false)
         await wrapper.setProps({view: {...view, repos: [beta]}})
-        expect(wrapper.get('[data-container="beta-task"] [data-role-icon]').attributes("aria-label")).toBe("Child of 1")
+        expect(wrapper.get('[data-container="beta-task"] [data-card-name]').attributes("aria-description")).toContain("Child of 1\n")
         await wrapper.setProps({view: {...view, repos: [beta]}, listedContainers: [parent.name, child.name]})
         expect(wrapper.find('[data-container="beta-task"] [data-role-icon]').exists()).toBe(false)
     })
@@ -956,9 +960,9 @@ describe("RepoList", () => {
             orchestrator: null, orchestrator_short_name: "hidden orchestrator", state: "working", runner: null,
         }}
         await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [child]}]}})
-        const marker = wrapper.get("[data-role-icon]")
-        expect(marker.attributes("aria-label")).toBe("Child of hidden orchestrator")
-        expect(marker.find("a").exists()).toBe(false)
+        expect(wrapper.find("[data-role-icon]").exists()).toBe(true)
+        expect(wrapper.get("[data-card-name]").attributes("aria-description")).toContain("Child of hidden orchestrator")
+        expect(wrapper.findAll("a").filter(link => link.text().includes("hidden orchestrator"))).toEqual([])
     })
 
     it("groups containers under a heading per repository", () => {
@@ -1049,7 +1053,7 @@ describe("RepoList", () => {
         expect(getByRole(document.body, 'menu', {name: 'Actions for alpha-1'})).toBeTruthy()
     })
 
-    it('reaches the summary card by keyboard without a duplicate action trigger', async () => {
+    it('reaches the summary card by keyboard, which keeps its own menu', async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send: vi.fn()}))
         dashboard.state.actionMenus['alpha-1'] = [{id: 'start', label: 'Start', section: '', danger: false}]
         const wrapper = mount(RepoList, {attachTo: document.body, props: {layout: 'list', view},
@@ -1057,8 +1061,8 @@ describe("RepoList", () => {
         await wrapper.get('tr[data-container="alpha-1"]').trigger('contextmenu', {button: 2, clientX: 120, clientY: 160})
         await flushPromises()
         const menu = getByRole(document.body, 'menu', {name: 'Actions for alpha-1'})
-        const card = menu.querySelector('.compact[data-container="alpha-1"]')!
-        expect(queryByRole(card as HTMLElement, 'button', {name: 'Actions for alpha-1'})).toBeNull()
+        const card = menu.querySelector('.ui-menu-summary-card[data-container="alpha-1"]')!
+        expect(getByRole(card as HTMLElement, 'button', {name: 'Actions for alpha-1'})).toBeTruthy()
         const action = getByRole(menu, 'menuitem', {name: 'Start'})
         action.focus()
         await userEvent.setup().keyboard('{ArrowDown}')

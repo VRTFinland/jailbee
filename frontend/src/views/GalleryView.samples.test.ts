@@ -1,15 +1,18 @@
-import {afterEach, describe, expect, inject, it, vi} from "vitest"
-import {enableAutoUnmount, flushPromises, mount} from "@vue/test-utils"
+import {afterAll, describe, expect, inject, it, vi} from "vitest"
+import {flushPromises, mount, type VueWrapper} from "@vue/test-utils"
 import {DASHBOARD, Dashboard} from "../dashboard"
 import {createMemoryHistory} from "vue-router"
 import {createAppRouter} from "../router"
 import GalleryView from "./GalleryView.vue"
 
-enableAutoUnmount(afterEach)
-
 function mountGallery() {
     return mount(GalleryView, {global: {plugins: [createAppRouter(createMemoryHistory())]}})
 }
+
+// The tests that only read the gallery share one, or the worker runs out of memory.
+let shared: VueWrapper | undefined
+const gallery = () => shared ??= mountGallery()
+afterAll(() => shared?.unmount())
 
 // These examples mount the same full gallery as the inventory tests. Run them
 // in a separate Vitest file so a fresh jsdom worker bounds per-file heap usage.
@@ -68,7 +71,7 @@ describe("GalleryView samples", {timeout: inject("galleryTimeout")}, () => {
     })
 
     it("shows ready, busy and failed send controls under every theme and profile", () => {
-        const wrapper = mountGallery()
+        const wrapper = gallery()
         for (const panel of wrapper.findAll('section[data-palette][aria-label]')) {
             expect(panel.get('button[aria-label="Send answers sample"]').attributes('disabled')).toBeUndefined()
             expect(panel.get('button[aria-label="Sending answers sample: Sending…"]').attributes('aria-busy')).toBe('true')
@@ -83,7 +86,7 @@ describe("GalleryView samples", {timeout: inject("galleryTimeout")}, () => {
     })
 
     it("shows unknown-window context readings and shell timeline marks in every panel", () => {
-        const wrapper = mountGallery()
+        const wrapper = gallery()
         for (const panel of wrapper.findAll('section[data-palette][aria-label]')) {
             const warning = panel.get('[aria-label^="Context 160k, Warn:"]')
             const optimize = panel.get('.context-meter[aria-label^="Context 320k, Optimize:"]')
@@ -96,11 +99,11 @@ describe("GalleryView samples", {timeout: inject("galleryTimeout")}, () => {
         }
     })
 
-    it("shows compact child orchestration state and runner in every panel", () => {
-        const wrapper = mountGallery()
+    it("shows a child's orchestration state and runner on its menu row in every panel", () => {
+        const wrapper = gallery()
         for (const panel of wrapper.findAll('section[data-palette][aria-label]')) {
             const group = panel.findAll('.group').find(group => group.get('.group-title').text() === 'Container cards')!
-            expect(group.get('li.compact').text()).toContain('State: working · Runner: codex/opus')
+            expect(group.get('.container-menu-row').text()).toContain('State: working · Runner: codex/opus')
         }
     })
 

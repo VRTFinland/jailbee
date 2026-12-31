@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from starlette.concurrency import run_in_threadpool
 
+from jailbee.dashboard.commands import refusal_reason
 from jailbee.web import assets, card_settings
 from jailbee.web.actions import BrowserActions
 from jailbee.web.agent_sessions import (
@@ -94,7 +95,7 @@ from jailbee.web.protocol import (
     encode,
 )
 from jailbee.web.state import Subscriber
-from jailbee.web.view import _card, front_page_view
+from jailbee.web.view import CardScope, container_card, front_page_view
 from jailbee.web.ws_drafts import ConnectionDrafts
 from jailbee.web.ws_follow import ConnectionFollows, SessionRef
 
@@ -302,7 +303,8 @@ async def _push(
     last_status: str | None = None
     last_notifications: UserNotifications | None = None
     last_snapshot: object = None
-    last_view_revision = -1
+    last_stale: str | None = None
+    last_view_revision = last_sessions_revision = -1
     while True:
         periodic_refresh = False
         try:
@@ -323,6 +325,10 @@ async def _push(
             actions.last_questions = None
         await follows.refresh_states()
         ctx.menus.snapshot_changed()
+        # Before the status: a page that is stale because the service is in trouble
+        # never overtakes the message that says so. And before the snapshot: one that
+        # arrives in between is only called stale too long, never current too early.
+        stale_reason = ctx.hub.stale_reason()
         status = ctx.hub.status()
         if status != last_status:
             last_status = status
@@ -363,10 +369,13 @@ async def _push(
         # and enqueue a duplicate of the previous gathered page.
         if snapshot is not None and (
             snapshot is not last_snapshot
+            or stale_reason != last_stale
             or periodic_refresh
             or last_view_revision != ctx.view_settings_revision
+            or last_sessions_revision != ctx.latest_sessions.revision
         ):
             last_snapshot = snapshot
+            last_stale = stale_reason
             from jailbee.dashboard.columns import seed_view_state
 
             if ctx.view_state is None:
@@ -377,18 +386,33 @@ async def _push(
                         )
             view_state = ctx.view_state
             last_view_revision = ctx.view_settings_revision
+            last_sessions_revision = ctx.latest_sessions.revision
             page = FrontPage(
                 view=front_page_view(
                     snapshot,
                     ctx.scope,
                     ctx.deps.clock(),
                     view_state,
+                    ended=ctx.ended_sessions(snapshot),
                     session_options=lambda group, row: row_session_options(ctx, group, row),
+                    stale_reason=stale_reason,
+                    job_log_readable=_job_log_readable(ctx),
                 )
             )
             if page != last_view:
                 last_view = page
                 await outbox.send(page)
+
+
+def _job_log_readable(ctx: WebContext) -> bool:
+    """Whether the policy in force lets this server's viewers open a job log."""
+    refusal = refusal_reason(
+        ["job", "log", "any"],
+        ctx.deps.action_policy.policy,
+        transport="web",
+        excluded_prefixes=ctx.scope.excluded,
+    )
+    return refusal is None
 
 
 async def _host_history(ctx: WebContext, request: HostHistoryRequest, outbox: _Outbox) -> None:
@@ -439,13 +463,12 @@ async def _details(ctx: WebContext, request: ContainerDetailsRequest, outbox: _O
     from jailbee.state_service import StateServiceUnavailable
 
     snapshot = ctx.hub.latest()
-    visible = snapshot and any(
+    if snapshot is None or not any(
         c.name == request.name
         for g in snapshot.groups
         if ctx.scope.allows(g.prefix)
         for c in g.containers
-    )
-    if not visible:
+    ):
         await outbox.send(
             ContainerDetailsError(request_id=request.request_id, message="Container not found")
         )
@@ -477,7 +500,16 @@ async def _details(ctx: WebContext, request: ContainerDetailsRequest, outbox: _O
             request_id=request.request_id,
             details=ContainerDetailsView(
                 name=info.name,
-                card=_card(info, reply.snapshot, ctx.deps.clock()),
+                card=container_card(
+                    info,
+                    reply.snapshot,
+                    ctx.deps.clock(),
+                    # The reply's snapshot has no groups. The one that showed the
+                    # container stands in when the source closed meanwhile.
+                    CardScope.of(
+                        ctx.hub.latest() or snapshot, ctx.scope, ctx.latest_sessions.found
+                    ),
+                ),
                 history=[
                     HistorySample(
                         at=s.at,
@@ -971,32 +1003,16 @@ async def _receive(
         async with ctx.card_settings_lock:
             try:
                 if isinstance(message, SetCardSettings):
-                    card = card_settings.normalize(message.card)
                     popup = card_settings.normalize(message.popup)
-                    await run_in_threadpool(
-                        card_settings.save,
-                        ctx.deps.engine,
-                        card,
-                        popup,
-                        message.sync,
-                    )
-                card, popup = await run_in_threadpool(card_settings.load, ctx.deps.engine)
-                sync = await run_in_threadpool(card_settings.load_sync, ctx.deps.engine)
+                    await run_in_threadpool(card_settings.save, ctx.deps.engine, popup)
+                popup = await run_in_threadpool(card_settings.load, ctx.deps.engine)
                 result = CardSettings(
                     request_id=message.request_id if isinstance(message, SetCardSettings) else None,
                     fields=[
-                        {
-                            "name": n,
-                            "label": label,
-                            "card_default": card_default,
-                            "popup_default": popup_default,
-                            "card_available": n != "metadata",
-                        }
-                        for n, label, card_default, popup_default in (card_settings.FIELDS)
+                        {"name": name, "label": label, "popup_default": default}
+                        for name, label, default in card_settings.FIELDS
                     ],
-                    card=card,
                     popup=popup,
-                    sync=sync,
                 )
                 if isinstance(message, SetCardSettings):
                     for listener, check in tuple(ctx.card_listeners.items()):
@@ -1007,7 +1023,7 @@ async def _receive(
             except ValueError as exc:
                 await outbox.send(CardSettingsError(message=str(exc)))
             except Exception:
-                await outbox.send(CardSettingsError(message="Card settings unavailable"))
+                await outbox.send(CardSettingsError(message="Panel settings unavailable"))
 
     try:
         with contextlib.suppress(WebSocketDisconnect):

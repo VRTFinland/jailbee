@@ -161,7 +161,7 @@ describe("OrchestrationPanel", () => {
         vi.useFakeTimers()
         try {
             const {wrapper, answer, edits, deliver, views} = await mountPanel()
-            const page = (seq: number) => ({type: "front_page" as const, v: PROTOCOL_VERSION, view: {seq, gathered_at: "", columns: [], repos: []}})
+            const page = (seq: number) => ({type: "front_page" as const, v: PROTOCOL_VERSION, view: {seq, gathered_at: "", stale: false, stale_reason: null, columns: [], repos: []}})
             await deliver(page(1))
             await answer(GRANTED)
             await switchFor(wrapper, "Allow stop").trigger("click")

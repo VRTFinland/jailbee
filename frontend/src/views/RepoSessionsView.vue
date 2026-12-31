@@ -9,6 +9,7 @@ import Button from "../components/ui/Button.vue"
 import Switch from "../components/ui/Switch.vue"
 import StatusChip from "../components/ui/StatusChip.vue"
 import {sessionStatus} from "../components/ui/status"
+import {useDashboard} from "../dashboard"
 import {useSessionList} from "../composables/useSessionList"
 import {usePager} from "../composables/usePager"
 import type {SessionList, SessionSummary} from "../protocol"
@@ -26,6 +27,8 @@ const crumbs = computed(() => [
 ])
 const sessions = ref<SessionSummary[] | null>(null)
 const filteredSessions = computed(() => sessions.value?.filter(s => !liveOnly.value || s.live) ?? [])
+const dashboard = useDashboard()
+const unread = computed(() => dashboard?.state.view?.repos.find(repo => repo.prefix === prefix.value)?.containers.some(row => row.card?.sessions_known === false))
 const error = ref<string | null>(null)
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {dateStyle: "medium", timeStyle: "short"})
@@ -76,7 +79,7 @@ watch(prefix, async (selected, _previous, onCleanup) => {
             <p v-if="error" class="notice ui-notice">{{ error }}</p>
             <p v-else-if="sessions === null" class="muted">Loading…</p>
             <div v-else-if="liveOnly && filteredSessions.length === 0">
-                <p class="muted">No live sessions.</p>
+                <p class="muted">{{ unread ? 'Live sessions unknown: some agents could not be read.' : 'No live sessions.' }}</p>
                 <Button variant="tonal" @click="liveOnly = false">Show all sessions</Button>
             </div>
             <p v-else-if="sessions.length === 0" class="muted">No sessions.</p>

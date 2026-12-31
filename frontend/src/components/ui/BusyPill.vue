@@ -4,7 +4,7 @@ defineProps<{label: string; compact?: boolean}>()
 </script>
 
 <template>
-    <span class="busy-pill" :class="{compact}" role="status" :title="compact ? label : undefined"><Spinner v-if="!compact" />{{ label }}</span>
+    <span class="busy-pill" :class="{compact}" role="status"><Spinner v-if="!compact" />{{ label }}</span>
 </template>
 
 <style scoped>

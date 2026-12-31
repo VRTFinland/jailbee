@@ -33,7 +33,7 @@ describe("front page snapshots", () => {
         expect(row("main")).toBeDefined()
 
         await server.deliver(snapshotOf([repoGroup("work", container("work-main", "work", {state: "Stopped"}), container("work-next", "work"))], {seq: 2}))
-        expect(row("main")!.get('[role="img"][aria-label="stopped"]').attributes('data-status')).toBe('stopped')
+        expect(row("main")!.get('[data-status]').attributes('data-status')).toBe('stopped')
         expect(row("next")).toBeDefined()
 
         await server.deliver(snapshotOf([repoGroup("work", container("work-next", "work"))], {seq: 3}))

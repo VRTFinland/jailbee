@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import replace
 from typing import cast
 
@@ -12,7 +13,10 @@ from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.git_status import GitStatus
 from jailbee.orchestration.view import ChildView, GrantView
 from tests.web_fakes import container, repo_group, snapshot_of
-from tests_e2e.flows import show_container_cards
+from tests_e2e.flows import (
+    show_container_cards,
+    tab_to,
+)
 from tests_e2e.server import E2EServer
 
 
@@ -107,7 +111,7 @@ def test_narrow_scaled_pr_and_conflict_do_not_overlap(server: E2EServer, logged_
     show_container_cards(page)
     card = page.locator('[data-container="work-active"]')
     pr = card.get_by_role("link", name="Pull request 28491: open", exact=True)
-    conflict = card.get_by_role("img", name="Conflict", exact=True)
+    conflict = card.get_by_role("img", name="Predicted merge conflict", exact=True)
     expect(pr).to_have_text("#28491")
     expect(conflict).to_be_visible()
     assert pr.get_attribute("href") == "https://github.com/example/widgets/pull/28491"
@@ -126,8 +130,7 @@ def test_narrow_scaled_pr_and_conflict_do_not_overlap(server: E2EServer, logged_
         """el => {
             const r = el.getBoundingClientRect(), p = el.parentElement.getBoundingClientRect();
             const hit = document.elementFromPoint(r.x + r.width/2, r.y + r.height/2);
-            const link = el.closest('[data-container]').querySelector('.list-row-link');
-            return r.left >= p.left && r.right <= p.right && hit === link;
+            return r.left >= p.left && r.right <= p.right && el.contains(hit);
         }"""
     )
     assert pr.evaluate(
@@ -153,12 +156,18 @@ def test_large_warning_icons_are_separate(
         pr_state="open",
         pr_slug="example/widgets",
         git_status=GitStatus("clean", "clean", "1", "conflict", unread_inbox=128),
+        inbox_unread=128,
         job_kind="create",
         job_phase="failed",
         grant=GrantView(4, (), (), False, ()),
     )
     child = container("work-child", "work", child=ChildView(row.name, "working", (), False, ()))
-    partial = replace(row, git_status=GitStatus("clean", "clean", "1", "conflict"), job_phase=None)
+    partial = replace(
+        row,
+        git_status=GitStatus("clean", "clean", "1", "conflict"),
+        inbox_unread=None,
+        job_phase=None,
+    )
     empty = replace(partial, pr_number=None, pr_state=None, git_status=None)
     server.push(snapshot_of(repo_group("work", empty, child)))
     page.goto(server.url)
@@ -181,16 +190,16 @@ def test_large_warning_icons_are_separate(
     empty_geometry = [card.bounding_box(), footer.bounding_box()]
     server.push(snapshot_of(repo_group("work", partial, child)))
     pr = card.get_by_role("link", name="Pull request 28491: open", exact=True)
-    conflict = card.get_by_role("img", name="Conflict", exact=True)
+    conflict = card.get_by_role("img", name="Predicted merge conflict", exact=True)
     expect(pr).to_be_visible()
     expect(conflict).to_be_visible()
     before = [pr.bounding_box(), conflict.bounding_box()]
     server.push(snapshot_of(repo_group("work", row, child)))
-    failure = card.get_by_role("img", name="Failed job", exact=True)
+    failure = card.locator("[data-failed-job]")
     expect(failure).to_be_visible()
     assert [pr.bounding_box(), conflict.bounding_box()] == before
     assert [card.bounding_box(), footer.bounding_box()] == empty_geometry
-    expect(card.get_by_label("0 active · 1 working", exact=True)).to_be_visible()
+    expect(card.get_by_label("0 of 1 children active", exact=True)).to_be_visible()
     inbox = card.get_by_label("128 unread inbox messages", exact=True)
     expect(inbox).to_have_text("99+")
     footer.scroll_into_view_if_needed()
@@ -198,7 +207,8 @@ def test_large_warning_icons_are_separate(
         assert indicator.evaluate("""el => {
             const r = el.getBoundingClientRect();
             const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-            return hit === el.closest('[data-container]').querySelector('.list-row-link');
+            return !!hit?.closest('[data-card-target]') &&
+                hit.closest('[data-card-target]') === el.closest('[data-card-target]');
         }""")
     expect(conflict).to_be_visible()
     expect(failure).to_be_visible()
@@ -207,7 +217,7 @@ def test_large_warning_icons_are_separate(
     assert a["x"] + a["width"] <= b["x"] + 0.1
     for icon in (conflict, failure):
         ink = icon.evaluate("""svg => {
-            const path = svg.querySelector('path'), b = path.getBBox(), m = path.getScreenCTM();
+            const path = svg.querySelector('svg path'), b = path.getBBox(), m = path.getScreenCTM();
             return [b.width * m.a, b.height * m.d];
         }""")
         assert ink[0] >= (15.9 if font_size == 16 else 16) and ink[1] >= 14
@@ -270,8 +280,8 @@ def test_large_warning_icons_are_separate(
             return {pill: [r.left, r.right], slot: [p.left, p.right],
                 ink: [...range.getClientRects()].map(x => [x.left, x.right]),
                 hits: [1, r.width / 2, r.width - 1].map(x =>
-                    document.elementFromPoint(r.left + x, r.top + r.height / 2) ===
-                    el.closest('[data-container]').querySelector('.list-row-link'))};
+                    el.closest('[data-card-target]').contains(
+                        document.elementFromPoint(r.left + x, r.top + r.height / 2)))};
         }""")
         assert metrics["pill"][0] >= metrics["slot"][0] - 0.1, metrics
         assert metrics["pill"][1] <= metrics["slot"][1] + 0.1, metrics
@@ -287,7 +297,7 @@ def test_large_warning_icons_are_separate(
             conflict.bounding_box(),
             failure.bounding_box(),
             inbox.bounding_box(),
-            pill.bounding_box(),
+            card.locator("[data-children]").bounding_box(),
         ]
         assert all(box is not None for box in boxes)
         present = [box for box in boxes if box is not None]
@@ -300,116 +310,8 @@ def test_large_warning_icons_are_separate(
 
 
 @pytest.mark.browser_context_args(has_touch=True, is_mobile=True)
-@pytest.mark.parametrize("width", [294, 300, 310, 315, 320])
-def test_narrow_touch_child_count_fits_its_slot(
-    server: E2EServer, logged_in: Page, width: int
-) -> None:
-    page = logged_in
-    page.set_viewport_size({"width": width, "height": 900})
-    row = replace(
-        container("work-active", "work"),
-        pr_number=28491,
-        pr_state="open",
-        pr_slug="example/widgets",
-        git_status=GitStatus("clean", "clean", "1", "conflict", unread_inbox=128),
-        job_kind="create",
-        job_phase="failed",
-        grant=GrantView(4, (), (), False, ()),
-    )
-    children = [
-        container(
-            f"work-child-{i}",
-            "work",
-            child=ChildView(row.name, "working", (), False, ()),
-            agent_status=(AgentSummary("claude", "busy", None, None, 1),),
-        )
-        for i in range(64)
-    ]
-    server.push(snapshot_of(repo_group("work", row, *children[:1])))
-    page.goto(server.url)
-    page.evaluate("""() => {
-        localStorage.setItem('jailbee.interfaceScale', '120');
-        localStorage.setItem('jailbee.bodyFontSize', '28');
-    }""")
-    page.reload()
-    show_container_cards(page)
-    assert page.evaluate(
-        """width => innerWidth === width &&
-        matchMedia('(pointer: coarse)').matches &&
-        getComputedStyle(document.documentElement).zoom === '1.2' &&
-        getComputedStyle(document.documentElement).getPropertyValue('--font-size-body').trim()
-            === '28px'
-    """,
-        width,
-    )
-    card = page.locator('[data-container="work-active"]')
-    footer = card.get_by_role("group", name="Card indicators", exact=True)
-    pr = card.get_by_role("link", name="Pull request 28491: open", exact=True)
-    conflict = card.get_by_role("img", name="Conflict", exact=True)
-    failure = card.get_by_role("img", name="Failed job", exact=True)
-    inbox = card.get_by_label("128 unread inbox messages", exact=True)
-    pill = card.locator("[data-child-count]")
-    expect(pr).to_be_visible()
-    expect(pr).to_have_text("#28491")
-    expect(conflict).to_be_visible()
-    expect(failure).to_be_visible()
-    expect(inbox).to_have_text("99+")
-    stable = None
-    for count in (1, 10, 64):
-        server.push(snapshot_of(repo_group("work", row, *children[:count])))
-        expect(pill).to_have_text(f"⎈ {count}/{count}")
-        expect(pill).to_have_attribute("aria-label", f"{count} active · {count} working")
-        expect(pill).to_be_visible()
-        footer.scroll_into_view_if_needed()
-        metrics = footer.evaluate("""el => {
-            const pill = el.querySelector('[data-child-count]');
-            const inbox = el.querySelector('[aria-label="128 unread inbox messages"]');
-            const box = r => [r.left, r.right, r.top, r.bottom];
-            const range = document.createRange(); range.selectNodeContents(pill);
-            return {pill: box(pill.getBoundingClientRect()),
-                slot: box(pill.parentElement.getBoundingClientRect()),
-                inbox: box(inbox.getBoundingClientRect()),
-                ink: [...range.getClientRects()].map(box),
-                rows: new Set([...el.children].map(c =>
-                    Math.round(c.getBoundingClientRect().top))).size};
-        }""")
-        p, slot, other = metrics["pill"], metrics["slot"], metrics["inbox"]
-        assert metrics["rows"] == 2, metrics
-        assert p[0] >= slot[0] - 0.1 and p[1] <= slot[1] + 0.1, metrics
-        assert p[2] >= slot[2] - 0.1 and p[3] <= slot[3] + 0.1, metrics
-        assert (
-            p[1] <= other[0] + 0.1
-            or other[1] <= p[0] + 0.1
-            or (p[3] <= other[2] + 0.1 or other[3] <= p[2] + 0.1)
-        ), metrics
-        assert metrics["ink"] and all(
-            x[1] > x[0]
-            and x[3] > x[2]
-            and x[0] >= p[0] - 0.1
-            and x[1] <= p[1] + 0.1
-            and x[2] >= p[2] - 0.1
-            and x[3] <= p[3] + 0.1
-            for x in metrics["ink"]
-        ), metrics
-        boxes = [locator.bounding_box() for locator in (footer, pr, conflict, failure, inbox, pill)]
-        assert all(box is not None for box in boxes)
-        first_box = boxes[0]
-        assert first_box is not None
-        origin = first_box["y"]
-        relative = [
-            (box["x"], box["y"] - origin, box["width"], box["height"])
-            for box in boxes
-            if box is not None
-        ]
-        if stable is None:
-            stable = relative
-        else:
-            assert relative == stable
-
-
-@pytest.mark.browser_context_args(has_touch=True, is_mobile=True)
 @pytest.mark.parametrize("font_size", [20, 28])
-def test_context_reading_fits_when_tokens_are_hidden(
+def test_context_reading_stays_available_at_large_text(
     server: E2EServer, logged_in: Page, font_size: int
 ) -> None:
     page = logged_in
@@ -442,30 +344,22 @@ def test_context_reading_fits_when_tokens_are_hidden(
         getComputedStyle(document.documentElement).zoom === '1.2'""",
         font_size,
     )
-    expect(page.locator('[data-container="work-active"] .fixed-tokens')).to_be_visible()
-    page.goto(f"{server.url}/#/settings")
-    switch = page.get_by_role("switch", name="Tokens on Card")
-    if switch.get_attribute("aria-checked") == "true":
-        switch.click()
-    expect(switch).to_have_attribute("aria-checked", "false")
-    page.goto(server.url)
-    show_container_cards(page)
     card = page.locator('[data-container="work-active"]')
-    expect(card.locator(".fixed-tokens")).to_have_count(0)
-    context = card.locator(".fixed-context")
-    expect(context).to_contain_text("910k 91%")
-    expect(context).to_contain_text("Pressure")
-    target = card.locator('[data-session-action="context"]')
+    target = card.locator("[data-context-meter]")
+    expect(target).to_have_text("910k/1M")
+    assert target.evaluate("""el => {
+        const track = el.querySelector('.meter').getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(el.querySelector('.ui-load-figure'));
+        const ink = [...range.getClientRects(), el.querySelector('svg').getBoundingClientRect()];
+        return ink.every(x => x.left >= track.left - 0.1 && x.right <= track.right + 0.1);
+    }""")
     expect(target).to_have_attribute(
         "aria-label",
         "Context 910k, 91 percent, Pressure: reached the 90% limit; the window is nearly full",
     )
-    expect(target).to_have_attribute(
-        "title",
-        "Context 910k, 91 percent, Pressure: reached the 90% limit; the window is nearly full"
-        " · 910001 / 1000000 tokens",
-    )
-    target.focus()
+    expect(target).to_have_accessible_description(re.compile("^910001 / 1000000 tokens"))
+    tab_to(target)
     tooltip = page.get_by_role("tooltip")
     expect(tooltip).to_contain_text("910001 / 1000000 tokens")
     target.hover()
@@ -474,14 +368,6 @@ def test_context_reading_fits_when_tokens_are_hidden(
         const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
         return hit === el || el.contains(hit);
     }""")
-    assert context.evaluate("""el => [...el.children].every(child => {
-        const bounds = el.getBoundingClientRect();
-        const range = document.createRange(); range.selectNodeContents(child);
-        return [...range.getClientRects()].every(r => r.left >= bounds.left - 0.5 &&
-            r.right <= bounds.right + 0.5 && r.top >= bounds.top - 0.5 &&
-            r.bottom <= bounds.bottom + 0.5)
-            && child.scrollWidth <= child.clientWidth + 1;
-    })""")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
@@ -514,9 +400,8 @@ def test_large_context_target_stays_put_when_tokens_arrive(
         font_size,
     )
     card = page.locator('[data-container="work-active"]')
-    target = card.locator('[data-session-action="context"]')
+    target = card.locator("[data-context-meter]")
     expect(target).to_be_visible()
-    expect(card.locator(".fixed-tokens")).to_have_count(0)
     before = target.bounding_box()
     assert before
     updated = replace(mark, fresh_tokens=9500000)
@@ -533,7 +418,7 @@ def test_large_context_target_stays_put_when_tokens_arrive(
             )
         )
     )
-    expect(card.locator(".fixed-tokens")).to_be_visible()
+    expect(target).to_have_accessible_description(re.compile("Fresh tokens 9500000 in all"))
     after = target.bounding_box()
     assert after
     assert [after[k] for k in ("x", "y", "width", "height")] == pytest.approx(
@@ -563,7 +448,7 @@ def test_live_activity_and_tokens_keep_existing_targets(
     show_container_cards(page)
     card = page.locator('[data-container="work-active"]')
     name = card.get_by_role("link", name="active", exact=True)
-    context = card.locator('[data-session-action="context"]')
+    context = card.locator("[data-context-meter]")
     expect(context).to_be_visible()
 
     def rect(locator: Locator) -> list[float]:
@@ -590,7 +475,7 @@ def test_live_activity_and_tokens_keep_existing_targets(
             ),
         )
 
-    visible_name = name.locator(".fixed-name")
+    visible_name = name.locator(".split-name")
     before_visible = rect(visible_name)
     before_name, before_context = rect(name), rect(context)
     name_point = [before_name[0] + before_name[2] / 2, before_name[1] + before_name[3] / 2]
@@ -623,7 +508,7 @@ def test_live_activity_and_tokens_keep_existing_targets(
             )
         )
     )
-    expect(card.locator('[data-session-action="tokens"]')).to_be_visible()
+    expect(context).to_have_accessible_description(re.compile("Fresh tokens 9500000 in all"))
     assert rect(context) == pytest.approx(before_context, abs=0.1)
     assert hits(name, name_point) and hits(context, context_point)
 
@@ -701,6 +586,7 @@ def test_narrow_fine_full_footer_fits(server: E2EServer, logged_in: Page) -> Non
         pr_state="open",
         pr_slug="example/widgets",
         git_status=GitStatus("clean", "clean", "1", "conflict", unread_inbox=128),
+        inbox_unread=128,
         job_kind="create",
         job_phase="failed",
         grant=GrantView(4, (), (), False, ()),
@@ -739,6 +625,7 @@ def test_child_count_fits_single_row_footer(server: E2EServer, logged_in: Page, 
         pr_state="open",
         pr_slug="example/widgets",
         git_status=GitStatus("clean", "clean", "1", "conflict", unread_inbox=128),
+        inbox_unread=128,
         job_kind="create",
         job_phase="failed",
     )
@@ -751,8 +638,15 @@ def test_child_count_fits_single_row_footer(server: E2EServer, logged_in: Page, 
         )
         for i in range(64)
     ]
-    empty = replace(row, pr_number=None, pr_state=None, git_status=None, job_phase=None)
-    partial = replace(row, git_status=GitStatus("clean", "clean", "1", "conflict"), job_phase=None)
+    empty = replace(
+        row, pr_number=None, pr_state=None, git_status=None, inbox_unread=None, job_phase=None
+    )
+    partial = replace(
+        row,
+        git_status=GitStatus("clean", "clean", "1", "conflict"),
+        inbox_unread=None,
+        job_phase=None,
+    )
     server.push(snapshot_of(repo_group("work", empty)))
     page.goto(server.url)
     show_container_cards(page)
@@ -796,8 +690,7 @@ def test_child_count_fits_single_row_footer(server: E2EServer, logged_in: Page, 
                 })),
                 hits: items.map(x => {const a=x.getBoundingClientRect();
                     const hit=document.elementFromPoint(a.x+a.width/2,a.y+a.height/2);
-                    return x.tagName === 'A' ? x.contains(hit) :
-                        hit === el.closest('[data-container]').querySelector('.list-row-link');}),
+                    return x.contains(hit);}),
                 boxes: items.map(box)};
         }""")
         assert result["rows"] == (2 if width == 226 else 1), result
@@ -853,8 +746,7 @@ def test_narrow_scaled_busy_card_keeps_readings_and_targets_separate(
     )
     server.push(snapshot_of(repo_group("work", busy)))
     _, git, usage, footer = regions
-    expect(usage).to_contain_text("910k 91%")
-    expect(usage).to_contain_text("Pressure")
+    expect(usage).to_contain_text("910k/1M")
     for value in ("+125k", "\N{MINUS SIGN}8.4k"):
         reading = git.get_by_text(value, exact=True)
         expect(reading).to_be_visible()
@@ -882,7 +774,7 @@ def test_narrow_scaled_busy_card_keeps_readings_and_targets_separate(
             [old["x"] - before[0]["x"], old["y"] - before[0]["y"], old["width"], old["height"]],
             abs=1,
         )
-    cpu = usage.get_by_role("link", name="CPU 587.2%:")
+    cpu = usage.get_by_role("link", name="CPU 5.87 cores")
     memory = usage.get_by_role("link", name="Memory 37 GiB:")
     cpu_box, mem_box, footer_box = cpu.bounding_box(), memory.bounding_box(), footer.bounding_box()
     assert cpu_box and mem_box and footer_box

@@ -43,6 +43,8 @@ const props = defineProps<{
     pulse?: boolean
     /** Show only the icon, retaining the wording as its accessible name. */
     iconOnly?: boolean
+    /** The icon alone in the status's colour, for a cell that names it and takes its presses. */
+    bare?: boolean
     /** A state pill: words only (the default slot, or the status words) on a
      * neutral, fully rounded surface, for a row whose icon is drawn beside it. */
     plain?: boolean
@@ -51,7 +53,7 @@ const props = defineProps<{
     action?: boolean
 }>()
 const known = computed(() => Object.hasOwn(STATUSES, props.status) ? STATUSES[props.status as StatusName] : null)
-const iconOnly = computed(() => props.iconOnly && !props.plain)
+const iconOnly = computed(() => (props.iconOnly || props.bare) && !props.plain)
 const text = computed(() => props.label ?? known.value?.text ?? props.status)
 const open = ref(false)
 const position = ref({top: 0, left: 0})
@@ -82,8 +84,8 @@ onBeforeUnmount(() => { clearTimeout(timer); clearTimeout(swallowTimer) })
 </script>
 
 <template>
-    <component :is="action ? 'button' : 'span'" :type="action ? 'button' : undefined" class="status-chip" :class="{'ui-focus-ring': action}" :data-action="action || undefined" :data-pulse="pulse || undefined" :data-emphasis="emphasis || undefined" :data-plain="plain || undefined" :data-status="plain ? undefined : known ? status : 'unknown'"
-        :role="iconOnly && !action ? 'img' : undefined" :aria-label="iconOnly ? text : undefined" :title="iconOnly ? text : undefined"
+    <component :is="action ? 'button' : 'span'" :type="action ? 'button' : undefined" class="status-chip" :class="{'ui-focus-ring': action}" :data-action="action || undefined" :data-pulse="pulse || undefined" :data-emphasis="emphasis || undefined" :data-plain="plain || undefined" :data-bare="bare || undefined" :data-status="plain ? undefined : known ? status : 'unknown'"
+        :role="iconOnly && !action ? 'img' : undefined" :aria-label="iconOnly ? text : undefined" :title="iconOnly && !bare ? text : undefined"
         @pointerdown="down" @pointerup="end" @pointercancel="end" @click.capture="click" @pointerleave="open = false" @blur="open = false" @keydown.esc="open = false"
         ><template v-if="!plain && (known || iconOnly)"><Icon class="status-icon-normal" :name="known?.icon ?? 'help'" size="small" /><Icon class="status-icon-eink" :name="known?.eink ?? 'help'" size="small" /></template><span v-if="!iconOnly" class="status-chip-text"><slot>{{ text }}</slot></span><Teleport to="body"><span v-if="open" class="status-tooltip" role="tooltip" aria-hidden="true" :style="{top: `${position.top}px`, left: `${position.left}px`}">{{ text }}</span></Teleport></component>
 </template>
@@ -166,6 +168,14 @@ onBeforeUnmount(() => { clearTimeout(timer); clearTimeout(swallowTimer) })
     background: var(--md-error-container);
     color: var(--md-on-error-container);
 }
+/* Its own cell is the target, with the only hint. */
+.status-chip[data-bare="true"] { min-height: 0; padding: 0; border: 0; background: transparent; pointer-events: none; }
+.status-chip[data-bare="true"][data-status="running"] { color: var(--md-agent-busy); }
+.status-chip[data-bare="true"]:is([data-status="stopped"], [data-status="frozen"]) { color: var(--md-on-surface-variant); }
+.status-chip[data-bare="true"][data-status="booting"] { color: var(--md-phase-booting); }
+.status-chip[data-bare="true"][data-status="autostart"] { color: var(--md-phase-autostart); }
+.status-chip[data-bare="true"][data-status="job"] { color: var(--md-phase-job); }
+.status-chip[data-bare="true"][data-status="failed"] { color: var(--md-phase-failed); }
 /* Last, so it wins over every status colour: the pill is neutral. */
 .status-chip[data-plain="true"] {
     min-height: 0;

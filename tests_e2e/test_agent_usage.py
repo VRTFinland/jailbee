@@ -16,8 +16,10 @@ from tests_e2e.server import E2EServer
 
 
 @pytest.mark.parametrize("touch", [False, True])
-def test_timeline_card_and_details(server: E2EServer, browser: Browser, touch: bool) -> None:
-    save(server.engine, ["agent_timeline", "network", "git"], ["agent_timeline"])
+def test_timeline_is_a_details_field_and_not_on_the_card(
+    server: E2EServer, browser: Browser, touch: bool
+) -> None:
+    save(server.engine, ["agent_timeline"])
     context = browser.new_context(
         has_touch=touch, viewport={"width": 390 if touch else 1280, "height": 844}
     )
@@ -41,35 +43,7 @@ def test_timeline_card_and_details(server: E2EServer, browser: Browser, touch: b
                 "data-agent", state
             )
         card = page.locator('[data-container="work-main"]')
-        band = card.get_by_role(
-            "button",
-            name="Agent timeline: Working, Waiting, Idle. Use arrow keys to inspect. "
-            "Press Enter to show samples.",
-        )
-        expect(band).to_be_visible()
-        assert band.locator("rect").count() == 2
-        box = band.bounding_box()
-        card_box = card.bounding_box()
-        assert box and box["height"] >= 44
-        assert (
-            box
-            and card_box
-            and abs(box["y"] + box["height"] - (card_box["y"] + card_box["height"])) < 3
-        )
-        for metric in (
-            card.locator('[data-slot="attention"]'),
-            card.get_by_role("group", name="Git", exact=True),
-        ):
-            metric_box = metric.bounding_box()
-            assert box and metric_box and metric_box["y"] + metric_box["height"] <= box["y"]
-        band.focus()
-        page.keyboard.press("ArrowRight")
-        expect(card.locator("output")).to_have_count(0)
-        page.keyboard.press("Enter")
-        expect(card.get_by_role("table", name="Agent timeline history")).to_contain_text("Idle")
-        page.keyboard.press("ArrowRight")
-        expect(card.locator("output")).to_contain_text("Waiting")
-        page.keyboard.press("Escape")
+        expect(card.get_by_label(re.compile("^Agent timeline"))).to_have_count(0)
         link = page.get_by_role("link", name="main", exact=True)
         link.tap() if touch else link.click()
         expect(page).to_have_url(f"{server.url}/#/containers/work-main")
@@ -88,16 +62,16 @@ def test_timeline_card_and_details(server: E2EServer, browser: Browser, touch: b
         panel.get_by_text("Agent timeline samples").click()
         expect(panel.get_by_role("table", name="Agent timeline history")).to_contain_text("Waiting")
         page.goto(f"{server.url}/#/")
-        # Strict egress leaves the attention slot empty; its dash still opens the view.
-        network_box = card.locator('[data-slot="attention"]').bounding_box()
-        assert network_box
+        # Nothing fills the footer here; the empty space still acts as the card.
+        footer_box = card.get_by_role("group", name="Card indicators").bounding_box()
+        assert footer_box
         x, y = (
-            network_box["x"] + network_box["width"] / 2,
-            network_box["y"] + network_box["height"] / 2,
+            footer_box["x"] + footer_box["width"] / 2,
+            footer_box["y"] + footer_box["height"] / 2,
         )
         page.touchscreen.tap(x, y) if touch else page.mouse.click(x, y)
-        expect(page).to_have_url(f"{server.url}/#/containers/work-main")
-        expect(page.get_by_role("table", name="Agent timeline history")).not_to_be_visible()
+        expect(page.get_by_role("dialog", name=re.compile("^main · "))).to_be_visible()
+        expect(page.get_by_role("table", name="Agent timeline history")).to_have_count(0)
     finally:
         context.close()
 
@@ -110,7 +84,7 @@ def test_timeline_card_and_details(server: E2EServer, browser: Browser, touch: b
 def test_shell_timeline_matches_card_mark(
     server: E2EServer, browser: Browser, theme: str, profile: str
 ) -> None:
-    save(server.engine, ["agent", "agent_timeline"], ["agent_timeline"])
+    save(server.engine, ["agent_timeline"])
     context = browser.new_context()
     try:
         page = context.new_page()
@@ -149,16 +123,17 @@ def test_shell_timeline_matches_card_mark(
             previous_seq = json.loads(received.value)["view"]["seq"]
             if theme == "eink" or profile == "eink":
                 page.get_by_role("button", name="Refresh", exact=True).click()
-            expect(page.locator('[data-container="work-main"] .session-pill')).to_have_attribute(
-                "data-state", "shell"
-            )
+            expect(
+                page.locator('[data-container="work-main"] [data-agent-pill] [data-state]')
+            ).to_have_attribute("data-state", "shell")
         card = page.locator('[data-container="work-main"]')
-        mark = card.locator('.session-pill[data-state="shell"] .session-pill-glyph')
-        segment = card.locator('rect[data-state="shell"]')
+        mark = card.locator('[data-agent-pill] [data-state="shell"]')
+        mark_color = mark.evaluate("el => getComputedStyle(el).color")
+        page.get_by_role("link", name="main", exact=True).click()
+        page.get_by_role("button", name=re.compile(r"^Details")).click()
+        segment = page.locator('.page rect[data-state="shell"]')
         expect(segment).to_have_count(1)
-        assert segment.evaluate("el => getComputedStyle(el).fill") == mark.evaluate(
-            "el => getComputedStyle(el).color"
-        )
+        assert segment.evaluate("el => getComputedStyle(el).fill") == mark_color
     finally:
         context.close()
 
@@ -216,10 +191,10 @@ def test_unknown_window_context_severity(
 
 
 @pytest.mark.parametrize(
-    "tokens,percent,word,token",
+    "tokens,percent,word,level",
     [
-        (300_000, 30, "Optimize", "--md-indicator-load-mid"),
-        (900_000, 90, "Pressure", "--md-indicator-load-hi"),
+        (300_000, 30, "Optimize", "warn"),
+        (900_000, 90, "Pressure", "crit"),
     ],
 )
 @pytest.mark.parametrize("theme", ["light", "dark", "eink"])
@@ -229,7 +204,7 @@ def test_optimization_and_pressure_look_different_on_a_1m_window(
     tokens: int,
     percent: int,
     word: str,
-    token: str,
+    level: str,
     theme: str,
 ) -> None:
     session = SessionMark("busy", session_id="one", context_tokens=tokens, context_window=1_000_000)
@@ -243,24 +218,19 @@ def test_optimization_and_pressure_look_different_on_a_1m_window(
         page.add_init_script(f"localStorage.setItem('jailbee.theme', '{theme}')")
         log_in_with_pin(page, server.url, server.pin.current)
         show_container_cards(page)
-        metric = page.locator('[data-container="work-main"] .metric.context')
-        expect(metric).to_have_text(re.compile(rf"{tokens // 1000}k {percent}%\s*{word}"))
-        expect(metric.get_by_text(word, exact=True)).to_be_visible()
-        # A narrow card moves the word below the figure as a whole; neither one breaks.
-        lines = metric.evaluate(
-            "el => [...el.childNodes].filter(n => n.textContent.trim()).map(n => {"
-            " const r = document.createRange(); r.selectNodeContents(n);"
-            " return new Set([...r.getClientRects()].map(b => Math.round(b.top))).size })"
-        )
-        assert lines == [1, 1]
-        color, expected = metric.evaluate(
-            "(el, token) => { const probe = document.createElement('span'); "
-            "probe.style.color = `var(${token})`; el.append(probe); "
-            "const colors = [el, probe].map(e => getComputedStyle(e).color); "
-            "probe.remove(); return colors }",
-            token,
-        )
-        assert color == expected
-        assert (color == "rgb(0, 0, 0)") == (theme == "eink")
+        target = page.locator('[data-container="work-main"] [data-context-meter]')
+        expect(target).to_have_text(f"{tokens // 1000}k/1M")
+        expect(target).to_have_accessible_name(re.compile(f"{percent} percent, {word}: "))
+        meter = target.locator(".meter")
+        expect(meter).to_have_attribute("data-level", level)
+        # The level does not rest on the fill's colour: the figure's underline tells it too.
+        line = "dotted" if level == "warn" else "solid"
+        expect(meter.locator(".value")).to_have_css("text-decoration-style", line)
+        expect(meter.locator(".value")).to_have_css("text-decoration-line", "underline")
+        fill = meter.locator(".ui-load-fill")
+        share = fill.evaluate("el => el.offsetWidth / el.parentElement.clientWidth")
+        assert share == pytest.approx(percent / 100, abs=0.02)
+        black = fill.evaluate("el => getComputedStyle(el).backgroundColor") == "rgb(0, 0, 0)"
+        assert black == (theme == "eink")
     finally:
         context.close()

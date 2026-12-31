@@ -87,6 +87,25 @@ describe("ContainerView files", () => {
     })
 })
 
+it('closes what starts a session with the reason while the state is not current', async () => {
+    let handlers!: SocketHandlers
+    const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send() {}} })
+    dashboard.start()
+    handlers.onConnectionChange?.(true)
+    handlers.onMessage({type: 'front_page', v: PROTOCOL_VERSION, view: orchestrationView()})
+    const offered = {effective: 'claude', agents: ['codex'], resumable: ['claude']}
+    const {wrapper} = await mountContainer(serve({...liveList, new_session: offered}, {...historyList, new_session: offered}), dashboard, 'alpha-orch')
+    await wrapper.get('[role="switch"]').trigger('click')
+    await flushPromises()
+    const names = [/^New session(?! with)/, 'New session with another agent', 'Resume Claude session']
+    const buttons = () => names.map(name => getByRole<HTMLButtonElement>(wrapper.element as HTMLElement, 'button', {name}))
+    expect(buttons().map(button => button.disabled)).toEqual([false, false, false])
+    handlers.onConnectionChange?.(false)
+    await flushPromises()
+    expect(buttons().map(button => [button.disabled, button.title])).toEqual(Array(3).fill([true, 'Unavailable: not connected to the server']))
+    wrapper.unmount()
+})
+
 it('shows the container card and live details inline', async () => {
     let handlers!: SocketHandlers
     const sent: import('../protocol').ClientMessage[] = []
@@ -115,7 +134,7 @@ it('shows the container card and live details inline', async () => {
         expect(body().text()).toContain(text)
     }
     const requests = sent.filter(message => message.type === 'container_details').length
-    handlers.onMessage({type: 'card_settings', v: PROTOCOL_VERSION, fields: [], card: null, popup: ['metadata']})
+    handlers.onMessage({type: 'card_settings', v: PROTOCOL_VERSION, fields: [], popup: ['metadata']})
     await flushPromises()
     expect(body().text()).toContain('Ubuntu')
     expect(body().text()).not.toContain('Agent sessions')
@@ -128,7 +147,7 @@ it('shows the container card and live details inline', async () => {
     expect(wrapper.get('[data-section="attention"]').text()).toContain('Conflict')
     expect(disclosure.text()).toContain('unknown exceptions · Uptime 1m · Tokens unknown')
     await disclosure.trigger('click')
-    handlers.onMessage({type: 'card_settings', v: PROTOCOL_VERSION, fields: [], card: null, popup: null})
+    handlers.onMessage({type: 'card_settings', v: PROTOCOL_VERSION, fields: [], popup: null})
     await flushPromises()
     expect(body().text()).toContain('Review migration')
     expect(body().text()).not.toContain('Network: strict')
@@ -186,6 +205,19 @@ describe("ContainerView", () => {
         await wrapper.findAll("button").find(button => button.text() === "Show all sessions")!.trigger("click")
         await flushPromises()
         expect(wrapper.text()).toContain("Claude session")
+        wrapper.unmount()
+    })
+
+    it("does not say that no session is live when the agents could not be read", async () => {
+        updateSettings({liveSessionsOnly: true})
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        const view = orchestrationView()
+        const row = view.repos.flatMap(repo => repo.containers).find(row => row.name === "alpha-orch")!
+        row.card = {...row.card!, sessions: [], sessions_known: false}
+        dashboard.state.view = view
+        const {wrapper} = await mountContainer(serve({...liveList, sessions: []}), dashboard, "alpha-orch")
+        expect(wrapper.text()).not.toContain("No live sessions")
+        expect(wrapper.text()).toContain("Live sessions unknown")
         wrapper.unmount()
     })
 
@@ -389,7 +421,7 @@ describe("ContainerView", () => {
         }
     })
 
-    it("runs each child's own action from its compact card", async () => {
+    it("runs each child's own action from its card", async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         dashboard.state.view = orchestrationView()
         dashboard.state.actionMenus = Object.fromEntries(['alpha-task-a', 'alpha-task-b'].map(name => [name, [{id: `restart-${name}`, label: 'Restart', section: '', danger: false}]]))
@@ -421,8 +453,7 @@ describe("ContainerView", () => {
         expect(cards.map(card => card.attributes('data-container'))).toEqual(['alpha-task-a', 'alpha-task-b'])
         expect(cards[0]!.get('a[aria-label="task-a"]').attributes('href')).toBe('/containers/alpha-task-a')
         expect(cards[0]!.find('button[aria-label="Actions for task-a"]').exists()).toBe(true)
-        expect(cards[0]!.text()).toContain('State: working · Runner: codex/opus')
-        expect(cards[1]!.text()).toContain('State: done')
+        expect(wrapper.findAll('.children .child').map(child => child.get('.child-facts').text())).toEqual(['State: working · Runner: codex/opus', 'State: done'])
         dashboard.state.view = {...orchestrationView(), repos: [{prefix: "alpha", containers: []}]}
         await flushPromises()
         expect(wrapper.findAll(".children a")).toHaveLength(0)
@@ -577,7 +608,7 @@ async function openContainerMenu(wrapper: ReturnType<typeof mount>) {
 async function openCardAction(wrapper: ReturnType<typeof mount>, labels: string[]) {
     const card = wrapper.get<HTMLElement>('[role="dialog"] [data-container="alpha-1"]').element
     const user = userEvent.setup()
-    await user.click(getByRole(card, 'button', {name: 'one'}))
+    await user.click(getByRole(card, 'button', {name: '1'}))
     for (const label of labels) await user.click(getByRole(wrapper.element, 'button', {name: label}))
     await flushPromises()
 }
@@ -622,6 +653,7 @@ it('opens scoped egress rules from the breadcrumb card menu and sends remove/add
     expect(panel.text()).toContain('disconnected')
     expect(panel.text()).not.toContain('extra.example')
     handlers.onConnectionChange?.(true)
+    handlers.onMessage({type: 'front_page', v: PROTOCOL_VERSION, view: {...view, seq: view.seq + 1}})
     await flushPromises()
     const retry = sent.filter(m => m.type === 'get_action_view').at(-1)!
     handlers.onMessage({type: 'action_view', v: PROTOCOL_VERSION, request_id: retry.request_id, error: null, add: null, rows: [
@@ -758,7 +790,7 @@ it("scrolls to a requested details section once after loading and again after na
         expect(scroll).toHaveBeenCalledTimes(1)
         expect(scroll.mock.instances[0]).toBe(wrapper.get('[data-section="mounts"]').element)
         // Refreshes must not pull the reader back to the requested section.
-        dashboard.state.cardSettings = {...dashboard.state.cardSettings!, fields: [], card: null, popup: ['metadata']}
+        dashboard.state.cardSettings = {...dashboard.state.cardSettings!, fields: [], popup: ['metadata']}
         await flushPromises()
         expect(wrapper.findAll('button').find(button => button.text().startsWith('Details'))!.text()).toContain('1 exception · Uptime 1m · Tokens 12k')
         expect(scroll).toHaveBeenCalledTimes(1)
@@ -785,7 +817,7 @@ it('reveals resource history for a delayed activity link without changing popup 
     const sent: import('../protocol').ClientMessage[] = []
     const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send(m) { sent.push(m) }} })
     dashboard.start(); handlers.onConnectionChange?.(true); dashboard.state.view = orchestrationView()
-    dashboard.state.cardSettings = {...dashboard.state.cardSettings!, fields: [], card: null, popup: ['metadata']}
+    dashboard.state.cardSettings = {...dashboard.state.cardSettings!, fields: [], popup: ['metadata']}
     const original = Element.prototype.scrollIntoView
     const scroll = vi.fn()
     Element.prototype.scrollIntoView = scroll

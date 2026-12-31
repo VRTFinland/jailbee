@@ -217,14 +217,16 @@ const modelOutcome = ref<ModelChangeOutcome | null>(null)
 const requestingModel = ref(false)
 const modelDeferred = computed(() => modelOutcome.value?.code === 'model_deferred')
 const modelBlocked = computed(() => requestingModel.value || modelDeferred.value || modelOutcome.value?.code === 'model_awaiting')
-const chatAvailable = computed(() => dashboard?.state.connected !== false && !!transcript.value?.chat?.available && !modelBlocked.value)
-const modelRequestAvailable = computed(() => dashboard?.state.connected !== false && agentId.value === null && agent.value === 'claude' && !requestingModel.value && modelOutcome.value?.code !== 'model_awaiting' && (!!transcript.value?.chat?.available || transcript.value?.chat?.code === 'waiting_at_dialog'))
+/** Why nothing may be sent to the agent the page shows; the draft and its files stay. */
+const sendBlocked = computed(() => dashboard?.mutationsBlocked ?? null)
+const chatAvailable = computed(() => dashboard?.state.connected !== false && sendBlocked.value === null && !!transcript.value?.chat?.available && !modelBlocked.value)
+const modelRequestAvailable = computed(() => dashboard?.state.connected !== false && sendBlocked.value === null && agentId.value === null && agent.value === 'claude' && !requestingModel.value && modelOutcome.value?.code !== 'model_awaiting' && (!!transcript.value?.chat?.available || transcript.value?.chat?.code === 'waiting_at_dialog'))
 function canSendModelControl(text: string) {
     const command = parseModelCommand(text)
     return modelRequestAvailable.value && command !== null && command.kind !== 'invalid'
 }
-const chatReason = computed(() => dashboard?.state.connected === false ? 'Not connected — reconnecting…' : modelBlocked.value ? modelOutcome.value?.message || 'Requesting model change…' : transcript.value?.chat?.message || 'Messaging is unavailable.')
-const chatChecking = computed(() => dashboard?.state.connected === false || transcript.value?.chat?.code === 'checking')
+const chatReason = computed(() => dashboard?.state.connected === false ? 'Not connected — reconnecting…' : sendBlocked.value !== null ? `Not up to date: ${sendBlocked.value}` : modelBlocked.value ? modelOutcome.value?.message || 'Requesting model change…' : transcript.value?.chat?.message || 'Messaging is unavailable.')
+const chatChecking = computed(() => sendBlocked.value !== null || transcript.value?.chat?.code === 'checking')
 const chat = useAgentChat(
     () => chatAvailable.value && agentId.value === null,
     async text => {
@@ -1484,9 +1486,9 @@ watch(
                 <span v-if="followCount" class="follow-count" aria-hidden="true">{{ followCount }}</span>
             </span>
         </TitleBar>
-        <SessionContainerCard :container="sessionContainer" @constrained="cardConstrained = $event" />
+        <SessionContainerCard :container="sessionContainer" :session-title="agentId === null ? title : null" @constrained="cardConstrained = $event" />
         <div class="page">
-            <p v-if="dashboard && !dashboard.state.connected" class="notice ui-notice">Connecting…</p>
+            <p v-if="dashboard && !dashboard.state.connected && !dashboard.staleReason" class="notice ui-notice">Connecting…</p>
             <p v-if="error" class="notice ui-notice">{{ error }}</p>
             <p v-else-if="transcript === null" class="muted">Loading…</p>
             <template v-else>

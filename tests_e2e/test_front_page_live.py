@@ -134,12 +134,12 @@ def test_dark_eink_gallery_indicators_have_accessible_background(
     )
     for selector in (
         '[data-load="ok"]',
-        '[data-load="mid"]',
-        '[data-load="hi"]',
+        '[data-conflict="predicted"] > svg',
         ".git-ahead",
         ".git-behind",
         ".metric.pr",
-        ".exception.loose",
+        ".extra",
+        ".added",
     ):
         indicator = panel.locator(selector).first
         expect(indicator).to_be_visible()
@@ -242,7 +242,7 @@ def test_phone_tap_opens_container_view(server: E2EServer, browser: Browser) -> 
         context.close()
 
 
-def test_card_fields_persist_across_reload_and_devices_and_update_open_details(
+def test_panel_fields_persist_across_devices_while_cards_and_reader_settings_stay(
     server: E2EServer, logged_in: Page, browser: Browser
 ) -> None:
     from jailbee.agent_status import AgentSummary, SessionMark
@@ -274,7 +274,35 @@ def test_card_fields_persist_across_reload_and_devices_and_update_open_details(
     )
     desktop = logged_in
     desktop.set_viewport_size({"width": 1280, "height": 844})
+    # Choices made on this device for the floating reader card.
+    reader = {
+        "jailbee.sessionContainerCard": "0",
+        "jailbee.readerCardOpacity": "55",
+        "jailbee.readerCardCollapsed.large": "1",
+        "jailbee.readerCardPosition.large": '{"x":40,"y":60}',
+    }
+    read_reader = "keys => Object.fromEntries(keys.map(k => [k, localStorage.getItem(k)]))"
+    desktop.evaluate(
+        "entries => Object.entries(entries).forEach(([k, v]) => localStorage.setItem(k, v))",
+        reader,
+    )
+    desktop.reload()
     show_container_cards(desktop)
+
+    def card_text() -> str:
+        """What the card shows: its text plus every accessible name on it."""
+        card = desktop.locator('[data-container="work-main"]')
+        expect(card.get_by_label(re.compile("^CPU "))).to_be_visible()
+        expect(card.locator("[data-row-menu]")).to_be_visible()
+        return str(
+            card.evaluate(
+                """el => el.innerText + [...el.querySelectorAll('[aria-label]')]
+                    .map(part => part.getAttribute('aria-label')).join('|')"""
+            )
+        )
+
+    card_before = card_text()
+    assert "CPU" in card_before
     context = browser.new_context(has_touch=True, viewport={"width": 390, "height": 844})
     try:
         phone = context.new_page()
@@ -299,7 +327,8 @@ def test_card_fields_persist_across_reload_and_devices_and_update_open_details(
         phone.get_by_role("button", name=re.compile(r"^Details ")).tap()
         expect(sheet.get_by_text("Full task payload", exact=True)).to_be_visible()
         open_settings(desktop)
-        desktop.get_by_role("switch", name="CPU on Card", exact=True).click()
+        expect(desktop.get_by_role("switch", name=re.compile(" on Card$"))).to_have_count(0)
+        expect(desktop.get_by_label("Sync slot")).to_have_count(0)
         for field in ("Agent activity", "CPU", "Metadata"):
             control = desktop.get_by_role("switch", name=f"{field} in Panel", exact=True)
             expect(control).to_be_enabled()
@@ -310,15 +339,11 @@ def test_card_fields_persist_across_reload_and_devices_and_update_open_details(
         expect(sheet.get_by_text(re.compile("Base image:"))).to_have_count(0)
         expect(sheet.get_by_role("img", name=re.compile("MEM history"))).to_be_visible()
         desktop.reload()
-        expect(desktop.get_by_role("switch", name="CPU on Card", exact=True)).to_have_attribute(
-            "aria-checked", "false"
-        )
         expect(
             desktop.get_by_role("switch", name="Metadata in Panel", exact=True)
         ).to_have_attribute("aria-checked", "false")
         desktop.goto(f"{server.url}/#/")
-        row = desktop.locator('[data-container="work-main"]')
-        expect(row.get_by_label(re.compile("^CPU "))).to_have_count(0)
+        assert card_text() == card_before
         desktop.get_by_role("link", name="main", exact=True).click()
         expect(desktop).to_have_url(f"{server.url}/#/containers/work-main")
         popup = desktop.locator(".page")
@@ -357,6 +382,8 @@ def test_card_fields_persist_across_reload_and_devices_and_update_open_details(
             )
         ).to_be_visible()
         desktop.goto(f"{server.url}/#/")
+        assert card_text() == card_before
+        assert desktop.evaluate(read_reader, list(reader)) == reader
         desktop.get_by_role("link", name="main", exact=True).click()
         desktop.get_by_role("button", name=re.compile(r"^Details ")).click()
         expect(popup.get_by_text("Full task payload", exact=True)).to_be_visible()
@@ -389,7 +416,7 @@ def test_waiting_card_uses_the_attention_surface_colour(server: E2EServer, logge
     row = logged_in.get_by_role("listitem").filter(
         has=logged_in.get_by_role("link", name="main", exact=True)
     )
-    expect(row.locator(".session-pill")).to_have_attribute("data-state", "waiting")
+    expect(row.locator("[data-agent-pill] [data-state]")).to_have_attribute("data-state", "waiting")
     assert row.evaluate("el => getComputedStyle(el).backgroundColor") == row.evaluate(
         "el => { const s = getComputedStyle(el); const probe = document.createElement('span'); "
         "probe.style.backgroundColor = s.getPropertyValue('--md-surface-container-lowest'); "
@@ -424,29 +451,26 @@ def test_title_row_stays_on_one_line_with_a_long_name_cut_short(
     if card_width:
         row.evaluate("(el, w) => { el.style.width = w + 'px' }", card_width)
     label = row.locator(".name")
-    expect(label).to_have_attribute("title", f"work-{name}")
+    link = row.get_by_role("link", name=name, exact=True)
+    assert (link.get_attribute("aria-description") or "").startswith(f"work-{name}\n")
     front = label.locator("span").first
     assert front.evaluate("el => el.scrollWidth > el.clientWidth > 0"), "the name is cut short"
     expect(front).to_have_css("text-overflow", "ellipsis")
     expect(label.locator("span").last).to_have_text(name[-7:])
-    title = row.locator(".list-row-title").bounding_box()
+    title = link.bounding_box()
     menu = row.get_by_role("button", name=re.compile("^Actions for")).bounding_box()
-    pill = row.locator(".session-pill").first.bounding_box()
+    pill = row.locator("[data-agent-pill]").bounding_box()
     box = row.bounding_box()
     assert title and menu and pill and box
-    # Name, first pill and menu share one line, inside the card.
+    # Name, agent pill and menu share one line, inside the card.
     centre = title["y"] + title["height"] / 2
     for other in (menu, pill):
         assert abs(other["y"] + other["height"] / 2 - centre) < pill["height"] / 2, (other, title)
     assert menu["x"] + menu["width"] <= box["x"] + box["width"]
     assert pill["x"] > title["x"]
     # The name keeps at least half the row's width for itself.
-    trailing = row.locator(".list-row-trailing").bounding_box()
+    trailing = row.locator(".header-end").bounding_box()
     assert trailing and trailing["width"] <= box["width"] / 2
-    heights = row.locator(".session-pill").evaluate_all(
-        "els => els.map(el => el.getBoundingClientRect().height)"
-    )
-    assert len(set(heights)) == 1, heights
     metrics = row.get_by_role("group", name="Usage", exact=True).bounding_box()
     assert metrics and title["y"] + title["height"] <= metrics["y"]
     assert logged_in.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -496,15 +520,21 @@ def test_row_phases_have_distinct_icons_and_labels_in_the_eink_theme(
     )
     expect(running).to_be_visible()
     # A running card's only chip is the icon-only one that opens its lifecycle actions.
-    expect(running.locator(".status-chip:not([data-plain]):not([data-status-menu])")).to_have_count(
-        0
-    )
+    expect(running.locator(".status-chip")).to_have_count(1)
+    expect(running.locator("[data-status-menu] .status-chip")).to_be_visible()
     icons: set[str] = set()
     # The phase's distinct vector and accessible name identify it without colour.
+    # Work in progress is a spinner that stands still here, named by the operation.
+    for name, operation in (
+        ("boot", "Boot · starting"),
+        ("auto", "Autostart · starting"),
+        ("build", "Create · creating"),
+    ):
+        place = logged_in.locator(f'[data-container="work-{name}"] [data-phase-target]')
+        expect(place).to_have_accessible_name(operation)
+        expect(place.locator(".spinner")).to_be_visible()
+        expect(place.locator(".spinner")).to_have_css("animation-name", "none")
     for name, label in (
-        ("boot", "booting"),
-        ("auto", "autostart"),
-        ("build", "job"),
         ("broken", "failed"),
         ("off", "stopped"),
     ):
@@ -518,26 +548,26 @@ def test_row_phases_have_distinct_icons_and_labels_in_the_eink_theme(
         assert path.evaluate("el => el.getBBox().width > 0")
         icons.add(path.get_attribute("d") or "")
         expect(row).to_have_css("opacity", "1")
-    assert len(icons) == 5
+    assert len(icons) == 2
 
 
-def test_connection_loss_shows_connecting_while_the_last_snapshot_stays_visible(
+def test_connection_loss_is_said_while_the_last_snapshot_stays_visible(
     server: E2EServer, logged_in: Page, browser_errors: BrowserErrors
 ) -> None:
     server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
     main = logged_in.get_by_role("link", name="main", exact=True)
     expect(main).to_be_visible()
-    expect(logged_in.get_by_text("Connecting…", exact=True)).to_have_count(0)
+    expect(logged_in.locator("[data-stale-notice]")).to_have_count(0)
     refused = expect_refused_reconnect(server, browser_errors)
 
     with logged_in.expect_console_message(
         predicate=lambda message: refused.fullmatch(message.text) is not None
     ):
         server.stop()
-    expect(logged_in.get_by_text("Connecting…", exact=True)).to_be_visible()
+    expect(logged_in.locator("[data-stale-notice]")).to_contain_text("Disconnected")
     expect(main).to_be_visible()
     server.start()
-    expect(logged_in.get_by_text("Connecting…", exact=True)).to_have_count(0)
+    expect(logged_in.locator("[data-stale-notice]")).to_have_count(0)
 
 
 def test_server_restart_reconnects_to_current_state_without_reloading(
@@ -560,7 +590,7 @@ def test_server_restart_reconnects_to_current_state_without_reloading(
 
     expect(logged_in.get_by_role("link", name="after", exact=True)).to_be_visible()
     expect(logged_in.get_by_role("link", name="before", exact=True)).to_have_count(0)
-    expect(logged_in.get_by_text("Connecting…", exact=True)).to_have_count(0)
+    expect(logged_in.locator("[data-stale-notice]")).to_have_count(0)
     server.push(snapshot_of(repo_group("work", container("work-live-again", "work"))))
     expect(logged_in.get_by_role("link", name="live-again", exact=True)).to_be_visible()
     expect(logged_in.get_by_role("link", name="after", exact=True)).to_have_count(0)
@@ -614,7 +644,7 @@ def test_protocol_mismatch_on_reconnect_reloads_the_page(server: E2EServer, page
         sockets[0].close(code=1012, reason="Service restart")
 
     expect(page.get_by_role("link", name="before", exact=True)).to_be_visible()
-    expect(page.get_by_text("Connecting…", exact=True)).to_have_count(0)
+    expect(page.locator("[data-stale-notice]")).to_have_count(0)
     open_settings_overlay(page)
     expect(page.get_by_label("Name shown in Settings")).to_have_value(re.compile(r"^Chrome on "))
     page.keyboard.press("Escape")

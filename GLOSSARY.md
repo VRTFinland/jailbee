@@ -141,11 +141,20 @@ under each theme and display profile; the visual reference the dashboard is
 checked against.
 _Avoid_: style guide, storybook
 
-**Compact card**:
+**Container card**:
 A small container summary with separate targets for the container, sessions,
-and available details or actions. Its fixed layout aligns access, Git and
-usage in columns with a reserved indicator footer. Embedded compact cards
+and available details or actions. Its name opens the container. Its surface and its one agent
+pill share a destination: the only live agent session's transcript, a chooser of every session
+when several are live (and always in the session reader), or the container when none is. Every user sees the same fields. Its fixed layout aligns access, Git and
+usage in columns with a reserved indicator footer. The container page, its children, list
+details, pinned menu headers and the session reader show the same card; embedded cards
 retain the full container action menu, including applicable ancestors.
+_Avoid_: compact card (an entry in a menu is a menu row, not a card)
+
+**Last known state**:
+What a dashboard shows after it lost the current state: the same values in the
+same places, marked as not up to date. Nothing can be run from it.
+_Avoid_: Offline mode, cached state
 
 **Sync target**:
 The reference a container's committed changes and commit counts are compared

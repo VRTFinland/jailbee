@@ -299,16 +299,16 @@ def test_web_preferences_migrate_additively_and_old_writes_preserve_them() -> No
         assert conn.exec_driver_sql(
             "SELECT card_fields, popup_fields FROM view_prefs WHERE frontend = 'tui'"
         ).one() == (None, None)
-    save(engine, [], ["cpu"])
+    save(engine, ["cpu"])
     assert load_view_state(engine, "tui").columns == ("name",)
     save_view_state(engine, "web", ViewState(columns=("name",)))
-    assert load(engine) == ([], ["cpu"])
+    assert load(engine) == ["cpu"]
     with engine.begin() as conn:
         # An older consumer updates only columns it knows about.
         conn.exec_driver_sql(
             "UPDATE view_prefs SET columns = ? WHERE frontend = 'web'", ('["state"]',)
         )
-    assert load(engine) == ([], ["cpu"])
+    assert load(engine) == ["cpu"]
     assert load_view_state(engine, "web").columns == ("state",)
     with engine.begin() as conn:
         assert (
@@ -317,30 +317,29 @@ def test_web_preferences_migrate_additively_and_old_writes_preserve_them() -> No
         )
 
 
-def test_card_sync_variant_migrates_additively_and_unknown_values_read_as_default() -> None:
+def test_retired_card_sync_column_still_migrates_and_panel_saves_leave_it() -> None:
     from jailbee.db import _ensure_schema
-    from jailbee.web.card_settings import load, load_sync, save
+    from jailbee.web.card_settings import load, save
 
     engine = _engine()
     with engine.begin() as conn:
         conn.exec_driver_sql("INSERT INTO schema_meta (id, version) VALUES (1, 36)")
         conn.exec_driver_sql("ALTER TABLE view_prefs DROP COLUMN card_sync")
         conn.exec_driver_sql(
-            "INSERT INTO view_prefs (frontend, card_fields, seen_card_fields) VALUES (?, ?, ?)",
-            ("web", '["cpu"]', None),
+            "INSERT INTO view_prefs (frontend, card_fields, popup_fields) VALUES (?, ?, ?)",
+            ("web", '["cpu"]', '["cpu"]'),
         )
     _ensure_schema(engine)
+    # The stored panel selection survives, with the fields added since.
+    assert load(engine) == ["agent_timeline", "tokens", "context", "cpu"]
     with engine.begin() as conn:
-        columns = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(view_prefs)")}
-        assert "card_sync" in columns
-    # The stored field selection survives; a missing variant is the sync target.
-    assert "cpu" in (load(engine)[0] or [])
-    assert load_sync(engine) == "target"
-    save(engine, ["cpu"], None, "host")
-    assert load_sync(engine) == "host"
+        conn.exec_driver_sql("UPDATE view_prefs SET card_sync = 'host' WHERE frontend = 'web'")
+    save(engine, ["memory"])
+    assert load(engine) == ["memory"]
     with engine.begin() as conn:
-        conn.exec_driver_sql("UPDATE view_prefs SET card_sync = 'future' WHERE frontend = 'web'")
-    assert load_sync(engine) == "target"
+        assert conn.exec_driver_sql(
+            "SELECT card_fields, card_sync FROM view_prefs WHERE frontend = 'web'"
+        ).one() == ('["cpu"]', "host")
 
 
 def test_details_side_defaults_to_bottom_and_round_trips_with_the_width() -> None:

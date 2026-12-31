@@ -23,7 +23,9 @@ from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.dashboard import format as dfmt
 from jailbee.dashboard.columns import default_columns, visible_fields
 from jailbee.db import get_engine
+from jailbee.git_status import GitStatus
 from jailbee.global_config import PromptCacheTtl
+from jailbee.host_target import SyncTarget
 from jailbee.remote_ssh.repo_scope import RemoteRepoScope
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
@@ -508,7 +510,7 @@ def test_card_includes_pr_inbox_warnings_and_network() -> None:
 def test_card_transports_pr_states_and_network_modes(state: str, network: str) -> None:
     from jailbee.web.view import front_page_view
 
-    info = container("alpha-one", pr_number=12, pr_state=state, network=network)
+    info = container("alpha-one", pr_number=12, pr_state=state, network=network, inbox_unread=None)
     card = front_page_view(
         snapshot_of(repo_group("alpha", info)), RemoteRepoScope(frozenset()), START
     ).model_dump()["repos"][0]["containers"][0]["card"]
@@ -544,6 +546,7 @@ def test_card_resource_values_are_independent_of_terminal_cells() -> None:
         memory_limit="8GiB",
         memory_usage=4 * 1024**3,
         git_status=GitStatus("clean", "clean", "7", "ok", behind_count="2"),
+        outbox_pr=None,
     )
     view = front_page_view(
         snapshot_of(repo_group("alpha", info)), RemoteRepoScope(frozenset()), START
@@ -554,7 +557,10 @@ def test_card_resource_values_are_independent_of_terminal_cells() -> None:
         "fresh_tokens": None,
         "cache_read_tokens": None,
         "history": [],
+        "latest_session": None,
         "sessions": [],
+        "sessions_known": True,
+        "conflicts_known": False,
         "cpu": {"percent": 380.0, "limit_cores": 4, "load_level": "hi"},
         "memory": {"used_bytes": 4 * 1024**3, "limit_bytes": 8 * 1024**3, "load_level": "mid"},
         "git": {
@@ -564,15 +570,26 @@ def test_card_resource_values_are_independent_of_terminal_cells() -> None:
             "fallback": False,
             "diff": None,
             "ref_label": None,
-            "host_ahead": None,
-            "host_behind": None,
-            "host_ref_label": None,
+            "applicable": True,
+            "wt": "clean",
+            "target_missing": False,
         },
         "pr": None,
         "inbox_unread": None,
+        "outbox_pending": None,
+        "context_session": None,
         "warnings": [],
         "network": "strict",
-        "exceptions": {"loose": False, "loose_seconds_left": None, "mounts": [], "egress": []},
+        "exceptions": {
+            "loose": False,
+            "loose_seconds_left": None,
+            "mounts": [],
+            "egress": [],
+            "egress_known": True,
+            "loose_expiry_known": True,
+            "mounts_known": True,
+            "mounts_access": "live",
+        },
     }
 
 
@@ -719,9 +736,9 @@ def test_missing_readings_and_unknown_git_counts_are_not_reported_as_zero() -> N
         "fallback": False,
         "diff": None,
         "ref_label": None,
-        "host_ahead": None,
-        "host_behind": None,
-        "host_ref_label": None,
+        "applicable": True,
+        "wt": None,
+        "target_missing": True,
     }
 
 
@@ -754,13 +771,13 @@ def test_card_git_names_a_host_branch_sync_target_with_diff_and_ref() -> None:
         "fallback": False,
         "diff": "+120 -4",
         "ref_label": "vs host branch dev",
-        "host_ahead": 3,
-        "host_behind": 1,
-        "host_ref_label": "vs host branch dev",
+        "applicable": True,
+        "wt": "clean",
+        "target_missing": False,
     }
 
 
-def test_card_git_names_an_orchestrator_target_and_carries_host_counts_separately() -> None:
+def test_card_git_counts_against_an_orchestrator_target_never_the_host_branch() -> None:
     from jailbee.host_target import SyncTarget
 
     git = _card_git(
@@ -777,9 +794,6 @@ def test_card_git_names_an_orchestrator_target_and_carries_host_counts_separatel
         "vs orchestrator orch",
     )
     assert (git["ahead"], git["behind"], git["diff"]) == (3, 0, "clean")
-    assert (git["host_ahead"], git["host_behind"]) == (11, 5)
-    # The host variant's tooltip names the host branch the host counts use.
-    assert git["host_ref_label"] == "vs host branch main"
 
 
 def test_card_git_names_a_pr_head_target() -> None:
@@ -1222,15 +1236,36 @@ def test_row_carries_the_shared_row_phase(
     [
         (
             {"job_kind": "autostart", "job_phase": "services#2", "job_pid": 1, "job_live": True},
-            {"label": "autostart:services#2", "failed": False, "identity": None},
+            {
+                "label": "autostart:services#2",
+                "failed": False,
+                "identity": None,
+                "kind": "autostart",
+                "phase": "services#2",
+                "error": None,
+            },
         ),
         (
             {"job_kind": "create", "job_phase": "creating", "job_pid": 1, "job_live": False},
-            {"label": "creating (dead)", "failed": True, "identity": None},
+            {
+                "label": "creating (dead)",
+                "failed": True,
+                "identity": None,
+                "kind": "create",
+                "phase": "creating",
+                "error": None,
+            },
         ),
         (
             {"job_kind": "boot", "job_phase": "failed", "job_pid": 1},
-            {"label": "failed", "failed": True, "identity": None},
+            {
+                "label": "failed",
+                "failed": True,
+                "identity": None,
+                "kind": "boot",
+                "phase": "failed",
+                "error": None,
+            },
         ),
         ({"job_kind": "snapshot", "job_phase": "x", "job_pid": 1, "job_live": True}, None),
         ({}, None),
@@ -1264,16 +1299,24 @@ def test_excluded_orchestrator_is_redacted_from_a_visible_child(
 ) -> None:
     from jailbee.orchestration.view import ChildView
 
+    target = SyncTarget("parent", "orch", "f" * 40, "", parent="orch")
+    git = GitStatus("clean", "?", "1", "ok", target_diff="+1 -0", sync_target=target)
     snap = snapshot_of(
         repo_group(
             "alpha",
-            container("alpha-task", child=ChildView("secret-orch", "working", (), False, ())),
+            container(
+                "alpha-task",
+                child=ChildView("secret-orch", "working", (), False, ()),
+                git_status=git,
+            ),
         ),
         repo_group("secret", container("secret-orch", repo="secret")),
     )
     for client, token in open_client(factory, frozenset({"secret"})):
         raw = first_page(client, token, factory, snap)
     assert "secret" not in raw
+    row = json.loads(raw)["view"]["repos"][0]["containers"][0]
+    assert row["card"]["git"]["ref_label"] == "vs hidden orchestrator"
     relation = json.loads(raw)["view"]["repos"][0]["containers"][0]["child"]
     assert relation["orchestrator"] is None
     assert relation["orchestrator_short_name"] == "hidden orchestrator"
@@ -1492,6 +1535,10 @@ def test_card_exceptions_are_empty_at_baseline() -> None:
         "loose_seconds_left": None,
         "mounts": [],
         "egress": [],
+        "egress_known": True,
+        "loose_expiry_known": True,
+        "mounts_known": True,
+        "mounts_access": "live",
     }
 
 
@@ -1526,6 +1573,8 @@ def test_card_exceptions_list_mounts_with_the_terminal_letters_and_ttl_levels() 
             "configured": True,
             "seconds_left": 42 * 60,
             "level": "hour",
+            "mode": None,
+            "expiry_known": True,
         },
         {
             "kind": "dev-certs",
@@ -1534,6 +1583,8 @@ def test_card_exceptions_list_mounts_with_the_terminal_letters_and_ttl_levels() 
             "configured": True,
             "seconds_left": None,
             "level": "off",
+            "mode": None,
+            "expiry_known": True,
         },
         {
             "kind": "ssh",
@@ -1542,6 +1593,8 @@ def test_card_exceptions_list_mounts_with_the_terminal_letters_and_ttl_levels() 
             "configured": True,
             "seconds_left": None,
             "level": "unbounded",
+            "mode": None,
+            "expiry_known": True,
         },
         {
             "kind": "npm",
@@ -1550,6 +1603,8 @@ def test_card_exceptions_list_mounts_with_the_terminal_letters_and_ttl_levels() 
             "configured": True,
             "seconds_left": 5 * 60,
             "level": "short",
+            "mode": None,
+            "expiry_known": True,
         },
         {
             "kind": "kube",
@@ -1558,6 +1613,8 @@ def test_card_exceptions_list_mounts_with_the_terminal_letters_and_ttl_levels() 
             "configured": True,
             "seconds_left": 2 * 3600,
             "level": "hours",
+            "mode": None,
+            "expiry_known": True,
         },
         {
             "kind": "gh",
@@ -1566,6 +1623,8 @@ def test_card_exceptions_list_mounts_with_the_terminal_letters_and_ttl_levels() 
             "configured": True,
             "seconds_left": 5 * 3600,
             "level": "long",
+            "mode": None,
+            "expiry_known": True,
         },
         {
             "kind": "legacy",
@@ -1574,6 +1633,8 @@ def test_card_exceptions_list_mounts_with_the_terminal_letters_and_ttl_levels() 
             "configured": False,
             "seconds_left": None,
             "level": "unbounded",
+            "mode": None,
+            "expiry_known": True,
         },
     ]
 

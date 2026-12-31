@@ -7,10 +7,12 @@ import Button from "./ui/Button.vue"
 import ContainerCard from "./ui/ContainerCard.vue"
 import ContainerList from "./ContainerList.vue"
 import RepoHeading from "./RepoHeading.vue"
-import type {ContainerRow} from "../protocol"
+import type {ActionMenuEntry, ContainerRow} from "../protocol"
 import {useDashboard} from "../dashboard"
 import type {RowSelectionGesture} from "../composables/useContainerRowGestures"
-import {handleDashboardKey, openMenu, rootHotkey} from '../dashboardKeyboard'
+import {isBlockedRun} from '../blockedRuns'
+import {createGridMover, GRID_STOP, handleDashboardKey, openMenu, rootHotkey} from '../dashboardKeyboard'
+import {useOrderHold} from '../composables/useOrderHold'
 import {containerActions, presentContextActions} from '../composables/contextActions'
 import {actionMenuEntries} from './ui/menuTree'
 const dashboard = useDashboard()
@@ -51,9 +53,18 @@ const sortable = computed(() => new Set(sortSettings.value?.fields.filter(field 
 function sortBy(name: string) {
     dashboard?.sortViewBy(name)
 }
+const grid = ref<HTMLElement>()
+/** While the user is on a card, surviving cards keep their places; the end of the hold applies the latest order. */
+const held = useOrderHold(grid)
 const order = ref<Record<string, string[]>>({})
-watch([() => props.view.repos, () => sortSettings.value?.sort_field ?? null], ([repos, sortField], previous) => {
-    const reset = !!sortField || previous?.[1] !== sortField
+const repoOrder = ref<string[]>([])
+let appliedSort: string | null | undefined
+watch([() => props.view.repos, () => sortSettings.value?.sort_field ?? null, held], ([repos, sortField, held]) => {
+    const reset = !held && (!!sortField || appliedSort !== sortField)
+    if (!held) appliedSort = sortField
+    const prefixes = repos.map(repo => repo.prefix)
+    const keptRepos = held ? repoOrder.value.filter(prefix => prefixes.includes(prefix)) : []
+    repoOrder.value = [...keptRepos, ...prefixes.filter(prefix => !keptRepos.includes(prefix))]
     const next: Record<string, string[]> = {}
     for (const repo of repos) {
         // Stabilize roots and siblings, not the flattened tree: a new descendant
@@ -66,6 +77,8 @@ watch([() => props.view.repos, () => sortSettings.value?.sort_field ?? null], ([
             ancestors.push(row)
         }
         const names = repo.containers.map(row => row.name)
+        // A chosen sort is the whole order; the running-first partition is only the default's.
+        if (sortField && !held) { next[repo.prefix] = names; continue }
         const present = new Set(names)
         const kept = reset ? [] : (order.value[repo.prefix] ?? []).filter(name => present.has(name))
         const known = new Set(kept)
@@ -79,7 +92,7 @@ watch([() => props.view.repos, () => sortSettings.value?.sort_field ?? null], ([
         // Preserve reading order within each state, but accept the server's
         // running-first partition when a root or sibling changes state.
         const ranks = new Map(repo.containers.map(row => [row.name, row.create_phase ? 0 : row.state === 'Running' ? 1 : 2]))
-        for (const group of siblings.values()) {
+        if (!held) for (const group of siblings.values()) {
             group.sort((a, b) => ranks.get(a)! - ranks.get(b)!)
         }
         const flattened: string[] = []
@@ -93,7 +106,7 @@ watch([() => props.view.repos, () => sortSettings.value?.sort_field ?? null], ([
     }
     order.value = next
 }, {immediate: true, flush: "sync"})
-const ordered = computed(() => props.view.repos.map(repo => {
+const ordered = computed(() => repoOrder.value.flatMap(prefix => props.view.repos.find(repo => repo.prefix === prefix) ?? []).map(repo => {
     const rows = new Map(repo.containers.map(row => [row.name, row]))
     return {...repo, containers: (order.value[repo.prefix] ?? []).flatMap(name => {
         const row = rows.get(name)
@@ -102,7 +115,7 @@ const ordered = computed(() => props.view.repos.map(repo => {
 }))
 const repos = computed(() => {
     // The table follows the snapshot order; cards keep their stable reading order.
-    const source = props.layout === "list" || sortSettings.value?.sort_field ? props.view.repos : ordered.value
+    const source = props.layout === "list" ? props.view.repos : ordered.value
     if (!selection.value) return source
     const visible = new Set(selection.value.visible)
     return source.map(repo => ({...repo,
@@ -178,7 +191,8 @@ function submitMerge() {
     const cursor = currentCursor()
     const targets = mergeTargets.value.length ? mergeTargets.value
         : cursor?.kind === 'container' && mergeEligible.value.has(cursor.id) ? [cursor.id] : []
-    if (!targets.length || !dashboard) return
+    // Refused with the marks and picks kept, for when the state is current again.
+    if (!targets.length || !dashboard || dashboard.refuseRun()) return
     dashboard.runMerge([...selected.value], targets)
     closeSelection()
 }
@@ -233,13 +247,18 @@ watch([selected, filteredNames, () => props.view.repos, () => dashboard?.state.a
         dashboard?.getBulkActions(selected.value)
     }
 })
+/** Esc leaves the merge-target mode first, back to the parked marks. */
+function leaveSelection() {
+    if (mergePicks.value !== null) mergePicks.value = null
+    else closeSelection()
+}
+/** The table's Escape; the cards' belongs to `cardKey`. */
 function escapeSelection(event: KeyboardEvent) {
+    if (props.layout !== 'list') return
     if (event.defaultPrevented || (event.target instanceof Element && event.target.closest('[role="menu"], [role="dialog"]'))) return
     if (event.key !== 'Escape' || !selecting.value) return
     event.preventDefault()
-    // Esc leaves the merge-target mode first, back to the parked marks.
-    if (mergePicks.value !== null) mergePicks.value = null
-    else closeSelection()
+    leaveSelection()
 }
 // The cursor row has a kind, as in the terminal dashboard: a repository heading
 // row or a container row. The page owns the container cursor (its details pane
@@ -278,17 +297,15 @@ const marked = computed(() => selecting.value && selected.value.length > 0)
 const bulkMenuOpen = ref(false)
 function runBulk(verb: string) {
     // The marks' actions (and their verbs) belong to the previous marks until the reply arrives.
-    if (dashboard?.state.bulkActionsPending) return
+    if (dashboard?.state.bulkActionsPending || dashboard?.refuseRun()) return
     if (verb === 'merge') beginMerge()
     else dashboard?.runBulkAction(verb, selected.value)
 }
 /** The cursor row's menu, from the shared menu contract (what its menu button opens). */
-function rowMenu(row: CursorRow) {
-    const sections = dashboard?.state.menuSections
-    return row.kind === 'repository'
-        ? actionMenuEntries(presentContextActions(dashboard?.state.repositoryMenus[row.id] ?? []), sections)
-        : actionMenuEntries(presentContextActions(containerActions(dashboard?.state.actionMenus[row.id] ?? [])), sections)
+function rowActions({kind, id}: CursorRow): readonly ActionMenuEntry[] {
+    return kind === 'repository' ? dashboard?.state.repositoryMenus[id] ?? [] : containerActions(dashboard?.state.actionMenus[id] ?? [])
 }
+const rowMenu = (actions: readonly ActionMenuEntry[]) => actionMenuEntries(presentContextActions(actions), dashboard?.state.menuSections)
 /** The cursor row's own menu button (a row holds one; the data attribute marks it). */
 function rowMenuTrigger(row: CursorRow) {
     return cursorElement(row)?.querySelector<HTMLElement>('[data-row-menu]')
@@ -308,11 +325,88 @@ function menuKey(key: string): boolean {
     }
     const row = focusedRow()
     if (!row || !dashboard) return false
-    if (key !== 'Enter' && !rootHotkey(rowMenu(row), key)) return false
+    if (key !== 'Enter' && !rootHotkey(rowMenu(rowActions(row)), key)) {
+        // A letter whose run is closed only for now says so instead of doing nothing.
+        const closed = rowActions(row).flatMap(item => 'items' in item || !isBlockedRun(item) ? [] : [{...item, disabled: false}])
+        return rootHotkey(rowMenu(closed), key) && dashboard.refuseRun()
+    }
     const trigger = rowMenuTrigger(row)
     if (!trigger) return false
     openMenu(trigger, key === 'Enter' ? undefined : key)
     return true
+}
+// The card grid is one tab stop: the card or heading last focused, else the first card.
+// Its controls are Tab stops only while focus is on it or inside it.
+const gridStop = ref<CursorRow | null>(null)
+const gridActive = ref(false)
+const sameRow = (a: CursorRow | null | undefined, b: CursorRow | null | undefined) => !!a && !!b && a.kind === b.kind && a.id === b.id
+const tabStop = computed(() => cursorRows.value.find(row => sameRow(row, gridStop.value))
+    ?? cursorRows.value.find(row => row.kind === 'container') ?? cursorRows.value[0])
+function gridFocus(kind: CursorRow['kind'], id: string): 'none' | 'card' | 'controls' {
+    return !sameRow(tabStop.value, {kind, id}) ? 'none' : gridActive.value ? 'controls' : 'card'
+}
+const stopAt = (target: EventTarget | null) => target instanceof Element && grid.value?.contains(target) ? target.closest<HTMLElement>(GRID_STOP) : null
+/** The element that holds focus in the grid, or gave it to the menu it still has open. */
+let focusAt: {element: HTMLElement; row: CursorRow; away: boolean} | undefined
+function gridFocusIn(event: FocusEvent) {
+    const row = rowOf(stopAt(event.target))
+    gridActive.value = !!row
+    if (row) gridStop.value = row
+    focusAt = row ? {element: event.target as HTMLElement, row, away: false} : undefined
+}
+function gridFocusOut(event: FocusEvent) {
+    if (!stopAt(event.relatedTarget)) gridActive.value = false
+    if (focusAt) focusAt.away = true
+}
+function focusStop(stop: HTMLElement) {
+    stop.focus({preventScroll: true})
+    stop.scrollIntoView?.({block: 'nearest'})
+}
+// A control can make way for another, as the phase does for work in progress, and a card
+// can be drawn anew, as when it joins its orchestrator's family. Focus then falls to the
+// page without an event and goes to the same container's card; that of a removed one goes
+// nowhere, and focus that had moved on before stays where it is.
+function refocus() {
+    if (!focusAt || document.activeElement !== document.body) return
+    const {element, row, away} = focusAt
+    // A control may leave in the very step that closes its menu, which then has nothing to return to.
+    if (away && (element.isConnected || element.getAttribute('aria-expanded') !== 'true')) return
+    focusAt = undefined
+    const next = element.isConnected ? element : cursorElement(row)
+    if (next) next.focus({preventScroll: true})
+    else gridActive.value = false
+}
+watch(grid, (element, _previous, onCleanup) => {
+    if (!element) return
+    const observer = new MutationObserver(refocus)
+    observer.observe(element, {subtree: true, childList: true})
+    onCleanup(() => observer.disconnect())
+}, {flush: 'post', immediate: true})
+
+const nextStop = createGridMover()
+/** Every key of the card grid; Tab is the browser's, over the stops above. */
+function cardKey(key: string, event: KeyboardEvent): boolean {
+    const active = document.activeElement
+    const stop = stopAt(active)
+    const inside = !!stop && stop !== active
+    if (key === 'Escape') {
+        const used = inside || selecting.value || !!stop
+        if (inside) focusStop(stop)
+        else if (selecting.value) leaveSelection()
+        else stop?.blur()
+        return used
+    }
+    // A control keeps the horizontal arrows, and one with a menu all four.
+    const arrow = key.startsWith('Arrow')
+    if (inside && arrow && (key === 'ArrowLeft' || key === 'ArrowRight' || active!.closest('[aria-haspopup]'))) return false
+    const next = nextStop(Array.from(grid.value?.querySelectorAll<HTMLElement>(GRID_STOP) ?? []), stop, key)
+    if (next) { focusStop(next); return true }
+    if (key === 'Enter' && event.shiftKey && stop?.dataset.container && !inside && !selecting.value) {
+        // What a click on the card's body does: its session, the chooser, or the container.
+        stop.querySelector<HTMLElement>('[data-card-surface]')?.click()
+        return true
+    }
+    return false
 }
 function moveKey(key: string): boolean {
     if (key === '/') {
@@ -347,8 +441,12 @@ function listKey(event: KeyboardEvent) {
     // List keys reach the list from anywhere in it, inner links and buttons included;
     // those keep Enter and Space for their own activation. The shared guard yields to
     // an open menu or dialog and to text entry; a closed column menu keeps its keys.
-    // The cards layout moves with the dashboard's card mover; Enter, Space and letters are the list's.
     const target = event.target instanceof Element ? event.target : null
+    if (props.layout !== 'list') {
+        // Movement and Escape work from anywhere on the page, as they do in the table once its cursor is set.
+        handleDashboardKey(event, {menu: () => {}, help: () => {}, move: cardKey})
+        if (event.defaultPrevented) return
+    }
     // A focused control elsewhere on the page (title bar, details pane) keeps its keys.
     if (target && target !== document.body && target !== document.documentElement && !target.closest(LIST_AREAS)) return
     if (target?.closest('thead [aria-haspopup="menu"]')) return
@@ -380,9 +478,10 @@ onBeforeUnmount(() => {
         <template #heading="{repo}"><RepoHeading class="repo-heading table-heading" :repo="repo" :folded="folded.has(repo.prefix)" @fold="toggleFold(repo.prefix)" /></template>
     </ContainerList>
     <template v-else>
+        <div ref="grid" class="grid" @focusin="gridFocusIn" @focusout="gridFocusOut">
         <section v-for="repo in repos" :key="repo.prefix" class="repo" :data-repo="repo.prefix" data-list-keys>
-            <h2 v-if="showHeadings" class="repo-heading" :class="{live: !!dashboard}" :data-repo-heading="repo.prefix" tabindex="-1">
-                <RepoHeading :repo="repo" :folded="layout === undefined ? undefined : folded.has(repo.prefix)" @fold="toggleFold(repo.prefix)" />
+            <h2 v-if="showHeadings" class="repo-heading" :class="{live: !!dashboard}" :data-repo-heading="repo.prefix" :tabindex="gridFocus('repository', repo.prefix) === 'none' ? -1 : 0">
+                <RepoHeading :repo="repo" :tabbable="gridFocus('repository', repo.prefix) === 'controls'" :folded="layout === undefined ? undefined : folded.has(repo.prefix)" @fold="toggleFold(repo.prefix)" />
             </h2>
             <template v-if="!folded.has(repo.prefix)">
                 <p v-if="repo.containers.length === 0 && (showHeadings || !quiet[repo.prefix]?.count)" class="muted empty">{{ settings.containerFilter === 'all' ? 'No containers.' : 'No matching containers.' }}</p>
@@ -391,10 +490,10 @@ onBeforeUnmount(() => {
                         <li v-if="group.children.length" class="family" :data-family="group.row.name">
                             <div class="family-heading"><span class="family-badge">orchestrator</span><strong :title="group.row.short_name">{{ group.row.short_name }}</strong><span>· {{ group.row.child_count }} {{ group.row.child_count === 1 ? 'child' : 'children' }}</span></div>
                             <ul class="family-rows">
-                                <ContainerCard fixed v-for="c in [group.row, ...group.children]" :key="c.name" :row="c" :prefix="repo.prefix" :context="context.has(c.name)" :selection-enabled="dashboard?.state.actionsDisabled === false" :selecting="selecting" :selected="shownSelected.includes(c.name)" :ineligible="ineligible.has(c.name)" @select="selectRow(c.name, $event)" />
+                                <ContainerCard v-for="c in [group.row, ...group.children]" :key="c.name" :row="c" :grid-focus="gridFocus('container', c.name)" :prefix="repo.prefix" :context="context.has(c.name)" :selection-enabled="dashboard?.state.actionsDisabled === false" :selecting="selecting" :selected="shownSelected.includes(c.name)" :ineligible="ineligible.has(c.name)" @select="selectRow(c.name, $event)" />
                             </ul>
                         </li>
-                        <ContainerCard v-else fixed :row="group.row" :prefix="repo.prefix" :context="context.has(group.row.name)" :child-marker="!!group.row.child && !listed.has(group.row.child.orchestrator ?? '')" :selection-enabled="dashboard?.state.actionsDisabled === false" :selecting="selecting" :selected="shownSelected.includes(group.row.name)" :ineligible="ineligible.has(group.row.name)" @select="selectRow(group.row.name, $event)" />
+                        <ContainerCard v-else :row="group.row" :grid-focus="gridFocus('container', group.row.name)" :prefix="repo.prefix" :context="context.has(group.row.name)" :child-marker="!!group.row.child && !listed.has(group.row.child.orchestrator ?? '')" :selection-enabled="dashboard?.state.actionsDisabled === false" :selecting="selecting" :selected="shownSelected.includes(group.row.name)" :ineligible="ineligible.has(group.row.name)" @select="selectRow(group.row.name, $event)" />
                     </template>
                 </ul>
                 <Button v-if="!showHeadings && selection && quiet[repo.prefix]?.count" variant="text" :aria-expanded="!!expanded[repo.prefix]" @click="expanded[repo.prefix] = !expanded[repo.prefix]">
@@ -402,17 +501,19 @@ onBeforeUnmount(() => {
                 </Button>
             </template>
         </section>
+        </div>
     </template>
     <footer v-if="showHeadings && selection?.aggregate && (selection.aggregate.hidden_repositories || selection.aggregate.quiet_containers)" class="muted">
         <template v-if="selection.aggregate.hidden_repositories">{{ selection.aggregate.hidden_repositories }} {{ selection.aggregate.hidden_repositories === 1 ? 'repository' : 'repositories' }} hidden</template><template v-if="selection.aggregate.quiet_containers"><template v-if="selection.aggregate.hidden_repositories"> · </template>{{ selection.aggregate.quiet_containers }} quiet {{ selection.aggregate.quiet_containers === 1 ? 'container' : 'containers' }}</template><template v-if="selection.aggregate.stopped"> · {{ selection.aggregate.stopped }} stopped</template> · <Button variant="text" @click="updateSettings({containerFilter: 'all'})">show all</Button>
     </footer>
-    <div v-if="selecting && dashboard && !dashboard.state.actionsDisabled" class="selection-space"><div ref="selectionBar" class="floating-selection" data-list-keys :data-bulk-selection="marked || undefined"><SelectionBar v-model:menu-open="bulkMenuOpen" :count="selected.length" :actions="dashboard.state.bulkActions" :pending="dashboard.state.bulkActionsPending" :merge="mergePicks === null ? undefined : {targets: mergeTargets.length}" @close="mergePicks === null ? closeSelection() : (mergePicks = null)" @select="runBulk" @merge="submitMerge" /></div></div>
+    <div v-if="selecting && dashboard && !dashboard.state.actionsDisabled" class="selection-space"><div ref="selectionBar" class="floating-selection" data-list-keys :data-bulk-selection="marked || undefined"><SelectionBar v-model:menu-open="bulkMenuOpen" :count="selected.length" :blocked="dashboard.mutationsBlocked" :actions="dashboard.state.bulkActions" :pending="dashboard.state.bulkActionsPending" :merge="mergePicks === null ? undefined : {targets: mergeTargets.length}" @close="mergePicks === null ? closeSelection() : (mergePicks = null)" @select="runBulk" @merge="submitMerge" /></div></div>
 </template>
 
 <style scoped>
 .selection-space { min-height: calc(var(--md-target-row) * 4); }
 .floating-selection { position: fixed; bottom: max(var(--md-space-16), env(safe-area-inset-bottom)); left: var(--md-space-16); right: var(--md-space-16); max-width: var(--md-layout-content-max); margin-inline: auto; z-index: var(--md-layer-sticky); max-height: calc(var(--md-target-row) * 4); overflow-y: auto; }
 .filter-notice { margin: var(--md-space-8) 0 0; font-size: var(--md-type-body-medium-size); }
+.grid { display: contents; }
 .muted { margin-inline: var(--list-gutter, 0); }
 .repo { margin: var(--md-space-24) 0; }
 .repo-heading {
@@ -424,7 +525,7 @@ onBeforeUnmount(() => {
 }
 /* A heading the card mover focuses wears the card focus ring. */
 .repo-heading:focus { outline: none; }
-.repo-heading[data-keyboard-focus]:focus { outline: var(--md-focus-ring-width) solid var(--md-primary); outline-offset: var(--md-focus-ring-offset); }
+.repo-heading:focus-visible { outline: var(--md-focus-ring-width) solid var(--md-primary); outline-offset: var(--md-focus-ring-offset); }
 /* Reserve the actions button's height before menus arrive. */
 .repo-heading.live { min-height: var(--md-target-min); }
 .table-heading { margin: 0; }

@@ -48,6 +48,8 @@ export function useAgentSessionStart(container: () => string) {
 
     async function start(options: {agent?: string | null; sessionId?: string | null}) {
         if (!dashboard) return
+        const refusal = dashboard.runRefusal()
+        if (refusal !== null) { report(refusal); return }
         if (starting.value) { report('A session action is already running.'); return }
         const current = ++generation
         const name = container()

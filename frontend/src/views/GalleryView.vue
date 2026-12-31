@@ -4,10 +4,12 @@
 // whole system is judged on one screen. Behind login; linked from no menu.
 // Portalled overlays preserve the sample panel's theme and display profile.
 import {provide, reactive, ref} from "vue"
+import {useWholePixelGroups} from "./wholePixels"
 import {CONTEXT_SAMPLES} from "../components/ui/context-samples"
 import {SESSION_MENU_IO} from "../composables/useAgentSessionStart"
 import AnswerPanel from "../components/ui/AnswerPanel.vue"
 import ReaderShortcuts from "../components/ReaderShortcuts.vue"
+import SessionChooserSample from "../components/SessionChooserSample.vue"
 import SessionContainerCard from "../components/SessionContainerCard.vue"
 import ModelPicker from "../components/ModelPicker.vue"
 import ContainerFileReader from "../components/ContainerFileReader.vue"
@@ -83,6 +85,8 @@ import BusyPill from "../components/ui/BusyPill.vue"
 import Skeleton from "../components/ui/Skeleton.vue"
 import NotificationMark from "../components/ui/NotificationMark.vue"
 import NotificationTime from "../components/ui/NotificationTime.vue"
+import {NOT_CONNECTED} from "../dashboard"
+import StaleNotice from "../components/ui/StaleNotice.vue"
 import Toast from "../components/ui/Toast.vue"
 import NotificationRowControls from "../components/NotificationRowControls.vue"
 import NotificationArchive from "../components/NotificationArchive.vue"
@@ -90,7 +94,16 @@ import NotificationSettingsTable from "../components/NotificationSettingsTable.v
 import {defaultNotificationSettings} from "../browserNotifications"
 import ListRow from "../components/ui/ListRow.vue"
 import ContainerCard from "../components/ui/ContainerCard.vue"
+import ResourceSparkline from "../components/ui/ResourceSparkline.vue"
+import CardTarget from "../components/ui/CardTarget.vue"
+import ChangeCount from "../components/ui/ChangeCount.vue"
+import ChildSummary from "../components/ui/ChildSummary.vue"
+import CountBadge from "../components/ui/CountBadge.vue"
+import Meter from "../components/ui/Meter.vue"
+import MountLetter from "../components/ui/MountLetter.vue"
+import PrBadge from "../components/ui/PrBadge.vue"
 import ListCell from "../components/ui/ListCell.vue"
+import AgentPill, {type AgentReading} from "../components/ui/AgentPill.vue"
 import SessionPill from "../components/ui/SessionPill.vue"
 import SessionPillPlaceholder from "../components/ui/SessionPillPlaceholder.vue"
 import ContainerDetails from "../components/ui/ContainerDetails.vue"
@@ -106,7 +119,7 @@ import LockedView from "./LockedView.vue"
 import type {ContainerDetailsView, HostHistory, HostStatus} from "../protocol"
 import {menuRows, type MenuEntry} from "../components/ui/menuTree"
 import RepoCounts from "../components/ui/RepoCounts.vue"
-import type {CardExceptions, ContainerRow, HistorySample} from "../protocol"
+import type {CardExceptions, CardLatestSession, ContainerRow, HistorySample, QuickAction} from "../protocol"
 import StatusChip, {STATUS_NAMES} from "../components/ui/StatusChip.vue"
 import OutboxKindChip from "../components/ui/OutboxKindChip.vue"
 import OutboxGallery from "../components/OutboxGallery.vue"
@@ -214,7 +227,7 @@ const ORCHESTRATOR_CHIPS = rowStatuses({state: "Running", phase: null, agent: "b
 const CHILD_CHIPS = rowStatuses({state: "Running", phase: "job", agent: "waiting"})
 
 const EXCEPTIONS_SAMPLE: CardExceptions = {loose: true, loose_seconds_left: 7980, egress: ["pypi.org", "registry.npmjs.org", "crates.io"], mounts: [
-    {kind: "docs", letter: "D", attached: true, configured: true, seconds_left: 2520, level: "hour"},
+    {kind: "docs", letter: "D", attached: true, configured: true, seconds_left: 2520, level: "hour", mode: "ro"},
     {kind: "claude-config", letter: "C", attached: false, configured: true, seconds_left: null, level: "off"},
     {kind: "npm", letter: "N", attached: true, configured: true, seconds_left: 300, level: "short"},
     {kind: "kube", letter: "K", attached: true, configured: true, seconds_left: 7200, level: "hours"},
@@ -230,9 +243,9 @@ const CARD_SAMPLES: ContainerRow[] = ["waiting", "busy", "idle", "shell", "error
     card: {history: agent ? [0, 20, 40, 60, 80].map((second, i) => ({at: new Date(Date.UTC(2026, 10, 27, 12, 0, second)).toISOString(), agent_state: ["busy", "waiting", null, "error", "idle"][i], cpu_percent: [10, 30, null, 50, 42][i], memory_bytes: [536870912, 805306368, null, 1073741824, 1073741824][i]})) : [],
         fresh_tokens: agent ? 1200000 : null, cache_read_tokens: agent ? 350000 : null,
         context: agent ? CONTEXT_SAMPLES.warning : null,
-        sessions: agent ? [{agent: "agent", state: agent, activity_age_seconds: 120, context: CONTEXT_SAMPLES.warning}] : [],
+        sessions: agent ? [{agent: "agent", state: agent, activity_age_seconds: 20, state_age_seconds: 120, session_id: `s-${agent}`, identity: "unique", title: "Review the sign-in flow", model: "claude-opus-5-5", route: {source: "native", route: null, profile: null, builtin: false}, context: CONTEXT_SAMPLES.warning}] : [],
         cpu: {percent: agent === "busy" ? 90 : 42, limit_cores: null, load_level: agent === "busy" ? "hi" : "ok"},
-        memory: {used_bytes: 1073741824, limit_bytes: null, load_level: "mid"}, git: {ahead: 1, behind: null, target: agent === "waiting" ? "orchestrator" : "host", fallback: agent === "waiting", diff: "+12 -3", ref_label: agent === "waiting" ? "vs host branch main (orchestrator orch not running or not seen yet)" : "vs host branch main"}, pr: agent === "waiting" ? {number: 42, state: "draft"} : null, inbox_unread: agent === "waiting" ? 3 : 0, warnings: agent === "waiting" ? [{kind: "conflict", label: "Conflict"}, {kind: "failed_job", label: "Failed job"}] : [], network: agent === "waiting" ? "loose" : "strict",
+        memory: {used_bytes: 1073741824, limit_bytes: null, load_level: "mid"}, git: {ahead: 1, behind: null, target: agent === "waiting" ? "orchestrator" : "host", fallback: agent === "waiting", diff: "+12 -3", ref_label: agent === "waiting" ? "vs host branch main (orchestrator orch not running or not seen yet)" : "vs host branch main"}, pr: agent === "waiting" ? {number: 42, state: "draft"} : null, inbox_unread: agent === "waiting" ? 3 : 0, outbox_pending: 0, warnings: agent === "waiting" ? [{kind: "conflict", label: "Merge conflict predicted"}, {kind: "failed_job", label: "Failed job"}] : [], network: agent === "waiting" ? "loose" : "strict",
         // The waiting sample deviates from its baseline in every way: the exception row with each mount level.
         exceptions: agent === "waiting" ? EXCEPTIONS_SAMPLE : {loose: false, loose_seconds_left: null, mounts: [], egress: []}},
 }))
@@ -241,29 +254,63 @@ const CARD_SAMPLES: ContainerRow[] = ["waiting", "busy", "idle", "shell", "error
 CARD_SAMPLES.push({...CARD_SAMPLES[0], name: "sample-sessions", agent: "waiting", orchestrator: false, child: null,
     cells: ["experiment-very-long-container-name-that-does-not-fit-anywhere"],
     card: {...CARD_SAMPLES[0].card!, pr: null, inbox_unread: 0, warnings: [], network: "strict", sessions: [
-        {agent: "claude", state: "idle", activity_age_seconds: 5400},
-        {agent: "claude", state: "busy", activity_age_seconds: 31},
-        {agent: "claude", state: "idle", activity_age_seconds: 240, recent_idle: true},
-        {agent: "claude", state: "waiting", activity_age_seconds: 360},
+        {agent: "claude", state: "idle", activity_age_seconds: 5400, state_age_seconds: 5400, session_id: "m1", identity: "unique", title: "Rebuild fixtures"},
+        {agent: "codex", state: "busy", activity_age_seconds: 3, state_age_seconds: 31, session_id: "m2", identity: "unique", title: "Check the mobile layout", model: "jb.codex.capable", route: {source: "current_mapping", route: "sol-high", profile: "codex", builtin: true}},
+        {agent: "claude", state: "idle", activity_age_seconds: 240, state_age_seconds: 240, recent_idle: true, session_id: "m3", identity: "ambiguous", title: "Update the release notes"},
+        {agent: "claude", state: "waiting", activity_age_seconds: 360, state_age_seconds: 360, session_id: "m4", identity: "unique", title: "Fix flaky tests"},
     ]}})
 
+const NO_EXCEPTIONS: CardExceptions = {loose: false, loose_seconds_left: null, mounts: [], egress: []}
+const AGENT_READINGS: AgentReading[] = [
+    {state: "error:quota", age: 43, model: "Opus"}, {state: "waiting", age: 840, model: "Sonnet"}, {state: "busy", age: 480, model: "sol-h"},
+    {state: "shell", age: 65, model: "terra-m"}, {state: "idle", age: 240, recentIdle: true, model: "astra"},
+    {state: "idle", age: 93600, model: "review-gateway-medium"}, {state: "mystery", age: null, model: "?"},
+]
+
+// Ended, with a title too long for a whole footer.
+const LATEST_SESSION: CardLatestSession = {prefix: 'sample', agent: 'claude', session_id: 'latest', title: 'Restore the checkout validation and move its tests to the shared builders',
+    title_is_fallback: false, title_is_generic: false, live: false, activity_age_seconds: 5400}
+
 const FIXED_CARD_SAMPLES: ContainerRow[] = [
+    // Everything at once: nine mounts, two of the hidden ones attached, and a full footer.
     {...CARD_SAMPLES[0]!, name: 'fixed-access', short_name: 'feature-access-and-session-history-with-a-long-suffix',
-        orchestrator: true, child_count: 7, active_child_count: 3, child_states: {working: 2, waiting: 1, done: 4},
-        card: {...CARD_SAMPLES[0]!.card!, inbox_unread: 128, pr: {number: 28491, state: 'draft', slug: 'example/widgets'},
-            cpu: {percent: 135, limit_cores: 2, load_level: 'ok'}, git: {target: 'orchestrator', ahead: 35, behind: 6, diff: '+124780 -8427', ref_label: 'vs orchestrator'},
-            sessions: [{...CARD_SAMPLES[0]!.card!.sessions[0]!, agent: 'claude', session_id: 'access', cache_state: 'cooling'}]}},
-    {...CARD_SAMPLES[6]!, name: 'fixed-busy', short_name: 'history-ingestion', create_phase: 'cloning',
-        card: {...CARD_SAMPLES[6]!.card!, git: {target: 'host', ahead: 0, behind: 0, diff: 'clean'},
+        orchestrator: true, child_count: 64, active_child_count: 64, waiting_child_count: 2, error_child_count: 1, child_states: {working: 61, waiting: 2, error: 1},
+        job: {label: 'failed', failed: true, kind: 'autostart', phase: 'services', error: 'Port 8080 is already in use'},
+        card: {...CARD_SAMPLES[0]!.card!, inbox_unread: 128, outbox_pending: 120, pr: {number: 28491, state: 'draft', slug: 'example/widgets'}, context_session: 0,
+            exceptions: {...EXCEPTIONS_SAMPLE, mounts: [...EXCEPTIONS_SAMPLE.mounts, ...['pip', 'terraform', 'vault'].map(kind => ({kind, letter: kind[0]!.toUpperCase(), attached: false, configured: true, seconds_left: null, level: 'off' as const}))]},
+            cpu: {percent: 135, limit_cores: 2, load_level: 'mid'}, memory: {used_bytes: 7.6 * 1073741824, limit_bytes: 8 * 1073741824, load_level: 'hi'},
+            git: {target: 'orchestrator', fallback: true, ahead: 35, behind: 6, diff: '+124780 -8427', wt: '+1200 -999', ref_label: 'vs host branch main (orchestrator orch not running or not seen yet)'},
+            sessions: [{...CARD_SAMPLES[0]!.card!.sessions[0]!, agent: 'claude', session_id: 'access', identity: 'unique', cache_state: 'cooling', cache_age_seconds: 1500}]}},
+    {...CARD_SAMPLES[6]!, name: 'fixed-busy', short_name: 'history-ingestion', phase: 'job', create_phase: 'cloning',
+        card: {...CARD_SAMPLES[6]!.card!, exceptions: NO_EXCEPTIONS, git: {target: 'host', ahead: 0, behind: 0, diff: 'clean', wt: 'clean'},
+            latest_session: {...LATEST_SESSION, live: true, title: 'Import the history'},
             cpu: {percent: 0, limit_cores: 2, load_level: 'ok'}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok'}}},
+    {...CARD_SAMPLES[1]!, name: 'fixed-conflict', short_name: 'rebase-in-progress', orchestrator: false,
+        card: {...CARD_SAMPLES[1]!.card!, context: CONTEXT_SAMPLES.pressure, network: 'loose', exceptions: {...NO_EXCEPTIONS, loose: true, egress: ['pypi.org'], mounts: EXCEPTIONS_SAMPLE.mounts.slice(0, 4)}, pr: {number: 42, state: 'merged', slug: 'example/widgets'},
+            git: {target: 'pr', ahead: 3, behind: 1, diff: '+120 -4', wt: '+9 -2', ref_label: 'vs PR #42 head'}, warnings: [{kind: 'unresolved', label: 'Unresolved conflicts'}, {kind: 'conflict', label: 'Merge conflict predicted'}]}},
+    // Nothing could be read, and nothing applies.
+    {...CARD_SAMPLES[2]!, name: 'fixed-unknown', short_name: 'unknown', child: null,
+        card: {...CARD_SAMPLES[2]!.card!, sessions: [], sessions_known: false, conflicts_known: false, context: null, network: null, exceptions: {...NO_EXCEPTIONS, mounts_known: false, egress_known: false}, git: {ahead: null, behind: null, diff: null, wt: null},
+            cpu: {percent: null, limit_cores: 2, load_level: 'ok'}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok'}, inbox_unread: null, outbox_pending: null}},
+    {...CARD_SAMPLES[5]!, name: 'fixed-none', short_name: 'host-checkout',
+        card: {...CARD_SAMPLES[5]!.card!, exceptions: {...NO_EXCEPTIONS, mounts_access: 'configured'}, git: {applicable: false, ahead: null, behind: null, diff: null, wt: null}, latest_session: LATEST_SESSION}},
     {...CARD_SAMPLES[2]!, name: 'fixed-child', short_name: 'child', card: undefined},
 ]
+const FIXED_CARD_ACTIONS = Object.fromEntries(FIXED_CARD_SAMPLES.map(({name}) => [name, ([
+    ['mounts', 'Mounts', 'mounts'], ['egress', 'Egress', 'egress'], ['outbox', 'Outbox', 'outbox'], ['net-strict', 'Strict network'], ['net-loose-15m', 'Loose for 15 min'],
+    ['diff-target', 'Diff with target'], ['diff-wt', 'Uncommitted changes'], ['git-pull', 'Pull from host'], ['job-log', 'Job output'],
+] as const).map(([quick, label, view]): QuickAction => ({id: `${name}-${quick}`, label, section: '', danger: false, quick, view, target: name}))]))
+const METERS: InstanceType<typeof Meter>['$props'][] = [
+    {icon: 'cpu', share: 0.3}, {icon: 'memory', share: 0.75, level: 'warn'}, {icon: 'memory', share: 0.95, level: 'crit'}, {icon: 'cpu', share: null},
+    {icon: 'data-usage', mark: '⧗', share: 0.62}, {icon: 'data-usage', mark: '❆', share: 0.05},
+]
+const PR_STATES = ['open', 'draft', 'merged', 'closed', null] as const
 
 const LIST_CELL_SAMPLE: ContainerRow = {
     ...CARD_SAMPLES[0], child_count: 2, active_child_count: 1, child_states: {working: 1, done: 1},
     card: {...CARD_SAMPLES[0].card!, memory: {used_bytes: 1073741824, limit_bytes: 2147483648, load_level: 'ok'},
         context: CONTEXT_SAMPLES.pressure,
-        sessions: [{agent: 'claude', state: 'busy', activity_age_seconds: 31, model: 'opus', cache_state: 'warm'},
+        sessions: [{agent: 'claude', state: 'busy', activity_age_seconds: 31, model: 'claude-opus-5-5', cache_state: 'warm'},
             {agent: 'codex', state: 'waiting', activity_age_seconds: 60, cache_state: 'cold'},
             {agent: 'claude', state: 'idle', activity_age_seconds: 120},
             {agent: 'claude', state: 'error:quota', activity_age_seconds: 120}],
@@ -277,7 +324,7 @@ const LIST_CELLS = [
 /** The other context readings as the server words them; LIST_CELLS holds Pressure. */
 const LIST_CONTEXTS = [['normal', '62%'], ['warning', '71% Warn'], ['optimize', '30% Optimize']] as const
 
-const BREADCRUMB_CONTAINER: ContainerRow = {...CARD_SAMPLES[0]!, name: "sample-reader", new_session: {effective: 'claude', agents: ['claude-jb'], resumable: []}, cells: ["dev-plan-2"], card: {...CARD_SAMPLES[0]!.card!, sessions: [
+const BREADCRUMB_CONTAINER: ContainerRow = {...CARD_SAMPLES[0]!, name: "sample-reader", new_session: {effective: 'claude', agents: ['claude-jb'], resumable: []}, short_name: "dev-plan-2", cells: ["dev-plan-2"], card: {...CARD_SAMPLES[0]!.card!, sessions: [
     {agent: "claude", state: "busy", activity_age_seconds: 180, session_id: "current", title: "UI grilling"},
     {agent: "claude", state: "idle", activity_age_seconds: 7200, session_id: "earlier", title: "Spec batch A"},
 ]}}
@@ -366,7 +413,7 @@ function galleryHostHistory(metric: string, receive: (reply: HostHistory) => voi
         : {...base, samples: HOST_HISTORY_SAMPLES, cpus: [{at: HOST_HISTORY_SAMPLES[0]!.at, value: 8}]})
     return () => {}
 }
-const GALLERY_VIEW: FrontPageView = {seq: 1, gathered_at: '2026-12-01', repos: BREADCRUMB_FAMILY_REPOS, columns: TABLE_COLUMNS, host: HOST_SAMPLE}
+const GALLERY_VIEW: FrontPageView = {seq: 1, gathered_at: '2026-12-01', stale: false, stale_reason: null, repos: BREADCRUMB_FAMILY_REPOS, columns: TABLE_COLUMNS, host: HOST_SAMPLE}
 const EMPTY_DETAILS: ContainerDetailsView = {...DETAILS_SAMPLE, name: 'sample-stopped', base_image: null, uptime_seconds: null,
     card: {...DETAILS_SAMPLE.card, fresh_tokens: null, cache_read_tokens: null, sessions: [], cpu: {percent: null, limit_cores: null, load_level: 'ok'},
         memory: {used_bytes: null, limit_bytes: null, load_level: 'ok'}, git: {ahead: null, behind: null}, pr: null, inbox_unread: null, warnings: [], network: null}, history: []}
@@ -425,10 +472,12 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
     ],
 }]
 
+const gallery = ref<HTMLElement>()
+useWholePixelGroups(gallery)
 </script>
 
 <template>
-    <main class="gallery">
+    <main ref="gallery" class="gallery">
         <h1 class="gallery-title">Design system</h1>
         <div class="panels">
             <template v-for="palette in PALETTES" :key="palette.id">
@@ -531,6 +580,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                             <Menu label="Sample column display" :items="[{kind: 'group', heading: 'Display', selected: 'both', items: [{value: 'number', label: 'Number'}, {value: 'bar', label: 'Bar'}, {value: 'both', label: 'Both'}]}]">
                                 <template #trigger><IconButton icon="menu" label="Sample column display" compact /></template>
                             </Menu>
+                            <ListCell column="agent" text="" :row="{...LIST_CELL_SAMPLE, card: {...LIST_CELL_SAMPLE.card!, sessions: [], sessions_known: false}}" />
                             <ListCell column="state" text="Stopped" :row="{...LIST_CELL_SAMPLE, state: 'Stopped', phase: null}" />
                             <ListCell column="state" text="Booting" :row="{...LIST_CELL_SAMPLE, phase: 'booting'}" />
                             <ListCell column="state" text="" :row="{...LIST_CELL_SAMPLE, create_phase: 'cloning repository'}" />
@@ -705,6 +755,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                             <StatusChip status="busy" label="working" pulse />
                             <StatusChip status="running" plain>running · 3 h</StatusChip>
                             <StatusChip v-for="status in STATUS_NAMES" :key="`icon-${status}`" :status="status" icon-only />
+                            <StatusChip v-for="status in STATUS_NAMES" :key="`bare-${status}`" :status="status" bare />
                             <StatusChip status="stopped" action aria-label="stopped, lifecycle" />
                             <StatusChip status="running" icon-only action aria-label="running, lifecycle" />
                         </div>
@@ -723,9 +774,20 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                             <SessionPill state="mystery" :age="null" />
                             <SessionPill state="waiting" :age="360" cache="cooling" :cache-age="252" agent="claude" />
                             <SessionPill state="idle" :age="2400" cache="cold" :cache-age="2400" agent="claude" />
-                            <SessionPill state="waiting" :age="125" agent="claude" dense />
-                            <SessionPill state="busy" :age="360" agent="codex" dense />
                             <SessionPillPlaceholder />
+                        </div>
+                    </div>
+
+                    <div class="group" data-group="agent-pills">
+                        <h3 class="group-title">Agent pills</h3>
+                        <p>One session: its state at a fixed place, and how long it has lasted. Several: the most urgent marks and a count. None, and unknown.</p>
+                        <div class="samples agent-pill-samples">
+                            <AgentPill v-for="reading in AGENT_READINGS" :key="reading.state + reading.age" :sessions="[reading]" />
+                            <AgentPill :sessions="[AGENT_READINGS[2]!]" choice />
+                            <AgentPill :sessions="AGENT_READINGS.slice(0, 2)" />
+                            <AgentPill :sessions="AGENT_READINGS" />
+                            <AgentPill :sessions="[]" />
+                            <AgentPill :sessions="[]" unknown />
                         </div>
                     </div>
 
@@ -736,30 +798,65 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
 
                     <div class="group">
                         <h3 class="group-title">Container cards</h3>
-                        <ul class="rows"><ContainerCard v-for="sample in CARD_SAMPLES" :key="sample.name" :row="{...sample, name: `${sample.name}-${palette.id}-${theme.id}-${profile.id}`}" :child-marker="!!sample.child" />
-                            <ContainerCard :row="{...CARD_SAMPLES[1]!, name: 'sample-children', short_name: 'orchestrator', cells: ['orchestrator'], child_count: 3, active_child_count: 2, child_states: {working: 2, done: 1}, card: {...CARD_SAMPLES[1]!.card!, sessions: []}}" />
-                            <ContainerCard :row="{...CARD_SAMPLES[5]!, name: 'sample-creating', short_name: 'new-container', cells: ['new-container'], phase: 'job', create_phase: 'cloning'}" />
+                        <ul class="rows"><ContainerCard prefix="sample" v-for="sample in CARD_SAMPLES" :key="sample.name" :row="{...sample, name: `${sample.name}-${palette.id}-${theme.id}-${profile.id}`}" :child-marker="!!sample.child" />
+                            <ContainerCard prefix="sample" :row="{...CARD_SAMPLES[1]!, name: 'sample-children', short_name: 'orchestrator', cells: ['orchestrator'], child_count: 3, active_child_count: 2, child_states: {working: 2, done: 1}, card: {...CARD_SAMPLES[1]!.card!, sessions: []}}" />
+                            <ContainerCard prefix="sample" :row="{...CARD_SAMPLES[5]!, name: 'sample-creating', short_name: 'new-container', cells: ['new-container'], phase: 'job', create_phase: 'cloning'}" />
                         </ul>
                         <h4 class="sample-title">Selected in a family</h4>
                         <div style="background: color-mix(in srgb, var(--md-primary-container) 35%, transparent); padding: var(--md-space-8); border-radius: var(--md-shape-medium)">
-                            <ul class="rows"><ContainerCard :row="{...CARD_SAMPLES[0]!, name: 'sample-selected-parent', short_name: 'selected-parent', cells: ['selected-parent'], orchestrator: true}" selecting selected /><ContainerCard :row="{...CARD_SAMPLES[1]!, name: 'sample-selected-child', short_name: 'selected-child', cells: ['selected-child'], orchestrator: false}" selecting selected /><ContainerCard :row="{...CARD_SAMPLES[2]!, name: 'sample-unselected-child', short_name: 'unselected-child', cells: ['unselected-child'], orchestrator: false}" selecting /></ul>
+                            <ul class="rows"><ContainerCard prefix="sample" :row="{...CARD_SAMPLES[0]!, name: 'sample-selected-parent', short_name: 'selected-parent', cells: ['selected-parent'], orchestrator: true}" selecting selected /><ContainerCard prefix="sample" :row="{...CARD_SAMPLES[1]!, name: 'sample-selected-child', short_name: 'selected-child', cells: ['selected-child'], orchestrator: false}" selecting selected /><ContainerCard prefix="sample" :row="{...CARD_SAMPLES[2]!, name: 'sample-unselected-child', short_name: 'unselected-child', cells: ['unselected-child'], orchestrator: false}" selecting /></ul>
                         </div>
-                        <h4 class="sample-title">Compact card</h4>
-                        <ul class="rows"><ContainerCard :row="{...CARD_SAMPLES[0]!, child: {orchestrator: null, orchestrator_short_name: 'orch', state: 'working', runner: 'codex/opus'}}" prefix="sample" runner="codex/opus" compact /></ul>
+                        <h4 class="sample-title">Menu row</h4>
+                        <ul class="rows"><ContainerCard :row="{...CARD_SAMPLES[0]!, child: {orchestrator: null, orchestrator_short_name: 'orch', state: 'working', runner: 'codex/opus'}}" prefix="sample" breadcrumb /></ul>
                     </div>
 
                     <div class="group" data-group="container-card-fixed">
                         <h3 class="group-title">Fixed container cards</h3>
-                        <p>Busy data, a running operation, and a child awaiting readings.</p>
-                        <GalleryDashboard :view="GALLERY_VIEW" :menus="{'fixed-access': [{id: 'mounts', label: 'Mounts', section: '', danger: false, view: 'mounts'}]}" :sections="CONTEXT_MENU_SECTIONS" :settings="GALLERY_VIEW_SETTINGS">
-                            <ul class="rows"><ContainerCard v-for="sample in FIXED_CARD_SAMPLES" :key="sample.name" :row="sample" prefix="sample" :child-marker="!!sample.child" fixed /></ul>
+                        <p>Busy data, a running operation, an open conflict, nothing known, nothing applicable, and a child awaiting readings.</p>
+                        <GalleryDashboard :view="GALLERY_VIEW" :menus="{}" :cards="FIXED_CARD_ACTIONS" :sections="CONTEXT_MENU_SECTIONS" :settings="GALLERY_VIEW_SETTINGS">
+                            <ul class="rows"><ContainerCard v-for="sample in FIXED_CARD_SAMPLES" :key="sample.name" :row="sample" prefix="sample" :child-marker="!!sample.child" /></ul>
                         </GalleryDashboard>
+                    </div>
+
+                    <div class="group" data-group="stale-state">
+                        <h3 class="group-title">Last known state</h3>
+                        <p>The card keeps its readings, places and views; its boundary is dashed and its runs are closed with the reason.</p>
+                        <StaleNotice :reason="NOT_CONNECTED" />
+                        <StaleNotice reason="refresh failed: incus is not responding" />
+                        <GalleryDashboard :view="{...GALLERY_VIEW, stale: true, stale_reason: 'refresh failed: incus is not responding'}" :menus="{}" :cards="FIXED_CARD_ACTIONS" :sections="CONTEXT_MENU_SECTIONS" :settings="GALLERY_VIEW_SETTINGS">
+                            <ul class="rows"><ContainerCard v-for="(sample, index) in FIXED_CARD_SAMPLES.slice(0, 2)" :key="sample.name" :row="sample" prefix="sample" :context="index === 1" /></ul>
+                        </GalleryDashboard>
+                    </div>
+
+                    <div class="group" data-group="card-readings">
+                        <h3 class="group-title">Card readings</h3>
+                        <p>Meters with and without a level, a limit or a cooling cache; mount letters by time left; changed lines, pull requests, children and counts.</p>
+                        <div class="sample-row"><span v-for="(meter, index) in METERS" :key="index" class="meter-sample"><Meter v-bind="meter">1.35/2</Meter></span></div>
+                        <div class="sample-row"><MountLetter v-for="mount in EXCEPTIONS_SAMPLE.mounts" :key="mount.kind" :mount="mount" /><MountLetter :mount="EXCEPTIONS_SAMPLE.mounts[0]!" :known="false" /></div>
+                        <div class="sample-row"><ChangeCount sign="Δ" diff="+120 -4" /><ChangeCount sign="WT" diff="clean" /><ChangeCount sign="Δ" diff="+124780 -8427" /><ChangeCount sign="WT" :diff="null" /><ChangeCount sign="WT" :diff="null" :applicable="false" /></div>
+                        <div class="sample-row"><PrBadge v-for="state in PR_STATES" :key="String(state)" :pr="{number: 42, state}" plain /></div>
+                        <div class="sample-row"><ChildSummary :active="3" :total="7" :waiting="1" :errors="1" /><ChildSummary :active="64" :total="128" :waiting="null" :errors="0" /><CountBadge icon="mail" :count="3" /><CountBadge icon="outbox" :count="128" /><CountBadge icon="mail" :count="null" /></div>
+                    </div>
+
+                    <div class="group" data-group="card-targets">
+                        <h3 class="group-title">Card targets</h3>
+                        <p>Every cell is one target. Hover, focus or long-press a cell to inspect it.</p>
+                        <ul class="rows"><li class="card-target-sample ui-card-targets">
+                            <CardTarget to="/ui" label="Open billing-session-refresh-api" underline><span>billing…api</span></CardTarget>
+                            <CardTarget action label="Conversation" :hint="'Claude · waiting for 14 min\nOpen the transcript'">◆ 14m</CardTarget>
+                            <Menu label="Mount actions" :items="[{value: 'extend', label: 'Extend docker'}, {value: 'detach', label: 'Detach docker'}]">
+                                <template #trigger><CardTarget action label="Mounts" hint="docker, 14 min left">D 14m</CardTarget></template>
+                            </Menu>
+                            <CardTarget label="Children" hint="2 active of 5">2/5</CardTarget>
+                            <CardTarget action label="CPU" hint="1.35 of 2 cores">1.35/2<template #preview><ResourceSparkline label="CPU" unit="%" :value="40" :limit="200" :samples="[{at: '2026-12-01T10:00:00Z', value: 10}, {at: '2026-12-01T10:00:30Z', value: 60}, {at: '2026-12-01T10:01:00Z', value: 40}]" /></template></CardTarget>
+                            <CardTarget action disabled label="Network" hint="Changing the network is disabled for remote use">Strict</CardTarget>
+                        </li></ul>
                     </div>
 
                     <div class="group" data-group="card-part-hover">
                         <h3 class="group-title">Card part hover</h3>
-                        <GalleryDashboard :view="GALLERY_VIEW" :menus="{'sample-part': [{id: 'mounts', label: 'Mounts', section: '', danger: false, view: 'mounts'}]}" :sections="CONTEXT_MENU_SECTIONS" :settings="GALLERY_VIEW_SETTINGS">
-                            <ul class="rows"><ContainerCard :row="{...CARD_SAMPLES[0]!, name: 'sample-part'}" /></ul>
+                        <GalleryDashboard :view="GALLERY_VIEW" :menus="{}" :cards="{'sample-part': [{id: 'part-mounts', label: 'Mounts', section: '', danger: false, view: 'mounts', quick: 'mounts'}]}" :sections="CONTEXT_MENU_SECTIONS" :settings="GALLERY_VIEW_SETTINGS">
+                            <ul class="rows"><ContainerCard prefix="sample" :row="{...CARD_SAMPLES[0]!, name: 'sample-part'}" /></ul>
                         </GalleryDashboard>
                     </div>
 
@@ -812,7 +909,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                         <Disclosure v-model:open="detailSamples[`${palette.id}-${theme.id}-${profile.id}`]" label="Details" detail="2 exceptions · Uptime 2h · Tokens 124k" />
                         <ContainerDetails v-if="detailSamples[`${palette.id}-${theme.id}-${profile.id}`]" :details="DETAILS_SAMPLE" part="details" />
                         <Disclosure label="Children (2)" :open="childSamples[`${palette.id}-${theme.id}-${profile.id}`] !== false" @update:open="childSamples[`${palette.id}-${theme.id}-${profile.id}`] = $event" />
-                        <ul v-if="childSamples[`${palette.id}-${theme.id}-${profile.id}`] !== false" class="rows"><ContainerCard v-for="sample in CARD_SAMPLES.slice(0, 2)" :key="sample.name" :row="sample" compact /></ul>
+                        <ul v-if="childSamples[`${palette.id}-${theme.id}-${profile.id}`] !== false" class="rows"><ContainerCard prefix="sample" v-for="sample in CARD_SAMPLES.slice(0, 2)" :key="sample.name" :row="sample" include-ancestors /></ul>
                         <p>Unknown context window</p>
                         <div class="gallery-strips">
                             <ContextBar :context="null" profile="codex" model="opus" change-model @change-model="showModelSample(`${palette.id}-${theme.id}-${profile.id}`, $event)" />
@@ -838,7 +935,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                     <div class="group">
                         <h3 class="group-title">Host bar</h3>
                         <h4 class="sample-title">One-row card</h4>
-                        <ContainerCard :row="CARD_SAMPLES[0]!" density="row" metric="cpu" />
+                        <ContainerCard prefix="sample" :row="CARD_SAMPLES[0]!" density="row" metric="cpu" />
                         <HostBar :host="HOST_SAMPLE" />
                         <HostBar :host="{segments: HOST_SAMPLE.segments.filter(segment => segment.kind !== 'swap')}" />
                     </div>
@@ -982,6 +1079,8 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
                                 <MenuRow as="label"><span>Follow new messages</span><Switch label="Follow new messages" :model-value="true" /></MenuRow>
                                 <MenuRow action section-start>Save preferences</MenuRow>
                             </Dialog>
+                            <SessionChooserSample />
+                            <SessionChooserSample incomplete />
                             <!-- The headed dropdown uses MenuRow's label-only semantics, unlike preferences headings. -->
                             <Menu label="Container actions" :items="MENU_SAMPLE">
                                 <template #trigger><Button>Container actions</Button></template>
@@ -1255,6 +1354,7 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
     align-items: center;
     gap: var(--md-space-8);
 }
+.agent-pill-samples > * { width: var(--md-container-card-agent); }
 .samples + .samples {
     margin-top: var(--md-space-8);
 }
@@ -1267,11 +1367,23 @@ const STRIP_QUOTA: (QuotaReading & {current: boolean})[] = [{
     margin: 0;
     padding: 0;
     display: grid;
+    /* A card's preferred width must not grow the sample's track. */
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--md-space-4);
 }
-/* Do not let the fixed card's preferred width grow the sample's grid track. */
+.sample-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--md-space-16); margin-block: var(--md-space-8); font-size: var(--md-container-card-count); }
+.meter-sample { width: 7rem; }
+.card-target-sample {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-rows: var(--md-target-min);
+    border: 1px solid var(--md-hairline);
+    border-radius: var(--md-shape-large);
+    overflow: hidden;
+    background: var(--md-surface-container-lowest);
+}
+.card-target-sample .card-target { justify-content: center; }
 [data-group="container-card-fixed"] .rows {
-    grid-template-columns: minmax(0, 1fr);
     /* Round gallery tracks, not the cards, so subsequent groups stay pixel-aligned. */
     grid-auto-rows: round(up, calc(var(--md-container-card-header) + 2 * var(--md-container-card-data-row) + var(--md-container-card-footer) + 2 * var(--md-container-card-inset) + 2px), 1px);
 }

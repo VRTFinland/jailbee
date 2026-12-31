@@ -12,7 +12,7 @@ function row(name: string, ...ages: (number | null)[]): ContainerRow {
 }
 
 function view(repos: RepoRow[], extra: Partial<FrontPageView> = {}): FrontPageView {
-    return {seq: 1, gathered_at: "", columns: [], repos, ...extra}
+    return {seq: 1, gathered_at: "", stale: false, stale_reason: null, columns: [], repos, ...extra}
 }
 
 const prefixes = (repos: RepoRow[]) => repos.map(repo => repo.prefix)

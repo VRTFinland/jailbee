@@ -170,6 +170,8 @@ def _group(raw: Any) -> RepoGroup:
     for key in ("agent_homes", "agent_config_homes", "optional_mounts"):
         if key in raw:
             raw[key] = tuple(raw[key])
+    # A fixture lists every agent of its world unless it says otherwise.
+    raw.setdefault("agent_state_complete", True)
     return RepoGroup(containers=containers, **raw)
 
 

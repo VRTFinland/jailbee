@@ -10,6 +10,7 @@ import Icon from './ui/Icon.vue'
 import OutboxKindChip from './ui/OutboxKindChip.vue'
 import StatusChip from './ui/StatusChip.vue'
 import TabStrip from './ui/TabStrip.vue'
+import StaleNotice from './ui/StaleNotice.vue'
 import Skeleton from './ui/Skeleton.vue'
 import Spinner from './ui/Spinner.vue'
 import Menu from './ui/Menu.vue'
@@ -77,14 +78,16 @@ const publishLabel = computed(() => {
 // Must match the `@media (max-width: 699px)` rule in this file's style block.
 const OUTBOX_PHONE_QUERY = '(max-width: 699px)'
 const phoneLayout = useMediaQuery(OUTBOX_PHONE_QUERY)
+/** Nothing is published or dropped while the state is only the last known one. */
+const blocked = computed(() => !!dashboard?.mutationsBlocked && !props.sample)
 const publishDisabled = computed(() => {
     const v = view.value
-    if (!v || v.busy) return true
+    if (!v || v.busy || blocked.value) return true
     if (v.publish_count) return false
     if (v.marked_count) return true  // marks, but none of them a publishable proposal
     return !canPublishPreview.value || (phoneLayout.value && !preview.value)
 })
-const showPublishHint = computed(() => publishDisabled.value && !view.value?.busy)
+const showPublishHint = computed(() => publishDisabled.value && !view.value?.busy && !blocked.value)
 const orderedQuestionChoices = computed(() => {
     const choices = view.value?.question?.choices ?? []
     const cancel = choices.filter(([, value]) => value === 'cancel' || value === 'no')
@@ -106,9 +109,17 @@ let pendingBackground = false
 /** The error shown came from a background read: the next background success clears it. */
 let backgroundError = false
 const refreshing = ref(false)
+/** Intents that publish or drop something, or lead there (`web/outbox.py` RUN_INTENTS), and the answers that do not. */
+const RUN_INTENTS = new Set(['publish', 'delete', 'delete-this', 'answer'])
+const DECLINED = new Set(['cancel', 'no'])
 const queued: {intent: string; key: OutboxKey | null; value?: string}[] = []
 function sameKey(a: OutboxKey | null | undefined, b: OutboxKey | null | undefined) { return !!a && !!b && JSON.stringify(a) === JSON.stringify(b) }
 function intent(intent = 'state', key: OutboxKey | null = null, value?: string, background = false) {
+    // Asked here because a queued request comes through here too.
+    if (blocked.value && RUN_INTENTS.has(intent) && !(intent === 'answer' && DECLINED.has(value ?? ''))) {
+        dashboard?.reportActionNotice(dashboard.runRefusal() ?? 'Nothing was sent.')
+        return
+    }
     if (props.sample) {
         if (intent === 'preview' && key && view.value) view.value = {...view.value, cursor: key}
         return
@@ -271,6 +282,7 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
                 </section>
             </div>
             <p v-for="line in view.status" :key="line" role="status">{{ line }}</p>
+            <StaleNotice v-if="dashboard?.staleReason" role="status" :reason="dashboard.staleReason" />
         </template>
         <template #actions>
             <div v-if="view?.tab === 'outbox'" ref="footer" class="outbox-footer" :data-preview="preview">
@@ -284,22 +296,22 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
                             <template v-if="confirmation.draft_fallback"> · Draft review unavailable; this will publish normally.</template></span>
                     </div>
                     <Button data-publish-cancel variant="text" @click="intent('cancel')">Cancel</Button>
-                    <Button variant="primary" :disabled="confirmation.phase !== 'confirm'" @click="intent('answer', null, confirmation.answer ?? 'publish')">Publish</Button>
+                    <Button variant="primary" :disabled="blocked || confirmation.phase !== 'confirm'" @click="intent('answer', null, confirmation.answer ?? 'publish')">Publish</Button>
                     <details v-if="confirmation.lines.length" class="outbox-plan" :open="confirmation.lines.some(line => line.startsWith('⚠'))">
                         <summary>Publication plan</summary>
                         <div class="outbox-question"><p v-for="(line, index) in confirmation.lines" :key="index">{{ line }}</p></div>
                     </details>
                 </template>
                 <template v-else>
-                <Button v-if="view.abilities.delete" class="outbox-list-delete" variant="danger" :disabled="!!view.busy" @click="intent('delete')">Delete</Button>
-                <Button v-if="view.abilities.delete && preview" class="outbox-phone-delete" variant="danger" :disabled="!!view.busy || !view.cursor" @click="intent('delete-this', view.cursor)">Delete</Button>
+                <Button v-if="view.abilities.delete" class="outbox-list-delete" variant="danger" :disabled="blocked || !!view.busy" @click="intent('delete')">Delete</Button>
+                <Button v-if="view.abilities.delete && preview" class="outbox-phone-delete" variant="danger" :disabled="blocked || !!view.busy || !view.cursor" @click="intent('delete-this', view.cursor)">Delete</Button>
                 <Button class="outbox-manifest" variant="text" @click="intent('raw')">{{ view.raw ? 'Preview' : 'Manifest' }}</Button>
                 <span v-if="view.publish_count || !view.abilities.publish && !view.abilities.create_pr" class="outbox-marked">{{ view.marked_count }} marked</span>
                 <div v-if="view.abilities.publish || view.abilities.create_pr" class="outbox-list-publish">
                     <span v-if="showPublishHint" class="outbox-publish-hint">Mark proposals to publish</span>
                     <Button variant="primary" :split="draftableSelection ? 'start' : undefined" :disabled="publishDisabled" @click="intent('publish', view.publish_count ? null : view.cursor)">{{ publishLabel }}</Button>
                     <Menu v-if="draftableSelection" label="Publish options" :items="publishModes" @select="mode => intent('publish', null, mode)">
-                        <template #trigger><Button variant="primary" split="end" narrow :disabled="!!view.busy" aria-label="More publish options" icon="expand" /></template>
+                        <template #trigger><Button variant="primary" split="end" narrow :disabled="blocked || !!view.busy" aria-label="More publish options" icon="expand" /></template>
                     </Menu>
                 </div>
                 </template>
@@ -308,7 +320,8 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer); closeSession() })
     </Dialog>
     <Dialog :open="!!view?.question && open" :title="view?.question?.title ?? 'Outbox question'" @update:open="!$event && intent('cancel')">
         <div class="outbox-question"><p v-for="(line, index) in view?.question?.lines" :key="index">{{ line }}</p></div>
-        <template #actions><Button v-for="[label, value, primary] in orderedQuestionChoices" :key="value" :variant="primary ? 'primary' : 'text'" @click="intent('answer', null, value)">{{ label }}</Button></template>
+        <StaleNotice v-if="dashboard?.staleReason" role="status" :reason="dashboard.staleReason" />
+        <template #actions><Button v-for="[label, value, primary] in orderedQuestionChoices" :key="value" :disabled="blocked && !DECLINED.has(value)" :variant="primary ? 'primary' : 'text'" @click="intent('answer', null, value)">{{ label }}</Button></template>
     </Dialog>
 </template>
 <style scoped>

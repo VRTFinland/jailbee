@@ -2,10 +2,11 @@
 // front page's live state and the live transcript subscriptions. App.vue
 // starts it on authenticated routes and stops it on public ones; views reach
 // it with useDashboard().
-import {inject, reactive, shallowRef, watch, type InjectionKey} from "vue"
+import {effectScope, inject, reactive, shallowRef, watch, type InjectionKey} from "vue"
 import {apiFetch, getToken, NO_LOGIN_TOKEN} from "./api"
 import {defaultNotificationSettings, type NotificationSettings} from './browserNotifications'
 import {actionNoticeKey, rowDismissal, type NotificationRow} from './actionNotifications'
+import {blockRuns} from "./blockedRuns"
 import {flatMenuItems} from "./components/ui/menuTree"
 import {showUnavailable} from './menuFeedback'
 
@@ -19,6 +20,8 @@ import {
     type QuotaRow,
     type GrantEdit,
     type ActionMenuEntry,
+    type ActionMenuItem,
+    type QuickAction,
     type MenuSection,
     type BulkVerb,
     type RunBulkAction,
@@ -29,7 +32,6 @@ import {
     type ContainerDetailsView,
     type CardSettings,
     type ViewSettings,
-    type SyncVariant,
     type ClientMessage,
     type DraftKey,
     type FollowKey,
@@ -68,6 +70,9 @@ export type RunReply = {entryId: number} | {reason: string; cancelled?: boolean}
 
 /** Session storage key of this tab's draft writer id. */
 const DRAFT_WRITER_KEY = "jailbee:draft-writer"
+/** Why changes are blocked, as `Dashboard.mutationsBlocked` says it. */
+export const NOT_CONNECTED = "not connected to the server"
+export const AWAITING_PAGE = "waiting for current state from the server"
 /** What a refused user-initiated send tells the user (the notification list's "Action refused" row). */
 export const NOT_CONNECTED_NOTICE = "Not connected to the server: nothing was sent. Try again once the connection is back."
 
@@ -133,6 +138,8 @@ export interface DashboardState {
     destroyConfirmation: {targets: string[]; itemId?: string} | null
     actionsDisabled: boolean
     actionMenus: Record<string, ActionMenuEntry[]>
+    /** Each container's direct card actions, found by their `quick` key. */
+    cardActions: Record<string, QuickAction[]>
     repositoryMenus: Record<string, ActionMenuEntry[]>
     globalActions: ActionMenuEntry[]
     ownRepositoryMenus: Record<string, ActionMenuEntry[]>
@@ -165,6 +172,8 @@ export interface DashboardState {
     fileRoots: FileRoot[] | null
     status: string | null
     connected: boolean
+    /** No page has arrived since the connection was last lost, so `view` is from before it. */
+    awaitingPage: boolean
     outdated: boolean
     device: string
     uploads: UploadSettings | null
@@ -233,6 +242,7 @@ function emptyState(): DashboardState {
         destroyConfirmation: null,
         actionsDisabled: true,
         actionMenus: {},
+        cardActions: {},
         repositoryMenus: {},
         globalActions: [],
         ownRepositoryMenus: {},
@@ -258,6 +268,7 @@ function emptyState(): DashboardState {
         fileRoots: null,
         status: null,
         connected: false,
+        awaitingPage: false,
         outdated: false,
         device: "",
         uploads: null,
@@ -431,7 +442,10 @@ export class Dashboard {
     /** The session is locked: a connection asks for nothing (the server refuses it) until `unlocked`. */
     private held = false
 
-    constructor(private readonly factory: SocketFactory) {}
+    constructor(private readonly factory: SocketFactory) {
+        // Detached: the menus follow the block for as long as the dashboard lives.
+        effectScope(true).run(() => watch(() => this.mutationsBlocked, () => this.presentMenus(), {flush: "sync"}))
+    }
 
     /** Where to go when the session is gone (App.vue sends the user to login). */
     onUnauthorized(handler: () => void): void {
@@ -450,6 +464,7 @@ export class Dashboard {
             onMessage: (message) => this.handle(message),
             onConnectionChange: (connected) => {
                 this.state.connected = connected
+                if (!connected) this.state.awaitingPage = this.state.view !== null
                 if (connected && this.bulkTargets.length) this.getBulkActions(this.bulkTargets)
                 if (connected && this.pendingVisit) this.visit(this.pendingVisit.prefix, this.pendingVisit.container)
                 for (const entry of this.details.values()) {
@@ -503,7 +518,7 @@ export class Dashboard {
                 }
                 if (!connected && this.state.cardSettingsPending) {
                     this.clearSettingsPending()
-                    this.state.cardSettingsError = "Card settings could not be saved: disconnected."
+                    this.state.cardSettingsError = "Panel settings could not be saved: disconnected."
                 }
             },
             onUnauthorized: () => this.unauthorized(),
@@ -522,7 +537,8 @@ export class Dashboard {
         this.dropData()
         this.socket?.stop()
         this.socket = null
-        this.state.connected = false
+        // The next sign-in may see less: nothing of this one may outlive it.
+        Object.assign(this.state, emptyState(), {outdated: this.state.outdated})
     }
 
     /** Forget what the server sent and cancel what was asking for more. */
@@ -716,6 +732,76 @@ export class Dashboard {
         showUnavailable(reason)
     }
 
+    /**
+     * Why nothing may be changed now, in words; null while changes are allowed.
+     *
+     * The last known state stays readable, but only a page that says it is
+     * current lifts this: an open connection alone proves nothing. The server
+     * refuses stale runs itself; this tells the user before they try. Before
+     * the first page there is no known state on screen, so nothing to act on.
+     */
+    get mutationsBlocked(): string | null {
+        const {connected, awaitingPage, view} = this.state
+        if (!connected) return NOT_CONNECTED
+        if (awaitingPage) return AWAITING_PAGE
+        return view?.stale ? view.stale_reason ?? AWAITING_PAGE : null
+    }
+
+    /** Why the state on screen is only the last known one; null while it is current or there is none. */
+    get staleReason(): string | null {
+        return this.state.view === null ? null : this.mutationsBlocked
+    }
+
+    /** The refusal of a run now, or null when it may be sent. */
+    runRefusal(): string | null {
+        const blocked = this.mutationsBlocked
+        return blocked === null ? null : blocked === NOT_CONNECTED ? NOT_CONNECTED_NOTICE : `Nothing was sent: ${blocked}.`
+    }
+
+    /** Say why a run is refused now; false when it may be sent. */
+    refuseRun(): boolean {
+        const refusal = this.runRefusal()
+        if (refusal !== null) this.reportActionNotice(refusal)
+        return refusal !== null
+    }
+
+    /** Close every run in the menus while changes are blocked, with the reason, and give them back after. */
+    private presentMenus(): void {
+        const reason = this.mutationsBlocked
+        const state = this.state
+        const all = <T extends ActionMenuEntry>(menus: Record<string, T[]>) =>
+            Object.fromEntries(Object.entries(menus).map(([name, entries]) => [name, blockRuns(entries, reason)]))
+        state.actionMenus = all(state.actionMenus)
+        state.cardActions = all(state.cardActions)
+        state.repositoryMenus = all(state.repositoryMenus)
+        state.ownRepositoryMenus = all(state.ownRepositoryMenus)
+        state.ownSessionMenus = all(state.ownSessionMenus)
+        state.globalActions = blockRuns(state.globalActions, reason)
+    }
+
+    /** What was offered for a container or repository goes with it: a page without it is the current scope. */
+    private dropOutOfScope(containers: ReadonlySet<string>, repositories: ReadonlySet<string>): void {
+        const state = this.state
+        if (state.destroyConfirmation?.targets.some(name => !containers.has(name))) state.destroyConfirmation = null
+        let dropped = false
+        const keep = <T>(menus: Record<string, T>, has: (key: string) => boolean): Record<string, T> => {
+            const kept = Object.entries(menus).filter(([key]) => has(key))
+            if (kept.length === Object.keys(menus).length) return menus
+            dropped = true
+            return Object.fromEntries(kept)
+        }
+        const container = (name: string) => containers.has(name)
+        const repository = (prefix: string) => repositories.has(prefix)
+        state.actionMenus = keep(state.actionMenus, container)
+        state.cardActions = keep(state.cardActions, container)
+        state.repositoryMenus = keep(state.repositoryMenus, repository)
+        state.ownRepositoryMenus = keep(state.ownRepositoryMenus, repository)
+        state.ownSessionMenus = keep(state.ownSessionMenus, key => key.startsWith("repo:") ? repository(key.slice(5)) : container(key))
+        // The server pushes menus only when they change: a row that a gather
+        // merely missed would come back without them.
+        if (dropped) this.requestMenus()
+    }
+
     /** A send the user asked for: refused with a visible notice rather than lost while the socket is down. */
     private sendUserRequest(message: ClientMessage): boolean {
         if (this.socket && this.socket.send(message) !== false) return true
@@ -800,6 +886,8 @@ export class Dashboard {
      * Acknowledged requests use the shared pending state instead of the six-second timer.
      */
     private requestRun(prefix: string, retryAdvice: string, message: (request_id: string) => ClientMessage, onSlow?: () => void, pending?: {label: string; target: string; presentation?: ActionPresentation}, acknowledged = false): Promise<RunReply> {
+        const refusal = this.runRefusal()
+        if (refusal !== null) return Promise.resolve({reason: refusal})
         const request_id = `${prefix}-${crypto.randomUUID()}`
         if (pending) {
             this.startPending(request_id, pending.label, pending.target, pending.presentation)
@@ -838,7 +926,8 @@ export class Dashboard {
     }
 
     runMenuItem(item_id: string): void {
-        const item = Object.values(this.state.actionMenus).flatMap(flatMenuItems).find(item => item.id === item_id)
+        if (this.refuseRun()) return
+        const item = this.containerItem(item_id)
         if (item?.icon === 'destroy' && item.target) {
             this.state.destroyConfirmation = {targets: [item.target], itemId: item_id}
             return
@@ -846,11 +935,18 @@ export class Dashboard {
         this.sendMenuItem(item_id)
     }
 
+    /** A container's menu leaf, or a card action no menu lists. */
+    private containerItem(item_id: string): ActionMenuItem | undefined {
+        return [...Object.values(this.state.actionMenus).flatMap(flatMenuItems), ...Object.values(this.state.cardActions).flat()]
+            .find(item => item.id === item_id)
+    }
+
     private sendMenuItem(item_id: string): void {
+        if (this.refuseRun()) return
         const request_id = `action-${crypto.randomUUID()}`
         this.actionRequests.add(request_id)
-        const menus = [...Object.values(this.state.actionMenus), ...Object.values(this.state.repositoryMenus), this.state.globalActions]
-        const item = menus.flatMap(flatMenuItems).find(item => item.id === item_id)
+        const item = this.containerItem(item_id)
+            ?? [...Object.values(this.state.repositoryMenus), this.state.globalActions].flatMap(flatMenuItems).find(item => item.id === item_id)
         const pending = item && this.startPending(request_id, item.label, item.target ?? '', item.output ? 'output' : 'background')
         if (item) this.toastRequests.set(request_id, item.label)
         if (!this.sendUserRequest({type: "run_menu_item", v: PROTOCOL_VERSION, request_id, item_id})) {
@@ -917,6 +1013,7 @@ export class Dashboard {
     }
 
     runBulkAction(verb: string, targets: string[]): void {
+        if (this.refuseRun()) return
         if (verb === 'destroy') {
             this.state.destroyConfirmation = {targets: [...targets]}
             return
@@ -969,6 +1066,7 @@ export class Dashboard {
 
     /** A user request whose reply starts an action: progress and toast until it does. */
     private sendTracked(message: RunBulkAction | RunMerge, label: string, target: string, presentation: ActionPresentation): void {
+        if (this.refuseRun()) return
         const request_id = message.request_id
         this.actionRequests.add(request_id)
         this.startPending(request_id, label, target, presentation)
@@ -983,6 +1081,8 @@ export class Dashboard {
 
     finishDestroyConfirmation(confirmed: boolean): void {
         const pending = this.state.destroyConfirmation
+        // The question stays: it can be answered once the state is current again.
+        if (confirmed && pending && this.refuseRun()) return
         this.state.destroyConfirmation = null
         if (!confirmed || !pending) return
         if (pending.itemId) this.sendMenuItem(pending.itemId)
@@ -1404,10 +1504,10 @@ export class Dashboard {
         this.state.viewSettingsPending = false
     }
 
-    /** Saves the card settings; a null sync variant restores the default. */
-    saveCardSettings(card: string[] | null, popup: string[] | null, sync: SyncVariant | null = null): void {
+    /** Saves the panel's fields; null restores the defaults. */
+    savePanelFields(popup: string[] | null): void {
         if (!this.socket || !this.state.connected) {
-            this.state.cardSettingsError = "Card settings unavailable while disconnected."
+            this.state.cardSettingsError = "Panel settings unavailable while disconnected."
             return
         }
         this.state.cardSettingsError = null
@@ -1416,9 +1516,9 @@ export class Dashboard {
         this.pendingSettings = request_id
         this.settingsTimeout = setTimeout(() => {
             this.clearSettingsPending()
-            this.state.cardSettingsError = "Card settings request timed out. Reconnect to check the saved value."
+            this.state.cardSettingsError = "Panel settings request timed out. Reconnect to check the saved value."
         }, 6000)
-        this.socket.send({type: "set_card_settings", v: PROTOCOL_VERSION, request_id, card, popup, sync})
+        this.socket.send({type: "set_card_settings", v: PROTOCOL_VERSION, request_id, popup})
     }
 
     private clearSettingsPending(): void {
@@ -1769,11 +1869,13 @@ export class Dashboard {
             case "action_menus":
                 this.state.actionsDisabled = message.disabled
                 this.state.actionMenus = message.containers ?? {}
+                this.state.cardActions = message.card ?? {}
                 this.state.repositoryMenus = message.repositories ?? {}
                 this.state.globalActions = message.global_actions ?? []
                 this.state.ownRepositoryMenus = message.own_repositories ?? {}
                 this.state.ownSessionMenus = message.own_sessions ?? {}
                 this.state.menuSections = message.sections ?? []
+                this.presentMenus()
                 break
             case "action_accepted":
                 this.acceptPending(message.request_id)
@@ -2000,7 +2102,9 @@ export class Dashboard {
                         || row.repos.some(prefix => liveQuotaAccounts.has(JSON.stringify([prefix, row.agent, row.account, row.group])))))
                     .map(row => ({...row, repos: row.repos.filter(prefix => prefixes.has(prefix)), containers: row.containers.filter(name => names.has(name))}))
                 const ids = new Set(newer.map(row => `${row.agent}:${row.account}:${row.group}`))
+                this.state.awaitingPage = false
                 this.state.view = newer.length ? {...incoming, quota: [...(incoming.quota ?? []).filter(row => !ids.has(`${row.agent}:${row.account}:${row.group}`)), ...newer]} : incoming
+                this.dropOutOfScope(names, prefixes)
                 const rows = new Map(this.state.view.repos.flatMap(repo => repo.containers).map(row => [row.name, row]))
                 for (const [name, entry] of this.details) {
                     const key = this.detailsKey(name, rows)

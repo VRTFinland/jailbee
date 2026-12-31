@@ -14,6 +14,8 @@ const props = withDefaults(defineProps<{
     placement?: "dialog" | "drawer" | "sheet" | "popover"
     /** The invoking control for a popover opened from another menu. */
     popoverAnchor?: HTMLElement
+    /** Where focus returns when that is not the anchor: the element a shortcut was pressed on. */
+    returnFocus?: HTMLElement
     closeLabel?: string
     /** Live readers keep following the document while preferences are open. */
     preserveScroll?: boolean
@@ -62,9 +64,13 @@ const scope = useOverlayScope(anchor, open)
 const position = ref<Record<string, string>>()
 const anchored = computed(() => props.placement === "popover")
 function restorePopoverFocus(event: Event) {
-    if (!anchored.value || !props.popoverAnchor?.isConnected) return
+    const origin = props.returnFocus?.isConnected ? props.returnFocus : props.popoverAnchor
+    if (!anchored.value || !origin?.isConnected) return
     event.preventDefault()
-    props.popoverAnchor.focus({preventScroll: true})
+    // A key pressed while the popover was closing may have moved focus already.
+    const focused = document.activeElement
+    if (focused && focused !== document.body && !(event.target as Element | null)?.contains(focused)) return
+    origin.focus({preventScroll: true})
 }
 function place() {
     if (!anchored.value || !anchor.value) return

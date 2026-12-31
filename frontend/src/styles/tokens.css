@@ -22,7 +22,6 @@
     --md-layout-image-height: 20rem;
     --md-layout-image-full-height: 70dvh;
     --md-layout-details-width: 24rem;
-    --md-layout-card-max: 26rem;
     /* Fixed container card at the default 16px root: 377 × 124, or 184px tall on touch. */
     --md-container-card-width: calc(23.5625rem / 0.9);
     --md-container-card-header: calc(2.25rem / 0.9);
@@ -31,8 +30,29 @@
     --md-container-card-inset: calc(0.125rem / 0.9);
     --md-container-card-touch-inset: 0.1875rem;
     --md-container-card-touch-target: max(2.75rem, var(--md-target-min));
-    --md-container-card-figure: 0.625rem;
-    --md-container-card-pr-min: 5rem;
+    /* Type and icons in the card. The caps hold where a large text size meets a narrow card: the
+       card stops widening, so its figures keep the proportion to it that they have at 14rem. */
+    --md-container-card-figure: min(0.625rem, 4.4cqi);
+    --md-container-card-count: min(calc(0.6875rem / 0.9), 4.9cqi);
+    --md-container-card-count-line: calc(0.875rem / 0.9);
+    --md-container-card-note: min(calc(0.5625rem / 0.9), 3.6cqi);
+    --md-container-card-note-line: calc(0.625rem / 0.9);
+    --md-container-card-meter: calc(0.75rem / 0.9);
+    --md-container-card-meter-figure: min(calc(0.59375rem / 0.9), 4.4cqi);
+    --md-container-card-icon: min(0.75rem, 5.2cqi);
+    --md-container-card-column-inset: min(var(--md-space-4), 1.6cqi);
+    /* The name keeps a few letters, a change count stays between its dividers. */
+    --md-container-card-name: min(var(--md-type-title-small-size), 7cqi);
+    --md-container-card-change: min(var(--md-container-card-figure), 4cqi);
+    --md-container-card-access: min(var(--md-container-card-count), 3.8cqi);
+    --md-container-card-mount-gap: min(var(--md-container-card-inset), 0.6cqi);
+    /* The latest session's title in the footer's free span. */
+    --md-container-card-label: min(calc(0.6875rem / 0.9), 4.9cqi);
+    --md-container-card-agent: calc(5.8125rem / 0.9);
+    --md-reader-card-minimized: 13rem;
+    --md-container-card-pill-min: calc(4rem / 0.9);
+    --md-container-card-state-age: calc(0.6875rem / 0.9);
+    --md-container-card-model: calc(0.5625rem / 0.9);
     --md-layout-list-table-min: calc(var(--md-target-min) * 7);
     --md-layout-list-table-compact-min: calc(var(--md-target-min) * 6);
     /* Under a bottom details pane the table keeps a header and five rows; the pane keeps its own minimum. */
@@ -45,7 +65,6 @@
     --md-chart-stroke: 2px;
     /* The e-ink and forced-colours loading frame of the load history chart, drawn just inside its padding. */
     --md-load-history-frame: 1px;
-    --md-status-ring-size: 28px;
     --md-badge-dot-size: 0.5rem;
     --md-activity-led-size: 0.4375rem;
     --md-motion-activity-pulse: 1.6s;
@@ -205,6 +224,10 @@
     --md-outline: #7a7466;
     --md-outline-variant: #d8cfbd;
     --md-hairline: var(--md-outline-variant);
+    --md-card-outline-active: color-mix(in srgb, var(--md-primary) 58%, transparent);
+    --md-card-target-active: var(--md-primary-container);
+    --md-on-card-target-active: var(--md-on-primary-container);
+    --md-card-target-edge: var(--md-card-target-active);
     --md-panel-bg: #ebe5d9;
     --md-keycap-shadow: 0 1px 0 var(--md-outline-variant);
     --md-scrim: rgb(0 0 0 / 32%);
@@ -283,6 +306,10 @@
     --md-outline: #8e9099;
     --md-outline-variant: #3b414b;
     --md-hairline: var(--md-outline-variant);
+    --md-card-outline-active: color-mix(in srgb, var(--md-primary) 58%, transparent);
+    --md-card-target-active: var(--md-primary-container);
+    --md-on-card-target-active: var(--md-on-primary-container);
+    --md-card-target-edge: var(--md-card-target-active);
     --md-panel-bg: #1d2128;
     --md-keycap-shadow: 0 1px 0 var(--md-outline-variant);
     --md-scrim: rgb(0 0 0 / 32%);
@@ -355,6 +382,10 @@
     --md-on-surface-variant: #000000;
     --md-outline: #000000;
     --md-outline-variant: #000000;
+    --md-card-outline-active: var(--md-on-surface);
+    --md-card-target-active: #ffffff;
+    --md-on-card-target-active: var(--md-on-surface);
+    --md-card-target-edge: var(--md-on-surface);
     --md-hairline: #000000;
     --md-panel-bg: #ffffff;
     --md-keycap-shadow: none;

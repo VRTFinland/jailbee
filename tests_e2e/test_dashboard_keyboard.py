@@ -34,7 +34,8 @@ def test_card_keys_context_chord_and_global_help(
     expect(page.locator('[data-repo-heading="alpha"]')).to_be_focused()
     page.keyboard.press("j")
     expect(page.locator('[data-container="alpha-one"]')).to_be_focused()
-    page.keyboard.press("ArrowDown")
+    # The two cards share a row.
+    page.keyboard.press("ArrowRight")
     expect(page.locator('[data-container="alpha-two"]')).to_be_focused()
     page.keyboard.press("k")
     expect(page.locator('[data-container="alpha-one"]')).to_be_focused()
@@ -126,7 +127,7 @@ def test_card_descendant_enter_activates_only_its_focused_control(
     expect(menu).to_have_count(0)
     # The portal can detach before the dropdown has restored keyboard focus.
     expect(trigger).to_be_focused()
-    link = card.locator("a.list-row-link")
+    link = card.get_by_role("link", name="one", exact=True)
     link.focus()
     page.keyboard.press("Enter")
     expect(page).to_have_url(f"{server.url}/#/containers/alpha-one")
@@ -307,6 +308,7 @@ def test_reader_context_chord_opens_quick_settings_and_session_ancestors(
     work = replace(
         container("work-1", "work", pr_number=42, pr_state="open", agent_status=(summary,)),
         pr_slug="acme/widgets",
+        outbox_pr=1,
     )
     page.get_by_role("button", name="Write message").click()
     draft = page.get_by_role("textbox", name="Message agent")
@@ -361,13 +363,15 @@ def test_reader_context_chord_opens_quick_settings_and_session_ancestors(
     expect(reader_popup.get_by_role("button", name="Recent sessions", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
     expect(reader_popup).not_to_be_visible()
-    # The container's compact card now lives in its breadcrumb menu: its PR link and
+    # The container's card now lives in its breadcrumb menu: its PR link and
     # its actions close that menu, as they closed the Quick settings menu before.
     breadcrumb = page.get_by_role("navigation", name="Breadcrumb")
     breadcrumb.get_by_role("button", name="1", exact=True).click()
     container_popup = page.get_by_role("dialog", name="1", exact=True)
     card = container_popup.locator('[data-container="work-1"]')
-    pr = card.locator("a.pr")
+    card.get_by_role("button", name="1", exact=True).click()
+    pinned = container_popup.locator(".ui-menu-card-header")
+    pr = pinned.get_by_role("link", name="Pull request 42: open", exact=True)
     expect(pr).to_have_attribute("href", "https://github.com/acme/widgets/pull/42")
     original_url = page.url
     page.context.route(
@@ -384,7 +388,7 @@ def test_reader_context_chord_opens_quick_settings_and_session_ancestors(
     container_popup.locator('[data-container="work-1"]').get_by_role(
         "button", name="1", exact=True
     ).click()
-    container_popup.get_by_role("button", name="Outbox · o", exact=True).click()
+    container_popup.get_by_role("button", name="Outbox (1 pending) · o", exact=True).click()
     expect(container_popup).not_to_be_visible()
     outbox = page.get_by_role("dialog", name="Outbox · work · 0 containers", exact=True)
     expect(outbox).to_be_visible()

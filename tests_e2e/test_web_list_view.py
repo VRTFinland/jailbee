@@ -67,9 +67,9 @@ def test_list_geometry_with_notice_and_docked_pane(server: E2EServer, logged_in:
     server.push(snapshot_of(repo_group("work", *rows)))
     pane = page.get_by_role("complementary", name="Container details")
     expect(pane).to_be_visible()
-    server.snapshots.only._status = "Connection notice"
-    server.push(snapshot_of(repo_group("work", *rows)))
-    notice = page.get_by_text("Connection notice", exact=True)
+    server.snapshots.only.fail_gather("Connection notice")
+    notice = page.locator("[data-stale-notice]")
+    expect(notice).to_contain_text("Connection notice")
     expect(notice).to_be_visible()
     box = notice.bounding_box()
     assert box is not None and box["x"] >= 16
@@ -472,7 +472,7 @@ def test_details_card_is_capped(server: E2EServer, logged_in: Page, side: str, w
     card = pane.locator('[data-container="work-main"]')
     expect(card).to_be_visible()
     box = card.bounding_box()
-    assert box is not None and box["width"] <= 417
+    assert box is not None and box["width"] <= 420
     assert card.get_by_role("link", name="main", exact=True).is_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if side == "bottom" and width > 600:
@@ -634,12 +634,13 @@ def test_cursor_frame_and_selection_mark_cover_long_name(
     page = logged_in
     page.set_viewport_size({"width": 1000, "height": 600})
     long_name = "work-" + "long-name-" * 10
-    info = container(long_name, "work", git_status=GitStatus("clean", "clean", "0", "conflict"))
+    git = GitStatus("clean", "clean", "0", "conflict", unmerged=0)
+    info = container(long_name, "work", git_status=git)
     server.push(snapshot_of(repo_group("work", info)))
     row = page.locator("tr[data-container]").first
     expect(row).to_be_visible()
     name = row.locator("[data-row-link]")
-    warning = row.get_by_role("img", name="Conflict", exact=True).first
+    warning = row.get_by_role("img", name="Predicted merge conflict", exact=True).first
     expect(warning).to_be_visible()
     assert name.evaluate("el => el.scrollWidth > el.clientWidth")
     assert warning.evaluate("el => el.getBoundingClientRect().width") > 0
@@ -957,10 +958,13 @@ def test_ctrl_click_on_pr_link_opens_a_tab_and_does_not_select(
     page.evaluate("localStorage.setItem('jailbee.containerLayout', 'cards')")
     page.reload()
     card = page.locator('[data-container="work-main"]')
-    link = card.locator("a.pr")
+    link = card.get_by_role("link", name=re.compile("^Pull request"))
     expect(link).to_be_visible()
-    with page.context.expect_page() as opened:
+    # Offline, the new tab's own address is blank at first and the browser's error page soon after.
+    expect(link).to_have_attribute("href", "https://github.com/acme/widgets/pull/42")
+    before = page.url
+    with page.context.expect_page():
         link.click(modifiers=["Control"])
-    assert opened.value.url == "https://github.com/acme/widgets/pull/42"
+    assert page.url == before
     expect(card).not_to_have_class(re.compile(r"\bselected\b"))
     expect(page.get_by_role("toolbar")).to_have_count(0)

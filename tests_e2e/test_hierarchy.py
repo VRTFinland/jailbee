@@ -47,7 +47,7 @@ def test_hierarchy_links_counts_and_live_renesting(
 
     rows.nth(1).locator(".name").click()
     expect(page.get_by_role("heading", name="first", exact=True)).to_be_visible()
-    expect(page.locator(f'[data-container="{first.name}"].compact')).to_be_visible()
+    expect(page.locator(f'[data-container="{first.name}"]')).to_be_visible()
     details = page.get_by_role("button", name=re.compile(r"^Details"))
     expect(details).to_have_attribute("aria-expanded", "false")
     details.click()
@@ -60,18 +60,19 @@ def test_hierarchy_links_counts_and_live_renesting(
     expect(page.get_by_role("button", name="Children (2)")).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     children_region = page.get_by_role("region", name="Children")
-    first_row = children_region.get_by_role("listitem").filter(
+    first_row = children_region.locator("li.child").filter(
         has=page.get_by_role("link", name="first", exact=True)
     )
     expect(first_row).to_contain_text("State: working · Runner: codex/opus")
-    child_row = children_region.get_by_role("listitem").filter(
+    second_child = children_region.locator("li.child").filter(
         has=page.get_by_role("link", name="second", exact=True)
     )
-    expect(child_row).to_contain_text("State: imported")
+    expect(second_child).to_contain_text("State: imported")
+    child_row = second_child.locator("[data-container]")
     box = child_row.bounding_box()
     assert box
     # The padding, not just the name, opens the child container.
-    child_row.click(position={"x": box["width"] - 8, "y": box["height"] / 2})
+    child_row.click(position={"x": 4, "y": box["height"] / 2})
     expect(page.get_by_role("heading", name="second", exact=True)).to_be_visible()
     page.goto(f"{server.url}/#/")
     page.locator(".repo-heading").get_by_role("link", name="work", exact=True).click()
@@ -116,16 +117,15 @@ def test_nested_eink_rows_keep_phase_chips_distinct(server: E2EServer, logged_in
     rest = page.locator('[data-container="work-rest"]')
     job = page.locator('[data-container="work-job"]')
     boot = page.locator('[data-container="work-boot"]')
-    expect(rest.locator(".status-chip:not([data-plain]):not([data-status-menu])")).to_have_count(0)
     # A running card's own status is the icon-only lifecycle trigger, with no words beside it.
-    expect(rest.locator(".status-chip[data-status-menu]")).to_have_text("")
-    job_phase = job.get_by_role("button", name="job, lifecycle of job", exact=True)
-    boot_phase = boot.get_by_role("button", name="booting, lifecycle of boot", exact=True)
-    expect(job_phase).to_be_visible()
-    expect(boot_phase).to_be_visible()
-    assert job_phase.locator("svg:visible path").get_attribute("d") != boot_phase.locator(
-        "svg:visible path"
-    ).get_attribute("d")
+    expect(rest.locator(".status-chip")).to_have_count(1)
+    expect(rest.locator("[data-status-menu]")).to_have_text("")
+    # Work in progress takes the same place; its name says which operation it is.
+    for card, operation in ((job, "Create · creating"), (boot, "Boot · starting")):
+        phase = card.locator("[data-phase-target]")
+        expect(phase).to_have_accessible_name(operation)
+        expect(phase.locator(".spinner")).to_be_visible()
+        expect(card.locator(".status-chip")).to_have_count(0)
     family = page.locator('[data-family="work-orch"]')
     expect(family.locator(".family-heading")).to_contain_text("3 children")
     for name in ("work-rest", "work-job", "work-boot"):

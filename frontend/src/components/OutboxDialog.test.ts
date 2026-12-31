@@ -1,3 +1,4 @@
+import {snapshotOf} from '../test-builders'
 import {mount} from '@vue/test-utils'
 import {afterEach, describe, expect, it, vi} from 'vitest'
 import {nextTick} from 'vue'
@@ -11,6 +12,7 @@ afterEach(() => { wrappers.splice(0).forEach(w => w.unmount()); document.body.in
 
 async function openOutbox(child?: 'action' | 'comment') {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.connected = true
     const keys: OutboxKey[] = [['box', 'pr/a.json', null, null], ['box', 'pr/b.json', null, null]]
     const rows = keys.map((key, index) => ({key, role: 'proposal', depth: 0, text: '', kind: 'pr', title: index ? 'Second review' : 'First review', target: 'o/r#42', state: 'pending', markable: true, marked: false, expanded: false, has_children: true}))
     if (child) {
@@ -39,6 +41,7 @@ it('shows staged and sent relative times with exact tooltips in rows and preview
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-12-10T13:00:00Z'))
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.connected = true
     const key: OutboxKey = ['box', 'pr/a.json', null, null]
     const row = {key, role: 'proposal', depth: 0, text: '', kind: 'pr', title: 'Review', target: 'o/r#42', state: 'pending', markable: true, marked: false, expanded: false, has_children: false, created_at: '2026-12-10T12:00:00Z'}
     const view: OutboxView = {repo: 'box', container_count: 1, pending_count: 2, sent_count: 0, marked_count: 0, publish_count: 0, busy: null, question: null, rows: [row, {...row, key: ['box', 'pr/b.json', null, null], title: 'Undated', created_at: null}], cursor: key, preview: [], structured_preview: null, raw: false, status: [], abilities: {publish: true, create_pr: false, delete: true}, tab: 'outbox', title: 'Outbox'}
@@ -269,6 +272,7 @@ describe('Publish button availability', () => {
     const act: OutboxKey = ['box', 'pr/a.json', 0, null]
     async function mountSample(rows: object[], cursor: OutboxKey | null, counts: {marked_count?: number; publish_count?: number} = {}) {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.connected = true
         const view = {repo: 'box', container_count: 1, pending_count: 1, sent_count: 0, marked_count: 0, publish_count: 0, busy: null, question: null, rows, cursor, preview: [], structured_preview: null, raw: false, status: [], abilities: {publish: true, create_pr: false, delete: true}, tab: 'outbox', title: 'Outbox', ...counts} as unknown as OutboxView
         const views = vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive) => {
             receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null, editor: view as never})
@@ -429,6 +433,7 @@ const previewWith = (extra: Record<string, unknown>) => ({title: 'T', kind: 'pr'
 
 async function openPreview(structured: unknown) {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.connected = true
     const key = ['box', 'pr/a.json', null, null]
     vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive) => {
         receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null, editor: {busy: null, question: null, rows: [], cursor: key, preview: ['Plain text'], structured_preview: structured, status: [], abilities: {}, tab: 'outbox'} as never})
@@ -460,4 +465,25 @@ it('shows an Attachments block only when there are attachments or uploads', asyn
     const block = preview.querySelector('.outbox-attachments')!
     expect(block.querySelector('h4, strong')!.textContent).toBe('Attachments')
     for (const text of ['img', 'chart.png', 'image/png', '123', 'abc123', 'action 1 line 3', 'github.com', '7', 'uploaded', 'https://example.test/c.png']) expect(block.textContent).toContain(text)
+})
+
+it('publishes nothing while the state is only the last known one, and keeps the dialog', async () => {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.connected = true
+    dashboard.state.view = snapshotOf([], {stale: 'waiting for the state service'}).view
+    const key = ['box', 'pr/a.json', null, null]
+    vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive) => {
+        receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null, editor: {busy: null, question: null, rows: [{key, role: 'proposal', depth: 0, kind: 'pr', title: 'T', markable: true, marked: true}], cursor: key, marked_count: 1, publish_count: 1, preview: [], structured_preview: null, status: [], abilities: {publish: true, delete: true}, tab: 'outbox'} as never})
+        return () => {}
+    })
+    const wrapper = mount(OutboxDialog, {props: {name: 'box', open: false}, attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
+    wrappers.push(wrapper)
+    await wrapper.setProps({open: true})
+    const button = (label: string) => [...document.body.querySelectorAll<HTMLButtonElement>('.outbox-footer button')].find(b => b.textContent!.includes(label))!
+    expect(button('Publish').disabled).toBe(true)
+    expect(button('Delete').disabled).toBe(true)
+    expect(document.body.textContent).toContain('waiting for the state service')
+    dashboard.state.view = snapshotOf([]).view
+    await nextTick()
+    expect(button('Publish').disabled).toBe(false)
 })

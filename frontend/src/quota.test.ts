@@ -10,7 +10,7 @@ const session: ContainerCardData['sessions'][number] = {
 }
 const card = (name: string) => ({name, card: {sessions: [session]}} as ContainerRow)
 const sessionView = (...containers: ContainerRow[]): FrontPageView => ({
-    seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'repo', containers}], quota: rows.slice(0, 2),
+    seq: 1, gathered_at: '', stale: false, stale_reason: null, columns: [], repos: [{prefix: 'repo', containers}], quota: rows.slice(0, 2),
 })
 const currentAccounts = (view: FrontPageView, now: number) => quotaForSession(view, 'repo', 'claude', 's', now)
     .filter(quota => quota.current).map(quota => quota.account)

@@ -28,6 +28,7 @@ describe('Context meter', () => {
     })
     it('formats compact values for usage totals', () => {
         expect([compactNumber(999), compactNumber(143000), compactNumber(1200000)]).toEqual(['999', '143k', '1.2M'])
+        expect([compactNumber(999e12), compactNumber(1e15), compactNumber(1.2345e119)]).toEqual(['999T', '1e15', '1e119'])
     })
     it('never rounds a context size up to a limit', () => {
         expect([999, 1000, 9990, 299999, 300000, 899999, 1000000, 1990000].map(contextSize)).toEqual(['999', '1k', '9.9k', '299k', '300k', '899k', '1M', '1.9M'])

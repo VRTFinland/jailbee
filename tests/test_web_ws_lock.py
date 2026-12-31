@@ -293,9 +293,7 @@ def test_a_broadcast_from_another_session_is_not_sent_to_a_locked_socket(rig: Ri
                     "type": "set_card_settings",
                     "v": PROTOCOL_VERSION,
                     "request_id": "r1",
-                    "card": None,
                     "popup": None,
-                    "sync": "target",
                 }
             )
         )
@@ -353,9 +351,7 @@ def test_a_side_effecting_request_from_a_locked_socket_has_no_effect(unpolled: R
                     "type": "set_card_settings",
                     "v": PROTOCOL_VERSION,
                     "request_id": "r1",
-                    "card": ["agent"],
                     "popup": ["agent"],
-                    "sync": "target",
                 }
             )
         )

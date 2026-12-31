@@ -19,8 +19,10 @@ import {liveSessions, recentSessions, type LiveSession} from '../recentSessions'
 import {containerName} from '../containerNames'
 import ContextActionViews from "./ContextActionViews.vue"
 import {sortSessions} from "./ui/status"
-import {actionMenuEntries, flatMenuItems, menuRows, type MenuSubmenu} from "./ui/menuTree"
+import {SESSIONS_UNKNOWN} from "./ui/card/cardSessions"
+import {actionMenuEntries, currentItems, flatMenuItems, menuRows, type MenuEntry, type MenuSubmenu} from "./ui/menuTree"
 import {containerActions, isNewContainerAction, presentContextActions, useContextActions} from "../composables/contextActions"
+import {closedFor} from "../blockedRuns"
 import {useDashboard} from "../dashboard"
 import {menuContainers, menuSiblings} from "../menuOrder"
 import {settings} from "../settings"
@@ -41,6 +43,7 @@ const actions = useContextActions()
 const dashboard = useDashboard()
 const newSession = computed(() => props.row?.new_session ?? null)
 const menuIO = inject(SESSION_MENU_IO, null)
+const closed = computed(() => closedFor(dashboard?.mutationsBlocked))
 const {start: startSession, starting} = useAgentSessionStart(() => props.row?.name ?? '')
 function openSession(agent: string | null = null) {
     if (menuIO) { menuIO.start(agent); return }
@@ -84,8 +87,10 @@ const displayContainer = (name: string) => containerName(props, name, true)
 const entries = computed(() => actionMenuEntries(presentContextActions(props.items), props.sections))
 const listsRepos = computed(() => props.level === 'repository' || (props.level === 'global' && (props.listRepositories ?? route?.name === 'front')))
 // The repository menu keeps its action tree, section headings included, behind one submenu row.
-const rootRows = computed(() => props.level !== 'repository' ? menuRows(entries.value)
-    : entries.value.length ? menuRows([{kind: 'submenu', label: 'Actions', items: entries.value}]) : [])
+const rootEntries = computed<MenuEntry[]>(() => props.level !== 'repository' ? entries.value
+    : entries.value.length ? [{kind: 'submenu', label: 'Actions', items: entries.value}] : [])
+const rootRows = computed(() => menuRows(rootEntries.value))
+const containerItems = (name: string) => actionMenuEntries(presentContextActions(containerActions(dashboard?.state.actionMenus[name] ?? [], true)), dashboard?.state.menuSections ?? [])
 watch(() => route?.fullPath, () => { open.value = false })
 watch(() => repository(path.value.at(-1)?.value), repo => {
     if (!repo && path.value.at(-1)?.value.repoPrefix) void back()
@@ -135,7 +140,7 @@ function select(id: string, depth = 0, origin?: HTMLElement) {
                     <template v-for="selectedRepo in [repository(entry)]" :key="entry.repoPrefix">
                         <template v-if="selectedRepo">
                             <MenuRow :to="{name: 'repo', params: {prefix: selectedRepo.prefix}}" @click="close">Open repository view</MenuRow>
-                            <ContainerCard v-for="container in menuContainers(dashboard?.state.view, selectedRepo, settings.menuOrder)" :key="container.name" :row="container" :prefix="selectedRepo.prefix" compact breadcrumb :expanded="path[depth]?.value.containerName === container.name" :current="row?.name === container.name" @open="event => enterContainer(container, event)" @navigate="close" />
+                            <ContainerCard v-for="container in menuContainers(dashboard?.state.view, selectedRepo, settings.menuOrder)" :key="container.name" :row="container" :prefix="selectedRepo.prefix" breadcrumb :expanded="path[depth]?.value.containerName === container.name" :current="row?.name === container.name" @open="event => enterContainer(container, event)" @navigate="close" />
                             <MenuRowList :rows="newContainerRows(selectedRepo)" @select="id => selectNewContainer(selectedRepo!, id)" />
                         </template>
                     </template>
@@ -143,23 +148,23 @@ function select(id: string, depth = 0, origin?: HTMLElement) {
                 <template v-else-if="entry?.childContainers">
                     <template v-for="name in entry.childContainers" :key="name">
                         <template v-for="childRepo in repos.filter(repo => repo.containers.some(container => container.name === name))" :key="childRepo.prefix">
-                            <ContainerCard v-for="child in childRepo.containers.filter(container => container.name === name)" :key="child.name" :row="child" :prefix="childRepo.prefix" compact breadcrumb :expanded="path[depth]?.value.containerName === child.name" :current="row?.name === child.name" @open="event => enterContainer(child, event)" @navigate="close" />
+                            <ContainerCard v-for="child in childRepo.containers.filter(container => container.name === name)" :key="child.name" :row="child" :prefix="childRepo.prefix" breadcrumb :expanded="path[depth]?.value.containerName === child.name" :current="row?.name === child.name" @open="event => enterContainer(child, event)" @navigate="close" />
                         </template>
                     </template>
                 </template>
                 <template v-else-if="entry?.containerName">
                     <template v-for="cardRepo in repos.filter(repo => repo.containers.some(container => container.name === entry.containerName))" :key="cardRepo.prefix">
-                        <div v-for="card in cardRepo.containers.filter(container => container.name === entry.containerName)" :key="card.name" class="ui-menu-card-header"><ContainerCard :row="card" :prefix="cardRepo.prefix" @navigate="close" /></div>
+                        <div v-for="card in cardRepo.containers.filter(container => container.name === entry.containerName)" :key="card.name" class="ui-menu-card-header"><ContainerCard :row="card" :prefix="cardRepo.prefix" include-ancestors @navigate="close" /></div>
                     </template>
-                    <MenuRowList :rows="menuRows(actionMenuEntries(presentContextActions(containerActions(dashboard?.state.actionMenus[entry.containerName] ?? [], true)), dashboard?.state.menuSections ?? []))" :expanded="path[depth]?.label" @select="id => selectContainer(entry, id)" @open="(child, origin) => enter({...child, containerName: undefined}, child.label, origin)" />
+                    <MenuRowList :rows="menuRows(containerItems(entry.containerName))" :expanded="path[depth]?.label" @select="id => selectContainer(entry, id)" @open="(child, origin) => enter({...child, containerName: undefined}, child.label, origin)" />
                 </template>
                 <RecentSessionRows v-else-if="entry?.recentSessions" :sessions="recent" :container-label="displayContainer" @select="openRecent" />
-                <MenuRowList v-else-if="entry" :rows="menuRows(entry.items)" :expanded="path[depth]?.label" @select="id => select(id, depth)" @open="(entry, origin) => enter(entry, entry.label, origin)" />
+                <MenuRowList v-else-if="entry" :rows="menuRows(currentItems(path.slice(0, depth).map(opened => opened.value), rootEntries, containerItems))" :expanded="path[depth]?.label" @select="id => select(id, depth)" @open="(entry, origin) => enter(entry, entry.label, origin)" />
                 <template v-else>
                     <MenuRow v-if="level === 'global'" :to="{name: 'front'}" icon="home" :current="route.name === 'front'" @click="close">Dashboard</MenuRow>
                     <MenuRow v-if="level === 'repository' && repo" :to="{name: 'repo', params: {prefix: repo.prefix}}" @click="close">Open repository view</MenuRow>
                     <MenuRow v-if="level === 'container' && row" :to="{name: 'container', params: {name: row.name}}" @click="close">Open container view</MenuRow>
-                    <ContainerCard v-if="level === 'container' && row" :row="row" :prefix="repo?.prefix" compact breadcrumb :expanded="path[depth]?.value.containerName === row.name" :current="true" @open="event => enterContainer(row!, event)" @navigate="close" />
+                    <ContainerCard v-if="level === 'container' && row" :row="row" :prefix="repo?.prefix" breadcrumb :expanded="path[depth]?.value.containerName === row.name" :current="true" @open="event => enterContainer(row!, event)" @navigate="close" />
                     <MenuRowList v-if="level !== 'container'" :rows="rootRows" :leading-divider="level === 'global'" :expanded="path[0]?.label" :item-attrs="sessionItemAttrs" @select="(id, origin) => select(id, 0, origin)" @open="(entry, origin) => enter(entry, entry.label, origin)" />
                     <template v-if="listsRepos">
                         <MenuRow heading section-start>Repositories</MenuRow>
@@ -169,17 +174,17 @@ function select(id: string, depth = 0, origin?: HTMLElement) {
                     </template>
                     <template v-else-if="level === 'container'">
                         <MenuRow v-if="parent" heading section-start>Orchestrator</MenuRow>
-                        <ContainerCard v-if="parent" :row="parent" :prefix="repo?.prefix" compact breadcrumb :expanded="path[depth]?.value.containerName === parent.name" @open="event => enterContainer(parent!, event)" @navigate="close" />
+                        <ContainerCard v-if="parent" :row="parent" :prefix="repo?.prefix" breadcrumb :expanded="path[depth]?.value.containerName === parent.name" @open="event => enterContainer(parent!, event)" @navigate="close" />
                         <MenuRow v-if="children.length" heading section-start>Child containers</MenuRow>
-                        <ContainerCard v-for="child in children" :key="child.name" :row="child" :prefix="repo?.prefix" compact breadcrumb :expanded="path[depth]?.value.containerName === child.name" @open="event => enterContainer(child, event)" @navigate="close" />
+                        <ContainerCard v-for="child in children" :key="child.name" :row="child" :prefix="repo?.prefix" breadcrumb :expanded="path[depth]?.value.containerName === child.name" @open="event => enterContainer(child, event)" @navigate="close" />
                         <MenuRow v-if="otherContainers.length" heading section-start>Other containers</MenuRow>
                         <ContainerCard v-for="sibling in otherContainers" :key="sibling.name"
-                            :row="sibling" :prefix="repo?.prefix" compact breadcrumb :expanded="path[depth]?.value.containerName === sibling.name" @open="event => enterContainer(sibling, event)" @navigate="close" />
+                            :row="sibling" :prefix="repo?.prefix" breadcrumb :expanded="path[depth]?.value.containerName === sibling.name" @open="event => enterContainer(sibling, event)" @navigate="close" />
                     </template>
                     <template v-else-if="level === 'session'">
                         <template v-if="newSession">
-                            <MenuRow action icon="add" :disabled="starting" @click="openSession()">{{ newSession.effective ? `New session (${newSession.effective})` : 'New session' }}</MenuRow>
-                            <MenuRow v-for="agent in newSession.agents" :key="agent" action icon="add" :disabled="starting" @click="openSession(agent)">New session with {{ agent }}</MenuRow>
+                            <MenuRow action icon="add" :disabled="starting" v-bind="closed" @click="openSession()">{{ newSession.effective ? `New session (${newSession.effective})` : 'New session' }}</MenuRow>
+                            <MenuRow v-for="agent in newSession.agents" :key="agent" action icon="add" :disabled="starting" v-bind="closed" @click="openSession(agent)">New session with {{ agent }}</MenuRow>
                         </template>
                         <MenuRow v-for="s in sessions" :key="`${s.agent}/${s.session_id}`"
                             :to="{name: 'session', params: {prefix: repo?.prefix, agent: s.agent, sessionId: s.session_id}}"
@@ -189,7 +194,7 @@ function select(id: string, depth = 0, origin?: HTMLElement) {
                         </MenuRow>
                         <MenuRow v-if="session && !sessions.some(s => s.agent === session?.agent && s.session_id === session?.id)"
                             :to="{name: 'session', params: {prefix: repo?.prefix, agent: session.agent, sessionId: session.id}}" current @click="close"><SessionTitle :title="session.title || label" /><SessionPillPlaceholder /></MenuRow>
-                        <MenuRow v-else-if="!sessions.length">No live sessions</MenuRow>
+                        <MenuRow v-else-if="!sessions.length">{{ row?.card?.sessions_known === false ? SESSIONS_UNKNOWN : 'No live sessions' }}</MenuRow>
                     </template>
                 </template>
             </SubmenuLevels>

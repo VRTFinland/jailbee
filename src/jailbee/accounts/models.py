@@ -413,6 +413,7 @@ class AgentActivity:
     first_model: str | None = None
     """The first main-session response model, when its transcript prefix is readable."""
     session_title: str = ""
+    session_title_is_fallback: bool = True
 
 
 @dataclass(frozen=True)

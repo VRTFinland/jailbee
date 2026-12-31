@@ -57,6 +57,7 @@ from jailbee.config.models_litellm import (
 from jailbee.egress import parse_egress_entry
 
 if TYPE_CHECKING:
+    from jailbee.agent_status import ModelRoute
     from jailbee.config.models_litellm import (
         LiteLLMConfig,
         LiteLLMRepoView,
@@ -173,6 +174,28 @@ def cache_aliases(cfg: LiteLLMConfig, view: LiteLLMRepoView) -> dict[str, str]:
         for account in cfg.accounts
         for name, route in _served_aliases(cfg, account, scopes)
     }
+
+
+def alias_routes(host: LiteLLMConfig, view: LiteLLMRepoView) -> dict[str, ModelRoute]:
+    """What every alias a session of this repository may have recorded names.
+
+    The host's aliases resolve through the host's configuration, also beside a
+    repository override. Another repository's aliases are absent.
+    """
+    from jailbee.agent_status import ModelRoute
+    from jailbee.config.models_litellm import is_builtin_route
+
+    scopes = {view.scope: view.config} if view.scope is not None else None
+    found: dict[str, ModelRoute] = {}
+    for scope, cfg in _scoped(host, scopes):
+        for route in cfg.effective_routes():
+            found[alias(scope, route)] = ModelRoute("route", route, builtin=is_builtin_route(route))
+        for profile in cfg.effective_profiles().values():
+            for tier, route in profile.tiers.items():
+                found[tier_alias(scope, profile.name, tier)] = ModelRoute(
+                    "current_mapping", route, profile.name, is_builtin_route(route)
+                )
+    return found
 
 
 def _cheapest(

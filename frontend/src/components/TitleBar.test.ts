@@ -124,6 +124,11 @@ it("reserves container actions while loading and opens the resolved container me
     expect(trigger.querySelector('.spinner')).toBeNull()
     await userEvent.setup().click(trigger)
     expect(getByRole(document.body, 'menu').querySelector('[data-container="work-one"]')).not.toBeNull()
+    // A lost connection closes the runs in the menu, not the menu.
+    dashboard.state.connected = false
+    await nextTick()
+    expect(trigger.isConnected).toBe(true)
+    expect((trigger as HTMLButtonElement).disabled).toBe(false)
     await wrapper.setProps({context: null, container: null})
     expect(wrapper.find('[aria-label="Container actions"]').exists()).toBe(false)
 })
@@ -271,6 +276,7 @@ describe("TitleBar breadcrumbs", () => {
         ]})
         await router.push('/repos/work/sessions/claude/live')
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.connected = true
         dashboard.state.view = view
         // The pushed session list is sufficient even without the old three-dot tree.
         dashboard.state.ownSessionMenus['work-one'] = [

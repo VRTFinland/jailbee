@@ -7,6 +7,7 @@ import json
 import os
 import re
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from io import BytesIO
 from pathlib import Path
 from typing import Literal
@@ -27,6 +28,9 @@ pytestmark = pytest.mark.snapshots
 # triple that, past the suite's 300 s default.
 _LONG_CAPTURE = pytest.mark.timeout(600)
 
+# The mounts cell of the "Card part hover" sample.
+PART = re.compile("^5 of 6 optional mounts attached")
+
 
 def dismiss_unrelated_tooltips(page: Page, subject: Locator) -> None:
     page.evaluate(
@@ -36,6 +40,7 @@ def dismiss_unrelated_tooltips(page: Page, subject: Locator) -> None:
             for (const trigger of document.querySelectorAll('[aria-describedby]')) {
                 if (trigger.getAttribute('aria-describedby').split(/\\s+/).includes(tip.id)) {
                     trigger.dispatchEvent(new MouseEvent('mouseleave'));
+                    trigger.dispatchEvent(new PointerEvent('pointerleave', {pointerType: 'mouse'}));
                     if (document.activeElement === trigger) trigger.blur();
                 }
             }
@@ -108,6 +113,14 @@ def capture_overlay(page: Page, overlay: Locator) -> bytes:
     pytest.fail("Gallery overlay geometry or painted text did not settle during viewport capture")
 
 
+def press(control: Locator) -> None:
+    """Press as the emulated device does: a tap leaves no mouse to open hover hints later."""
+    if control.evaluate("() => navigator.maxTouchPoints > 0"):
+        control.tap()
+    else:
+        control.click()
+
+
 def dismiss_captured_popup(page: Page, popup: Locator) -> None:
     viewport = page.viewport_size
     assert viewport is not None
@@ -147,6 +160,25 @@ def focus_host_sample(page: Page, group: Locator, segment: Locator, popover: Loc
     )
 
 
+@contextmanager
+def hidden_viewport_changes(page: Page) -> Iterator[None]:
+    """Keep the page from fitting itself to the capture's own viewport changes.
+
+    A beyond-viewport capture resizes the viewport to 1x1 and back, at another
+    scroll position, before it takes the picture. The host popover would fit
+    itself to the room it finds there; in the app its bar never scrolls.
+    """
+    page.evaluate("window.__hideViewportChanges = true")
+    try:
+        yield
+    finally:
+        page.evaluate("""() => new Promise(resolve => requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+                window.__hideViewportChanges = false;
+                resolve();
+            })))""")
+
+
 def capture_host_popover(
     page: Page,
     group: Locator,
@@ -175,6 +207,7 @@ def capture_host_popover(
 
     def verify() -> None:
         expect(popover).to_be_visible()
+        assert popover.evaluate("el => el.scrollHeight <= el.clientHeight"), "Clipped popover"
         expect(popover.get_by_role("link")).to_have_count(0 if swap or disk else 5)
         # Both seeded histories have two runs on either side of a gap.
         expect(popover.locator(".load-history-line")).to_have_count(2)
@@ -196,7 +229,8 @@ def capture_host_popover(
     # behind shifts later groups and can change Chromium's text rasterization.
     padding = group.evaluate("el => el.style.paddingBottom")
     try:
-        return capture_group(page, group, cdp, prepare=prepare, verify=verify)
+        with hidden_viewport_changes(page):
+            return capture_group(page, group, cdp, prepare=prepare, verify=verify)
     finally:
         group.evaluate("(el, value) => el.style.paddingBottom = value", padding)
 
@@ -277,12 +311,16 @@ def capture_group(
             }""",
             clip,
         )
-        # Desktop needs a composited panel for stable text antialiasing. On a
-        # phone, promoting the very tall e-ink panel shifts raster edges by a
-        # fractional pixel despite integer capture geometry.
+        # Text is antialiased per compositor layer. A 2D transform only allows a
+        # layer, so Chromium could merge the panel into the page and switch its
+        # text to greyscale depending on the group's position; a 3D one forces it.
+        # Phone panels lie too deep in the page: Chromium resamples such a layer a
+        # fraction of a pixel off at some positions, so they stay in the page.
         panel_transform = element.evaluate("el => el.closest('.panel').style.transform")
-        if not (touch and element.evaluate("el => el.closest('.panel').dataset.theme === 'eink'")):
-            element.evaluate("el => el.closest('.panel').style.transform += ' translate(0px, 0px)'")
+        if not touch:
+            element.evaluate(
+                "el => el.closest('.panel').style.transform += ' translate3d(0px, 0px, 0px)'"
+            )
         root.evaluate("(el, value) => el.style.setProperty('--md-target-row', value)", row_height)
         try:
             if verify:
@@ -385,6 +423,11 @@ def page(page: Page) -> Page:
             [data-group="scrollbars"]:not(:has([data-capture-scrollbar])) { display: none; }
         `);
         document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+        // Before the app's own listeners, since the window calls them in this order.
+        for (const type of ['resize', 'scroll'])
+            window.addEventListener(type, event => {
+                if (window.__hideViewportChanges) event.stopImmediatePropagation();
+            }, true);
     })();""")
     return page
 
@@ -533,16 +576,16 @@ def test_gallery_snapshot(
         group = groups.nth(index)
         prepare = verify = None
         if title == "Card part hover":
-            # The exceptions button names the details; its tooltip names the action.
-            target = group.get_by_role("button", name=re.compile(r"^9 exceptions: "))
+            target = group.get_by_role("button", name=PART)
 
             def verify_hover(target: Locator = target) -> None:
-                expect(page.get_by_role("tooltip")).to_have_text("Show exceptions")
+                expect(page.get_by_role("tooltip")).to_contain_text("Open mount shortcuts")
                 assert target.evaluate("el => el.matches(':hover')")
-                opacity = float(target.evaluate("el => getComputedStyle(el, '::before').opacity"))
-                # The e-ink theme intentionally disables the state layer; the
-                # visible action tooltip remains its hover indication.
-                assert opacity == 0 if theme == "E-ink" else opacity > 0
+                # Touch keeps :hover on the last tapped cell, so there it draws nothing.
+                if width == 390:
+                    expect(target).to_have_css("outline-style", "none")
+                else:
+                    expect(target).to_have_css("outline-width", "1px")
 
             prepare, verify = target.hover, verify_hover
         if title == "Host popover":
@@ -621,8 +664,8 @@ def test_gallery_snapshot(
     for group_name, trigger_name, menu_name, slug in (
         (
             "title-bar",
-            "Container actions for waiting",
-            "Actions for waiting",
+            "Container actions for dev-plan-2",
+            "Actions for dev-plan-2",
             "open-title-bar-container-actions",
         ),
         ("table-headers", "MEM column menu", "MEM column menu", "open-table-hidden-columns"),
@@ -664,7 +707,7 @@ def test_gallery_snapshot(
             label = f"{name} breadcrumb"
             family_trigger = breadcrumb_group.get_by_role("button", name=label, exact=True)
             family_trigger.evaluate("el => el.scrollIntoView({block: 'center'})")
-            family_trigger.click()
+            press(family_trigger)
             overlay = page.get_by_role("dialog", name=label, exact=True)
             expect(overlay.get_by_role("heading", name=section_heading, exact=True)).to_be_visible()
             slug = f"open-breadcrumb-{name.lower()}"
@@ -680,9 +723,9 @@ def test_gallery_snapshot(
             except AssertionError as error:
                 failures.append(str(error))
             card = overlay.locator("[data-container]").first
-            card.get_by_role("button").first.click()
+            press(card.get_by_role("button").first)
             submenu = overlay.locator("[data-submenu-level]").last
-            expect(submenu.locator(".ui-menu-card-header .list-row-link")).to_be_visible()
+            expect(submenu.locator(".ui-menu-card-header [data-card-name]")).to_be_visible()
             slug = f"open-breadcrumb-{name.lower()}-card-menu"
             reference = references / f"{stem}-{slug}.png"
             expected.add(reference)
@@ -708,9 +751,10 @@ def test_gallery_snapshot(
         overlay = page.get_by_role("dialog", name="Session breadcrumb", exact=True)
         overlay.get_by_role("button", name="Recent sessions", exact=True).click()
         submenu = overlay.locator("[data-submenu-level]").last
-        expect(submenu.get_by_role("button")).to_have_count(3 if width == 1280 else 4)
-        for state in ("waiting for you", "working", "idle"):
-            expect(submenu.get_by_role("img", name=state, exact=True)).to_be_visible()
+        # Four sessions, and the Back row where the menu is drawn in place.
+        expect(submenu.get_by_role("button")).to_have_count(4 if width == 1280 else 5)
+        for state, count in (("waiting for you", 1), ("working", 2), ("idle", 1)):
+            expect(submenu.get_by_role("img", name=state, exact=True)).to_have_count(count)
         # In-place capture includes the popover chrome and Back row.
         sample = submenu if width == 1280 else overlay
         slug = "open-breadcrumb-recent-sessions"
@@ -854,6 +898,8 @@ def test_gallery_snapshot(
             ("reader-shortcuts", "Keyboard shortcuts", "dialog"),
             ("drawer", "Open drawer", "dialog"),
             ("preferences", "Open preferences", "dialog"),
+            ("session-chooser", "Open session chooser", "dialog"),
+            ("incomplete-session-chooser", "Open incomplete session chooser", "dialog"),
             ("breadcrumb-repository", "Repository breadcrumb", "dialog"),
             ("breadcrumb-container", "Container breadcrumb", "dialog"),
             ("menu", "Container actions", "menu"),
@@ -866,7 +912,11 @@ def test_gallery_snapshot(
             )
             trigger_box = None
             trigger_element = None
-            if name == "preferences" or name.startswith("breadcrumb-"):
+            if name in {
+                "preferences",
+                "session-chooser",
+                "incomplete-session-chooser",
+            } or name.startswith("breadcrumb-"):
                 control.evaluate("el => el.scrollIntoView({block: 'start'})")
                 trigger_box = control.bounding_box()
                 trigger_element = control.element_handle()
@@ -879,7 +929,11 @@ def test_gallery_snapshot(
                 else page.get_by_role(role)
             )
             expect(overlay).to_be_visible()
-            if name == "preferences" or name.startswith("breadcrumb-"):
+            if name in {
+                "preferences",
+                "session-chooser",
+                "incomplete-session-chooser",
+            } or name.startswith("breadcrumb-"):
                 assert trigger_box is not None
                 assert trigger_element is not None
                 overlay.evaluate(
@@ -1030,7 +1084,7 @@ def test_gallery_snapshot(
             card_trigger = card.locator("[data-row-menu]")
             card_trigger.evaluate("el => el.scrollIntoView({block: 'center'})")
             card_trigger.click()
-            menu = page.get_by_role("menu", name="Actions for waiting", exact=True)
+            menu = page.get_by_role("menu", name="Actions for dev-plan-2", exact=True)
             expect(menu.get_by_role("menuitem", name=label, exact=True)).to_be_visible()
             reference = references / f"{stem}-{slug}.png"
             expected.add(reference)
@@ -1342,16 +1396,14 @@ def test_group_capture_excludes_unrelated_mount_tooltip(
     panel = page.get_by_role(
         "region", name="JailBee palette, E-ink theme, e-ink profile", exact=True
     )
-    target = gallery_group(panel, "Card part hover").get_by_role(
-        "button", name=re.compile(r"^9 exceptions: ")
-    )
+    target = gallery_group(panel, "Card part hover").get_by_role("button", name=PART)
     target.hover()
     target_element = target.element_handle()
     assert target_element is not None
     group = gallery_group(panel, "Screen lock settings")
     clean = capture_group(page, group, gallery_cdp)
-    target_element.dispatch_event("mouseenter")
-    expect(page.get_by_role("tooltip").filter(has_text="Show exceptions")).to_be_visible()
+    target_element.dispatch_event("pointerenter", {"pointerType": "mouse"})
+    expect(page.get_by_role("tooltip").filter(has_text="Open mount shortcuts")).to_be_visible()
     contaminated = capture_group(page, group, gallery_cdp)
     from PIL import Image
 
@@ -1368,13 +1420,11 @@ def test_overlay_capture_excludes_unrelated_mount_tooltip(logged_in: Page, width
     panel = page.get_by_role(
         "region", name="JailBee palette, E-ink theme, normal profile", exact=True
     )
-    target = gallery_group(panel, "Card part hover").get_by_role(
-        "button", name=re.compile(r"^9 exceptions: ")
-    )
+    target = gallery_group(panel, "Card part hover").get_by_role("button", name=PART)
     target.hover()
     target_element = target.element_handle()
     assert target_element is not None
-    tip = page.get_by_role("tooltip").filter(has_text="Show exceptions")
+    tip = page.get_by_role("tooltip").filter(has_text="Open mount shortcuts")
     expect(tip).to_be_visible()
     trigger = panel.get_by_role("button", name="Open centred dialog", exact=True)
     trigger.focus()
@@ -1382,7 +1432,7 @@ def test_overlay_capture_excludes_unrelated_mount_tooltip(logged_in: Page, width
     overlay = page.get_by_role("dialog", name="Destroy dev-plan?", exact=True)
     expect(overlay).to_be_visible()
     # Recreate an unrelated tooltip that survived the earlier pointer interaction.
-    target_element.dispatch_event("mouseenter")
+    target_element.dispatch_event("pointerenter", {"pointerType": "mouse"})
     expect(tip).to_be_visible()
     capture_overlay(page, overlay)
     expect(tip).not_to_be_visible()

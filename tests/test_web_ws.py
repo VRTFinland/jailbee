@@ -243,15 +243,42 @@ def test_state_service_trouble_is_reported(
         ws.send_text(auth(token))
         ws.receive_json()  # hello
         source = factory.only
-        source._status = "state service unavailable: boom"
         source.push(snapshot("alpha-one"))
-        status = ws.receive_json()
+        assert ws.receive_json()["view"]["stale"] is False
+        source.fail_gather("boom")
+        status, page = ws.receive_json(), ws.receive_json()
 
     assert status == {
         "type": "status",
         "v": PROTOCOL_VERSION,
-        "message": "state service unavailable: boom",
+        "message": "refresh failed: boom",
     }
+    # The page says it too: what it shows is only retained.
+    assert page["type"] == "front_page"
+    assert (page["view"]["stale"], page["view"]["stale_reason"]) == (True, "refresh failed: boom")
+
+
+def test_trouble_that_comes_during_a_push_is_still_told_before_the_stale_page(
+    started: tuple[TestClient, str], factory: FakeSourceFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, token = started
+    with client.websocket_connect("/api/ws") as ws:
+        ws.send_text(auth(token))
+        ws.receive_json()  # hello
+        source = factory.only
+        source.push(snapshot("alpha-one"))
+        assert ws.receive_json()["view"]["stale"] is False
+
+        def status_just_before_the_trouble() -> str | None:
+            answer, source._status = source._status, "refresh failed: boom"
+            return answer
+
+        monkeypatch.setattr(source, "status", status_just_before_the_trouble)
+        source.push(snapshot("alpha-one", "alpha-two", seq=2))
+        first = ws.receive_json()
+        assert (first["type"], first["view"]["stale"]) == ("front_page", False)
+        source._wake()
+        assert [ws.receive_json()["type"] for _ in range(2)] == ["status", "front_page"]
 
 
 def test_state_service_opens_with_the_first_browser_only(
@@ -315,142 +342,199 @@ def test_server_shutdown_closes_the_connection(factory: FakeSourceFactory) -> No
     assert factory.only.closed
 
 
-def test_card_settings_default_and_round_trip(started: tuple[TestClient, str]) -> None:
-    client, token = started
-    with client.websocket_connect("/api/ws") as ws:
-        ws.send_text(auth(token))
-        ws.receive_json()
-        ws.send_json({"type": "get_card_settings", "v": PROTOCOL_VERSION})
-        default = ws.receive_json()
-        assert default["type"] == "card_settings"
-        assert default["card"] is None and default["popup"] is None
-        assert [f["name"] for f in default["fields"]][:6] == [
-            "agent",
-            "agent_timeline",
-            "tokens",
-            "context",
-            "cpu",
-            "memory",
-        ]
-        ws.send_json(
-            {"type": "set_card_settings", "v": PROTOCOL_VERSION, "card": [], "popup": ["cpu"]}
-        )
-        saved = ws.receive_json()
-        assert saved["card"] == [] and saved["popup"] == ["cpu"]
-    with client.websocket_connect("/api/ws") as ws:
-        ws.send_text(auth(token))
-        ws.receive_json()
-        ws.send_json({"type": "get_card_settings", "v": PROTOCOL_VERSION})
-        assert ws.receive_json()["card"] == []
+PANEL_FIELDS = [
+    "agent",
+    "agent_timeline",
+    "tokens",
+    "context",
+    "cpu",
+    "memory",
+    "git",
+    "pr",
+    "inbox",
+    "warnings",
+    "network",
+    "metadata",
+]
+"""Every name a stored panel selection may hold; dropping one would reset saved choices."""
 
 
-def test_card_settings_sync_variant_defaults_to_target_and_round_trips(
-    started: tuple[TestClient, str],
-) -> None:
-    client, token = started
-
-    def exchange(ws: Any, message: dict[str, Any]) -> dict[str, Any]:
-        ws.send_json({"v": PROTOCOL_VERSION, **message})
-        reply: dict[str, Any] = ws.receive_json()
-        assert reply["type"] == "card_settings"
-        return reply
-
-    with client.websocket_connect("/api/ws") as ws:
-        ws.send_text(auth(token))
-        ws.receive_json()
-        assert exchange(ws, {"type": "get_card_settings"})["sync"] == "target"
-        saved = exchange(
-            ws, {"type": "set_card_settings", "card": None, "popup": None, "sync": "host"}
-        )
-        assert saved["sync"] == "host"
-    with client.websocket_connect("/api/ws") as ws:
-        ws.send_text(auth(token))
-        ws.receive_json()
-        assert exchange(ws, {"type": "get_card_settings"})["sync"] == "host"
-        # A save without a variant (reset to defaults) returns to the sync target.
-        reset = exchange(ws, {"type": "set_card_settings", "card": None, "popup": None})
-        assert reset["sync"] == "target"
+def _panel_exchange(ws: Any, message: dict[str, Any]) -> dict[str, Any]:
+    ws.send_json({"v": PROTOCOL_VERSION, **message})
+    reply: dict[str, Any] = ws.receive_json()
+    assert reply["type"] == "card_settings"
+    return reply
 
 
-def test_card_settings_adds_unseen_surface_defaults(started, monkeypatch) -> None:
-    from jailbee.web import card_settings
-
-    client, token = started
-    with client.websocket_connect("/api/ws") as ws:
-        ws.send_text(auth(token))
-        ws.receive_json()
-        ws.send_json({"type": "set_card_settings", "v": PROTOCOL_VERSION, "card": [], "popup": []})
-        assert ws.receive_json()["card"] == []
-        monkeypatch.setattr(
-            card_settings, "FIELDS", (*card_settings.FIELDS, ("future", "Future", False, True))
-        )
-        ws.send_json({"type": "get_card_settings", "v": PROTOCOL_VERSION})
-        result = ws.receive_json()
-        assert result["card"] == []
-        assert result["popup"] == ["future"]
-        assert result["fields"][-1]["popup_default"] is True
-        ws.send_json({"type": "set_card_settings", "v": PROTOCOL_VERSION, "card": [], "popup": []})
-        assert ws.receive_json()["popup"] == []
-        ws.send_json({"type": "get_card_settings", "v": PROTOCOL_VERSION})
-        assert ws.receive_json()["popup"] == []
+def _open(ws: Any, token: str) -> None:
+    ws.send_text(auth(token))
+    ws.receive_json()
 
 
-def test_legacy_card_selection_applies_new_defaults_once(started, monkeypatch) -> None:
-    from jailbee.web import card_settings
-
-    client, token = started
+def _store_web_prefs(card: str | None, popup: str | None, seen: str | None, sync: str | None):
     with get_engine().begin() as conn:
         conn.exec_driver_sql(
-            "INSERT INTO view_prefs (frontend, card_fields, popup_fields, seen_card_fields) "
-            "VALUES (?, ?, ?, NULL)",
-            ("web", "[]", '["cpu"]'),
+            "INSERT INTO view_prefs (frontend, card_fields, popup_fields, seen_card_fields, "
+            "card_sync) VALUES (?, ?, ?, ?, ?)",
+            ("web", card, popup, seen, sync),
         )
-    monkeypatch.setattr(
-        card_settings,
-        "FIELDS",
-        (
-            *card_settings.FIELDS,
-            ("future_card", "Future card", True, False),
-            ("future_popup", "Future popup", False, True),
-        ),
-    )
+
+
+def _stored_web_prefs() -> tuple[Any, ...]:
+    with get_engine().begin() as conn:
+        return tuple(
+            conn.exec_driver_sql(
+                "SELECT card_fields, popup_fields, seen_card_fields, card_sync "
+                "FROM view_prefs WHERE frontend = 'web'"
+            ).one()
+        )
+
+
+def test_panel_settings_default_and_round_trip(started: tuple[TestClient, str]) -> None:
+    client, token = started
     with client.websocket_connect("/api/ws") as ws:
-        ws.send_text(auth(token))
-        ws.receive_json()
-        ws.send_json({"type": "get_card_settings", "v": PROTOCOL_VERSION})
-        legacy = ws.receive_json()
-        assert legacy["card"] == ["tokens", "context", "future_card"]
-        assert legacy["popup"] == ["agent_timeline", "tokens", "context", "cpu", "future_popup"]
-        ws.send_json(
-            {"type": "set_card_settings", "v": PROTOCOL_VERSION, "card": [], "popup": ["cpu"]}
+        _open(ws, token)
+        default = _panel_exchange(ws, {"type": "get_card_settings"})
+        assert default["popup"] is None
+        assert [f["name"] for f in default["fields"]] == PANEL_FIELDS
+        assert default["fields"][1] == {
+            "name": "agent_timeline",
+            "label": "Agent timeline",
+            "popup_default": True,
+        }
+        # Nothing about the card is on the wire.
+        assert set(default) == {"type", "v", "request_id", "fields", "popup"}
+        saved = _panel_exchange(
+            ws, {"type": "set_card_settings", "request_id": "r1", "popup": ["metadata", "cpu"]}
         )
-        saved = ws.receive_json()
-        assert saved["card"] == [] and saved["popup"] == ["cpu"]
-        ws.send_json({"type": "get_card_settings", "v": PROTOCOL_VERSION})
-        reread = ws.receive_json()
-        assert reread["card"] == [] and reread["popup"] == ["cpu"]
+        assert saved["request_id"] == "r1"
+        assert saved["popup"] == ["cpu", "metadata"]
+    with client.websocket_connect("/api/ws") as ws:
+        _open(ws, token)
+        assert _panel_exchange(ws, {"type": "get_card_settings"})["popup"] == ["cpu", "metadata"]
+
+
+@pytest.mark.parametrize(
+    "old_field", [{"card": None}, {"card": ["cpu"]}, {"sync": "host"}, {"sync": None}]
+)
+def test_panel_settings_reject_retired_card_choices(old_field: dict[str, Any]) -> None:
+    from pydantic import ValidationError
+
+    from jailbee.web.protocol import SetCardSettings
+
+    base = {"type": "set_card_settings", "v": PROTOCOL_VERSION, "popup": ["cpu"]}
+    assert SetCardSettings.model_validate(base).popup == ["cpu"]
+    with pytest.raises(ValidationError):
+        SetCardSettings.model_validate({**base, **old_field})
+
+
+@pytest.mark.parametrize(
+    ("popup", "seen", "resolved"),
+    [
+        # Saved before seen tracking: the fields added since then appear once.
+        ('["cpu"]', None, ["agent_timeline", "tokens", "context", "cpu"]),
+        # An unreadable or unknown vocabulary counts as that legacy one.
+        ('["cpu"]', '["gone"]', ["agent_timeline", "tokens", "context", "cpu"]),
+        # A partial vocabulary: only what it does not name takes its default.
+        (
+            '["cpu"]',
+            '["agent", "agent_timeline", "tokens", "context", "cpu", "memory", "git", "pr"]',
+            ["cpu", "inbox", "warnings", "network", "metadata"],
+        ),
+        ('["cpu"]', json.dumps(PANEL_FIELDS), ["cpu"]),
+        ("[]", json.dumps(PANEL_FIELDS), []),
+        # No panel selection means the defaults, whatever the card had stored.
+        (None, None, None),
+        (None, json.dumps(PANEL_FIELDS), None),
+        ('["cpu", "gone"]', json.dumps(PANEL_FIELDS), None),
+    ],
+)
+def test_stored_panel_choices_survive_an_upgrade_and_an_unchanged_save(
+    started: tuple[TestClient, str],
+    popup: str | None,
+    seen: str | None,
+    resolved: list[str] | None,
+) -> None:
+    client, token = started
+    # A card that hid agent, warnings and network and counted against the host branch.
+    _store_web_prefs('["cpu", "memory"]', popup, seen, "host")
+    with client.websocket_connect("/api/ws") as ws:
+        _open(ws, token)
+        assert _panel_exchange(ws, {"type": "get_card_settings"})["popup"] == resolved
+        # Reading changes nothing.
+        assert _stored_web_prefs() == ('["cpu", "memory"]', popup, seen, "host")
+        saved = _panel_exchange(ws, {"type": "set_card_settings", "popup": resolved})
+        assert saved["popup"] == resolved
+        assert _panel_exchange(ws, {"type": "get_card_settings"})["popup"] == resolved
+    card, stored, stored_seen, sync = _stored_web_prefs()
+    # The retired card choices are left alone, for a downgrade.
+    assert (card, sync) == ('["cpu", "memory"]', "host")
+    assert (json.loads(stored) if stored is not None else None) == resolved
+    assert json.loads(stored_seen) == PANEL_FIELDS
+
+
+def test_reset_panel_settings_stores_no_selection(started: tuple[TestClient, str]) -> None:
+    client, token = started
+    _store_web_prefs('["cpu"]', '["cpu"]', json.dumps(PANEL_FIELDS), None)
+    with client.websocket_connect("/api/ws") as ws:
+        _open(ws, token)
+        assert _panel_exchange(ws, {"type": "set_card_settings", "popup": None})["popup"] is None
+    # Not the expanded default list, which would pin today's defaults.
+    assert _stored_web_prefs()[1] is None
+
+
+def test_an_unrelated_save_keeps_panel_choices(started: tuple[TestClient, str]) -> None:
+    client, token = started
+    _store_web_prefs('["cpu"]', '["cpu"]', '["cpu", "memory"]', "host")
+    before = _stored_web_prefs()
+    with client.websocket_connect("/api/ws") as ws:
+        _open(ws, token)
+        ws.send_json(
+            {
+                "type": "set_view_settings",
+                "v": PROTOCOL_VERSION,
+                "columns": ["name", "state"],
+                "sort_field": None,
+                "sort_desc": False,
+            }
+        )
+        assert ws.receive_json()["type"] == "view_settings"
+    assert _stored_web_prefs() == before
+
+
+def test_new_panel_fields_take_their_default_once(started, monkeypatch) -> None:
+    from jailbee.web import card_settings
+
+    client, token = started
+    with client.websocket_connect("/api/ws") as ws:
+        _open(ws, token)
+        assert _panel_exchange(ws, {"type": "set_card_settings", "popup": []})["popup"] == []
+        monkeypatch.setattr(
+            card_settings,
+            "FIELDS",
+            (*card_settings.FIELDS, ("future", "Future", True), ("quiet", "Quiet", False)),
+        )
+        result = _panel_exchange(ws, {"type": "get_card_settings"})
+        assert result["popup"] == ["future"]
+        assert [f["popup_default"] for f in result["fields"][-2:]] == [True, False]
+        assert _panel_exchange(ws, {"type": "set_card_settings", "popup": []})["popup"] == []
+        assert _panel_exchange(ws, {"type": "get_card_settings"})["popup"] == []
 
 
 def test_card_settings_broadcast_validation_and_last_write(started: tuple[TestClient, str]) -> None:
     client, token = started
     with client.websocket_connect("/api/ws") as a, client.websocket_connect("/api/ws") as b:
         for ws in (a, b):
-            ws.send_text(auth(token))
-            ws.receive_json()
-        a.send_json(
-            {"type": "set_card_settings", "v": PROTOCOL_VERSION, "card": ["bogus"], "popup": None}
-        )
+            _open(ws, token)
+        a.send_json({"type": "set_card_settings", "v": PROTOCOL_VERSION, "popup": ["bogus"]})
         assert a.receive_json()["type"] == "card_settings_error"
-        a.send_json(
-            {"type": "set_card_settings", "v": PROTOCOL_VERSION, "card": ["cpu"], "popup": None}
-        )
-        assert a.receive_json()["card"] == ["cpu"]
-        assert b.receive_json()["card"] == ["cpu"]
-        b.send_json({"type": "set_card_settings", "v": PROTOCOL_VERSION, "card": [], "popup": []})
-        assert b.receive_json()["card"] == []
-        assert a.receive_json()["card"] == []
-        a.send_json({"type": "get_card_settings", "v": PROTOCOL_VERSION})
+        assert _panel_exchange(a, {"type": "set_card_settings", "popup": ["cpu"]})["popup"] == [
+            "cpu"
+        ]
+        assert b.receive_json()["popup"] == ["cpu"]
+        assert _panel_exchange(b, {"type": "set_card_settings", "popup": []})["popup"] == []
         assert a.receive_json()["popup"] == []
+        assert _panel_exchange(a, {"type": "get_card_settings"})["popup"] == []
 
 
 def test_card_settings_database_work_runs_off_event_loop(started, monkeypatch):
@@ -473,14 +557,10 @@ def test_card_settings_database_work_runs_off_event_loop(started, monkeypatch):
     monkeypatch.setattr(card_settings, "save", save)
     client, token = started
     with client.websocket_connect("/api/ws") as ws:
-        ws.send_text(auth(token))
-        ws.receive_json()
-        ws.send_json(
-            {"type": "set_card_settings", "v": PROTOCOL_VERSION, "card": ["cpu"], "popup": []}
-        )
-        assert ws.receive_json()["card"] == ["cpu"]
-        ws.send_json({"type": "get_card_settings", "v": PROTOCOL_VERSION})
-        assert ws.receive_json()["card"] == ["cpu"]
+        _open(ws, token)
+        saved = _panel_exchange(ws, {"type": "set_card_settings", "popup": ["cpu"]})
+        assert saved["popup"] == ["cpu"]
+        assert _panel_exchange(ws, {"type": "get_card_settings"})["popup"] == ["cpu"]
     assert [name for name, _ in calls] == ["save", "load", "load"]
     assert all("worker" in thread.lower() for _, thread in calls)
 

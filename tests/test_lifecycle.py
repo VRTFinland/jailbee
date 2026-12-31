@@ -1105,7 +1105,9 @@ def test_listing_missing_or_corrupt_store_never_writes(make_cfg, tmp_path, mocke
     mocker.patch("jailbee.db.state_dir", return_value=state)
     incus = MagicMock()
     incus.list_containers.return_value = [
-        _container(name="myrepo-a", user_config={"user.jailbee.repo_dir": "/repo"}),
+        _container(
+            name="myrepo-a", user_config={"user.jailbee.repo_dir": "/repo", "volatile.uuid": "a"}
+        ),
         _container(name="myrepo-b", state="Stopped"),
     ]
     mocker.patch(
@@ -1115,6 +1117,8 @@ def test_listing_missing_or_corrupt_store_never_writes(make_cfg, tmp_path, mocke
     missing = {c.name: c for c in list_containers(cfg, incus, with_git_status=True)}
     assert missing["myrepo-a"].git_status.unread_inbox == 0
     assert missing["myrepo-b"].git_status is None
+    assert missing["myrepo-a"].inbox_unread == 0
+    assert missing["myrepo-b"].inbox_unread is None  # no uuid to count by
     assert not state.exists()
     root = state / "orchestration"
     root.mkdir(parents=True)
@@ -1123,6 +1127,7 @@ def test_listing_missing_or_corrupt_store_never_writes(make_cfg, tmp_path, mocke
     corrupt = {c.name: c for c in list_containers(cfg, incus, with_git_status=True)}
     assert corrupt["myrepo-a"].git_status.unread_inbox is None
     assert corrupt["myrepo-b"].git_status is None
+    assert corrupt["myrepo-a"].inbox_unread is None
     assert db.read_bytes() == b"not sqlite"
     assert list(root.iterdir()) == [db]
     incus.exec.assert_not_called()
@@ -13374,6 +13379,27 @@ def test_restart_captures_before_stop(tmp_path, mocker):
     calls = [c[0] for c in order.mock_calls]
     assert calls.index("exec") < calls.index("stop")
     assert incus.exec.call_args.args[1] == ["jailbee", "_agent-snapshot", "--capture"]
+
+
+def test_base_only_gather_counts_the_unread_inbox_of_this_incarnation(make_cfg, tmp_path, mocker):
+    from jailbee.orchestration.store import BrokerStore, store_path
+
+    repo = tmp_path / "myrepo"
+    repo.mkdir()
+    root = tmp_path / "state" / "orchestration"
+    root.mkdir(parents=True)
+    store = BrokerStore(store_path(root))
+    store.insert_item("a", "myrepo-a", {"id": "1", "type": "message"}, now=1)
+    store.insert_item("a", "myrepo-a", {"id": "2", "type": "message"}, now=1, acked=True)
+    store.insert_item("old", "myrepo-b", {"id": "3", "type": "message"}, now=1)
+    mocker.patch("jailbee.db.state_dir", return_value=root.parent)
+    incus = MagicMock()
+    incus.list_containers.return_value = [
+        _container(name="myrepo-a", state="Stopped", user_config={"volatile.uuid": "a"}),
+        _container(name="myrepo-b", state="Stopped", user_config={"volatile.uuid": "new"}),
+    ]
+    rows = {c.name: c for c in list_containers(make_cfg(repo), incus)}
+    assert (rows["myrepo-a"].inbox_unread, rows["myrepo-b"].inbox_unread) == (1, 0)
 
 
 # ---- outbox counts on a base-only gather ----

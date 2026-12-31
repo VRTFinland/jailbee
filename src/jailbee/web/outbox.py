@@ -278,6 +278,10 @@ def _structured_preview(state: dob.OutboxState, key: dob.RowKey | None) -> dict[
     }
 
 
+RUN_INTENTS = frozenset({"publish", "delete", "delete-this", "answer"})
+"""The dialog's intents that publish or drop something, or lead there."""
+
+
 def outbox_view(actions: BrowserActions, message: GetActionView) -> dict[str, Any]:
     dialog_id = message.dialog_id
     if not dialog_id or not message.name:
@@ -287,6 +291,10 @@ def outbox_view(actions: BrowserActions, message: GetActionView) -> dict[str, An
         if existing:
             existing[0].closed = True
         return {}
+    declined = message.intent == "answer" and message.value in {"cancel", "no"}
+    if message.intent in RUN_INTENTS and not declined:
+        # Before the dialog's own state changes: refused, it can be tried again.
+        actions.ctx.hub.require_current()
     existing = actions.outboxes.get(dialog_id)
     if existing is None:
         if len(actions.outboxes) >= 8:

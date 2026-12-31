@@ -40,6 +40,10 @@ const props = defineProps<{
     attention?: boolean
     /** Compact symmetric insets for full-width notification cards. */
     compact?: boolean
+    /** Give the leading slot at least a session pill's width, so the titles of a list line up. */
+    pillLeading?: boolean
+    /** Something that is over, such as an ended session: a subdued, slanted title. */
+    ended?: boolean
 }>()
 defineEmits<{activate: [event: MouseEvent]}>()
 
@@ -55,7 +59,7 @@ function clickBody(event: MouseEvent) {
 
 <template>
     <li class="list-row" :class="{selected, wrap, 'one-line': oneLine, 'filter-context': context, attention, linked: to !== undefined || href !== undefined || action, 'ui-state-layer': to !== undefined || href !== undefined || action}"
-        :data-compact="compact || undefined" :data-direct-surface="directSurface || undefined" :aria-current="selected && to === undefined ? 'true' : undefined" @click="clickBody">
+        :data-compact="compact || undefined" :data-pill-leading="pillLeading || undefined" :data-ended="ended || undefined" :data-direct-surface="directSurface || undefined" :aria-current="selected && to === undefined ? 'true' : undefined" @click="clickBody">
         <span v-if="$slots.leading" class="list-row-leading"><slot name="leading" /></span>
         <span class="list-row-title">
             <router-link v-if="to !== undefined" :to="to" class="list-row-link"
@@ -75,10 +79,6 @@ function clickBody(event: MouseEvent) {
 <style src="./clamp-secondary.css"></style>
 
 <style scoped>
-.list-row[data-keyboard-focus]:focus {
-    outline: var(--md-focus-ring-width) solid var(--md-primary);
-    outline-offset: var(--md-focus-ring-offset);
-}
 .list-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -92,7 +92,9 @@ function clickBody(event: MouseEvent) {
     color: var(--md-on-surface);
 }
 .list-row[data-compact] { padding: var(--md-space-8); }
-.list-row[data-compact] > .list-row-trailing { margin-right: calc(var(--md-space-8) - var(--md-space-16)); }
+/* A control brings its own space around its glyph; anything else keeps the ordinary row's inset. */
+.list-row[data-compact] > .list-row-trailing { margin-right: calc(var(--md-space-16) - var(--md-space-8)); }
+.list-row[data-compact] > .list-row-trailing:has(button) { margin-right: calc(var(--md-space-8) - var(--md-space-16)); }
 .list-row:has(> .list-row-leading):not(.one-line, .wrap) {
     grid-template-columns: auto minmax(0, 1fr) auto;
 }
@@ -149,6 +151,9 @@ function clickBody(event: MouseEvent) {
     outline-offset: calc(-1 * var(--md-space-4) / 2);
 }
 .list-row-leading { position: relative; z-index: var(--md-layer-raised); display: inline-flex; }
+.list-row[data-pill-leading] > .list-row-leading { justify-content: center; min-width: var(--md-container-card-pill-min); }
+.list-row[data-ended]:not(.selected) > .list-row-title { color: var(--md-on-surface-variant); }
+.list-row[data-ended] > .list-row-title { font-style: italic; }
 .list-row-title {
     grid-column: 1;
     min-width: 0;

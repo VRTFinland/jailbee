@@ -29,6 +29,7 @@ afterEach(() => { document.body.innerHTML = "" })
 async function openCardMenu() {
     const sent: ClientMessage[] = []
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send(message: ClientMessage) { sent.push(message) }}))
+    dashboard.state.connected = true
     dashboard.start()
     dashboard.state.actionMenus = {alpha: menu}
     dashboard.state.menuSections = MENU_SECTIONS

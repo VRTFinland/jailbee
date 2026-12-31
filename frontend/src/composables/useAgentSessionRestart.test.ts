@@ -16,6 +16,7 @@ afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(
 it('reports a second start while the session list is loading', async () => {
     vi.stubGlobal('fetch', vi.fn().mockImplementation(() => new Promise(() => {})))
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.connected = true
     const router = createAppRouter(createMemoryHistory())
     const component = defineComponent({setup() { return useAgentSessionStart(() => 'alpha-1') }, template: '<button @click="start({})">Start</button>'})
     const wrapper = mount(component, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
@@ -28,6 +29,7 @@ it('reports a second start while the session list is loading', async () => {
 it('reports a failed session list read without sending a start', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.connected = true
     const start = vi.spyOn(dashboard, 'openAgentSession')
     const router = createAppRouter(createMemoryHistory())
     const component = defineComponent({setup() { return useAgentSessionStart(() => 'alpha-1') }, template: '<button @click="start({})">Start</button>'})

@@ -179,8 +179,11 @@ const connected = computed(() => dashboard?.state.connected ?? false)
         <div :class="layout === 'list' ? ['list-layout', {compact, eink, 'pane-docked': paneSide === 'right' && paneOpen}] : 'page'">
             <IconButton v-if="eink" class="refresh" icon="refresh" label="Refresh" @click="refresh" />
 
-            <p v-if="!connected" class="notice">Connecting…</p>
-            <p v-else-if="status" class="notice">{{ status }}</p>
+            <!-- Once there are values to show, their staleness is the shared notice's to tell, over the page. -->
+            <template v-if="view === null">
+                <p v-if="!connected" class="notice">Connecting…</p>
+                <p v-else-if="status" class="notice">{{ status }}</p>
+            </template>
 
             <main ref="workspace" class="workspace" :class="{'pane-bottom': layout === 'list' && paneSide === 'bottom'}">
                 <span v-if="layout === 'list'" ref="dockBudget" class="dock-budget" aria-hidden="true" />

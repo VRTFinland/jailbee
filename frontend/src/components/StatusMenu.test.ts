@@ -48,7 +48,7 @@ describe("StatusMenu", () => {
     })
 
     it("opens a running container's lifecycle from its icon-only running chip", async () => {
-        const {wrapper, dashboard} = mountChip([{label: "Lifecycle", icon: "lifecycle", items: [leaf("stop", "Stop", "stop"), leaf("restart", "Restart", "restart")]}], {status: {status: "running", label: "running"}, iconOnly: true, optional: true})
+        const {wrapper, dashboard} = mountChip([{label: "Lifecycle", icon: "lifecycle", items: [leaf("stop", "Stop", "stop"), leaf("restart", "Restart", "restart")]}], {status: {status: "running", label: "running"}, iconOnly: true})
         const run = vi.spyOn(dashboard, "runMenuItem").mockImplementation(() => {})
         const trigger = wrapper.get("[data-status-menu]")
         expect(trigger.attributes("aria-label")).toBe("running, lifecycle of box")
@@ -94,11 +94,5 @@ describe("StatusMenu", () => {
         await chip.trigger("pointerdown", {pointerType: "touch"})
         await chip.trigger("pointerup", {pointerType: "touch"})
         expect(wrapper.emitted('navigate')).toHaveLength(2)
-    })
-
-    it("draws nothing for an optional status with no lifecycle leaf", () => {
-        const {wrapper} = mountChip([], {status: {status: "running", label: "running"}, iconOnly: true, optional: true})
-        expect(wrapper.find("[data-status-menu]").exists()).toBe(false)
-        expect(wrapper.find("[data-status]").exists()).toBe(false)
     })
 })

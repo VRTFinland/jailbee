@@ -493,6 +493,9 @@ container: up to two Start/Restart/Stop controls in that priority and a More men
 for the rest, with Destroy last and dangerous. Eligibility changes (including
 alias, network, outbox, host-bound commits and mount mode) refresh shared actions;
 reconnect retries the current selection even with unchanged rows.
+While the browser or the web server has lost the current state, the dashboard
+shows the last known values with a notice and dashed cards. Actions are disabled
+and refused by the server until current state arrives; they are never replayed.
 
 The ⋮ menu button carries action state (a running ring, a dot for the most
 severe unread state), and the menu itself is the notification list: rows grouped
@@ -514,7 +517,7 @@ omitted; toasts stay timestamp-free.
 Panels fill the viewport height except for a visible reader composer.
 One shared context tree groups container actions under Agent, Git & PR, Network
 and Lifecycle after quick-access chips. Ordinary card menus omit ancestors;
-title-bar and compact-card nested menus retain Repository and Global below a
+title-bar and card nested menus retain Repository and Global below a
 separator; the reader has a separate session action list without ancestors. Repository menus end with Global.
 Accounts and Notifications occur only at global level, as do Stop all and Resume. Quick settings
 stay above the hierarchy. The conversation reader keeps the current container's actions on its floating card, or in the title bar when the card is disabled.
@@ -523,15 +526,16 @@ Outbox (`o`) opens the repository Outbox dialog; container Outbox (`o`) and
 Mounts (`m`) open their dialogs. Credential group uses the
 command's group picker when the remote policy permits it; refused rows keep their
 reason. Ctrl+K (Cmd+K on macOS) opens the current container's menu when the target is unambiguous. In the reader, it works from the draft and restores the draft selection on dismissal. With no unique container, it opens Quick settings.
-Card pages use arrows/j/k over cards and repository headings (Up/Down/j/k also from a link
-or button inside a card), Enter opens the focused menu (the bulk menu while containers are
-marked), a menu letter is Enter plus that letter, Escape clears focus, and
+The card grid is one tab stop: j/k follow reading order and arrows go to the nearest card or
+repository heading (Up/Down/j/k also from a link or button inside a card), Tab enters the
+focused card's controls, Shift+Enter opens its session, Enter opens the focused menu (the bulk menu while containers are
+marked), a menu letter is Enter plus that letter, Escape returns to the card, then cancels selection, then clears focus, and
 ? opens shortcut help everywhere. Menu keycaps are case-sensitive terminal keys;
 arrows/Enter work too and Escape steps back then closes. Dialogs retain keyboard ownership. Every breadcrumb level lists siblings, highlights the
 current destination and shows its own menu without ancestors. Repository and
 container popups start with Open view; legacy `?details=<name>` links redirect
 to the container view, preserving the section when supplied; the container popup then shows its current
-compact card (its ⋮ menu holds the container actions; the popup has no action
+container's row (its submenu pins the full card above the container actions; the popup has no action
 rows), then Orchestrator or Child containers when applicable (including stopped
 children), followed by Other containers without repeats. On phones the repository
 and session triggers are icon-only; the container trigger keeps its short name.
@@ -543,7 +547,7 @@ page; the repository breadcrumb lists Open repository view, an Actions submenu
 on narrow/touch), then all repositories with the current one marked. Action
 keys still work from the top of the container and repository popups. Each
 repository opens a submenu:
-Open repository view, all its compact container cards in the menu order, then
+Open repository view, all its containers as rows in the menu order, then
 New container…. Back or Escape returns to the list; the whole popup scrolls.
 **New container…** asks for the new branch and its base in one form. The
 repository's default branch is prefilled; pick a host branch or type another
@@ -588,7 +592,7 @@ initiating tab. A visible toast becomes the result in place if that result type
 is enabled. Open navigates to the target. The ⋮ menu open at its notifications or
 the already visible target suppresses web notification toasts; the terminal
 dashboard suppresses them while its notification panel is open. Existing feeds
-do not replay on connection. Compact cards keep live PR/session links, direct-action
+do not replay on connection. Cards keep live PR/session links, direct-action
 parts and a nested full menu. Links and chosen commands close the enclosing popup
 without stealing the selected target.
 Commands ask their own confirmations and missing values
@@ -849,13 +853,15 @@ visible; its former visibility preference has been removed. No separate floating
 jump control is shown.
 Both dashboards order running containers before stopped ones within repositories
 and orchestrator families; a family follows its orchestrator's state. Front-page
-and repository container cards show a title row (icon-only phase with tooltip and
-accessible name, horizontally scrollable state strip, orchestrator icon or child icon for an unlisted orchestrator's child, name,
-activity age when known, menu) over fixed slots in a fixed order and column width:
-agent (one state icon per live session, also in e-ink, and context %), tokens,
-CPU (top-style percent)/memory, sync, PR, attention (inbox, warnings, loose
-network). An empty slot shows a faint dash; narrow cards wrap them into two rows
-of three columns. Compact rings keep full-size tap targets.
+container cards, container pages, children, list details, pinned menus and the
+session reader use the same fixed card: a header (icon-only phase, name, agent
+pill, menu), columns for access (optional mount letters with time left, network,
+extra egress), Git (commits against the sync target, then committed `Δ` and
+uncommitted `WT` changes) and usage (context, CPU in cores and memory as meters), and
+a footer (PR, predicted or unresolved conflict, failed job, children, unread inbox,
+unpublished outbox). At least half a footer free in one stretch shows the latest session's
+title, muted when ended, and opens that transcript. Every fact keeps its place; `?` is unknown, `—` does not apply. Hover, focus or long-press a part to
+inspect it (CPU and memory preview their history); click or tap opens it.
 In the container list, CPU and memory have compact load bars and hover/focus
 history; agent state and age, non-clean merge state, linked PRs, outbox counts,
 worktree additions/deletions and active children have dedicated cell renderings.
@@ -863,30 +869,39 @@ Other columns keep the shared dashboard's plain text.
 CPU has a mini history; CPU and memory use green below 50%, yellow
 at 50-90% and red above 90% of the container limit (host capacity when unset).
 Git ahead, behind, PR and network have distinct indicator colours. Card bodies
-stay neutral; the e-ink theme and profile keep indicators black with load words.
+stay neutral; the e-ink theme and profile keep indicators black, with levels told by
+underlines on cards and by load words in the list.
 Unknown readings/counts show `?`, never an invented zero, and empty history leaves
 the value visible. Cards do not repeat the terminal dashboard's columns; the
-terminal dashboard is unchanged. Mount letters open the mounts editor; egress
-counts and loose-network markers open the egress panel; CPU and memory open
-resource history; context and tokens open the session. These parts show hover/focus
-feedback and an action tooltip, work by keyboard and touch, and have no affordance
-when their action is unavailable. PR badges, session pills and git sync keep their
-existing behavior. PR and inbox values appear only when valued; labelled warning
-chips and a loose-network mark expose actionable state. PR state refreshes require
+terminal dashboard is unchanged. On a card, mounts open attach, extend and
+detach shortcuts with a way to the full Mounts panel; the network mark opens strict and
+loose choices; the egress count opens the egress panel; the arrows open Git
+shortcuts; `Δ` and `WT` open their own diffs; CPU and memory open resource history;
+context opens its session; a failed job opens its output; children, inbox and outbox
+open their own places. Opening never changes anything, a refused choice says why, and
+a change shows only after the state service has gathered it. A running job or command
+puts a spinner in the phase icon's place that opens its live output. PR, inbox and
+outbox values appear only when valued. PR state refreshes require
 `pr.autofetch: true` and follow `pr.autofetch_interval`; when disabled, an uncached
 state is unknown. Counts use waiting > error > working > shell
 > idle precedence across sessions. The front page adds a waiting
 banner, per-repository waiting/working/error counts and two columns on wide screens.
-Click a card body or name to open the container view directly (`#/containers/<container>`),
-on desktop and touch devices, without an intermediate side panel or hover popup.
+Click a card's name to open the container view (`#/containers/<container>`). Click its
+surface or agent pill to open the only live session's transcript; several live sessions
+open one chooser of all of them plus **Session history**, and without a live session the
+surface opens the container view. A session whose id is missing, or live in several
+containers, is never opened by guess: the chooser says why. In the session reader the
+chooser opens even for one session and marks the current one. The pill of one session
+shows its state's duration over its last observed model (`Opus`) or LiteLLM route
+(built-in keys contracted: `sol-high` as `sol-h`; `?` when unknown). A route resolved
+from a tier alias is today's mapping, not proof of what ran.
 Reload and shared links retain that view; Back returns to the list. Actionable card
 parts open directly: mounts, egress, resource history, or the session, as indicated
 by the part. They are keyboard- and touch-operable, with hover/focus feedback and
-a tooltip naming the action; unavailable actions have no affordance. A session pill opens that session;
-"+N" opens a picker of the folded sessions. **Details** is collapsed by default,
+a tooltip naming the action; unavailable actions have no affordance. **Details** is collapsed by default,
 with attached-mount/extra-egress exception count first, then uptime and fresh tokens.
 Attention (warnings, unread inbox and loose network) stays outside it when present,
-regardless of Popup field preferences; strict network is baseline, not attention.
+regardless of panel field preferences; strict network is baseline, not attention.
 Exceptions does not repeat network. Section links expand Details before jumping. **Children (N)** starts
 open when children exist. **Browse files** is beside **New session**. Details show session
 states/ages/tasks, side-by-side CPU/memory sparklines with limits (stacking only
@@ -894,14 +909,12 @@ when narrow), git/PR, inbox, uptime, base image and mode. Full history is reques
 only while the container view is open; cards carry bounded downsampled samples without details
 subscriptions. History is kept for ~10 minutes in state-service memory, never in
 the database. Restarting the service clears it.
-Settings > Container cards stores independent Card and Panel field toggles on the
-server, shared by every signed-in web user and device. Panel toggles control the
-container view's inline details; a card slot shows while any
-of its fields is on, never reordered. Sync slot picks the sync target (default) or
-host branch ahead/behind. Reset to defaults restores the fixed-order per-surface
-defaults and the sync target. Newly introduced fields take their defaults
-for saved selections too; a field the user has already seen keeps its saved choice.
-These choices never change terminal columns.
+Settings > Container details panel stores field toggles for the container view's
+inline details on the server, shared by every signed-in web user and device.
+Reset to defaults restores the default fields. Newly introduced fields take their
+defaults for saved selections too; a field the user has already seen keeps its
+saved choice. These choices never change container cards, which show the same
+fields and automatic sync target for everyone, or terminal columns.
 
 Claude-only usage fields share these settings. Context window defaults on for both
 surfaces: the card shows the fullest live session (`ctx 71% Warn`), details show
@@ -912,10 +925,10 @@ recorded by JailBee's managed statusline wrapper. Before that (or headless), a
 process model suffix `[1m]` or context above 200k implies 1M; otherwise a
 readable process means 200k. An unreadable process leaves the window unknown
 unless the >200k rule applies. Context excludes subagents and falls after compaction.
-Agent timeline defaults to Panel only: a ten-minute state band, or a thin bottom
-strip when enabled on cards. Tokens defaults on for both surfaces: fresh-token total,
-separate cache-read total, and a fresh-token rate sparkline in tokens per second; the card shows
-`1.2M tok`. Fresh means input + cache creation + output, including subagents and
+Agent timeline, a ten-minute state band, is a panel field and not shown on cards.
+Tokens are, by default, in the panel: fresh-token total, separate cache-read total,
+and a fresh-token rate sparkline in tokens per second. On a card the fresh-token
+total is in the context meter's explanation (hover, focus or long-press). Fresh means input + cache creation + output, including subagents and
 counting each assistant message once. Totals cover live sessions only; ended
 sessions can lower them. The server calculates rates only from sessions present
 in both samples, excluding a joining session's history. Negative changes and
@@ -925,8 +938,7 @@ incrementally. Records above 256 KiB retain only bounded metadata buffers: user
 and tool-result records are skipped, assistant usage is recovered where possible.
 Unrecoverable assistant usage makes totals unknown until file replacement or
 truncation. Context retains the latest real main usage across large tool results
-and synthetic errors. Card timeline buckets retain errors before other states so
-brief failures remain visible; details keep full-resolution history. E-ink context
+and synthetic errors. E-ink context
 warnings include Warn/High words, and timeline states use distinct line patterns.
 The front page and repository menus have three container filters: All,
 Running (Incus state Running), and Active (the terminal dashboard's non-grey
@@ -979,7 +991,7 @@ in a tooltip. AI dots link to individual sessions and show activity, model,
 context and cache details on hover. The conflict warning links to Git and shows
 the description on hover. Git and inbox cells link to their matching sections; Mounts and network cells
 open the Mounts dialog and Network menu directly, even when empty; outbox and child counts open dialogs. Right-click opens the
-table menu at the pointer; its compact card has live links.
+table menu at the pointer; its card has live links.
 
 A plain row click (outside links, buttons and cell editors) moves the cursor and
 focus to the row and opens details: the docked pane, or the drawer when it cannot dock.
@@ -1010,12 +1022,12 @@ a family header naming the orchestrator and child count, without terminal tree
 glyphs. Orchestrator cards show active/total children,
 using the Active filter predicate, with orchestration state counts in the tooltip.
 Their context menus begin with **Child containers (N)**, a submenu of
-compact child cards in activity order; selecting a card opens its action submenu.
+child rows in activity order; selecting a row opens its action submenu.
 Each child shows its state/runner, and absent-parent children remain labelled.
 `orchestrator not listed` means absent from the entire visible snapshot;
 excluded repositories never contribute to counts. Container pages link between
 parent and children across repositories and reset page turns and scroll when
-following those links. Their Children section uses compact cards with live state
+following those links. Their Children section uses container cards with live state
 and each child's own action menu. Activate host load or memory by click, tap,
 Enter or Space to open a 12-hour history chart above the top five running
 containers by CPU or memory. Hover over the chart or focus it and use Left,
@@ -2105,7 +2117,7 @@ mid-job still shows as dead on the next snapshot while its tracking row remains.
 | Command | Notes |
 |---|---|
 | `jailbee job ls [--all-repos] [-o json] [--fields …]` | List in-flight and failed background jobs with phase, pid, age, error and log path |
-| `jailbee job log [NAME] [--follow]` | Print the worker log of a background job, including a detached autostart run. `--follow` streams the log until the job ends. The exit status reports whether the log was read, not whether the job succeeded. |
+| `jailbee job log [NAME] [--follow] [--started-at TIME]` | Print the worker log of a background job, including a detached autostart run. `--follow` streams the log until the job ends. `--started-at` (ISO time) refuses when the current job is not the one that started then. The exit status reports whether the log was read, not whether the job succeeded. |
 | `jailbee job clear [<name>] [--all]` | Acknowledge a dead background job — clears the `failed`/stale record without touching the container. Refuses a job whose worker is still alive. Leftover *boot* records need no acknowledging: a `jailbee start`/`jailbee restart` that completes clears its own |
 
 A `failed` job is a database record, not a container state: the container
@@ -2319,6 +2331,8 @@ Default: direct committed-tree diff against the host's live target branch.
 `--incoming` selects the contribution-only three-dot diff. `--wt` is
 working-tree-only, `--all` combines WT with the default committed diff,
 `--stat` summarizes either committed view, and `-b` overrides branch detection.
+`--against COMMIT` (7-64 hex digits) compares the committed tree with that commit
+instead, which the container must already have; it does not combine with `--wt`.
 If the target ref or commit object is unavailable, the command errors rather
 than using a pinned anchor or another branch.
 Colour follows stdout; `--color`/`--no-color` forces it either way, which is how

@@ -46,6 +46,7 @@ from jailbee.web.protocol import (
 )
 from jailbee.web.repo_sessions import SessionTranscript
 from jailbee.web.session_file_links import session_link_base
+from jailbee.web.state import StaleStateError
 from jailbee.web.transcript_render import (
     TAIL_PAGE,
     entry_content,
@@ -524,6 +525,14 @@ async def live_model_choices(
     return ModelChoicesResponse(choices=choices)
 
 
+def _require_current(ctx: Context) -> None:
+    """Refuse to reach an agent chosen from retained state; the sender keeps the message."""
+    try:
+        ctx.hub.require_current()
+    except StaleStateError as exc:
+        raise HTTPException(status_code=503, detail=f"Nothing was sent: {exc.retained}") from exc
+
+
 class ModelChangeRequest(BaseModel):
     model: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}(?:\[1m\])?$")
     request_id: str = Field(pattern=r"^[a-f0-9]{32}$")
@@ -551,6 +560,7 @@ async def change_model(
     try:
         if subscriber is not None:
             await ctx.snapshot()
+            _require_current(ctx)
         loop = asyncio.get_running_loop()
 
         def request_change() -> ModelChangeResult:
@@ -654,6 +664,7 @@ async def send_message(
     await ctx.homes_ready()
     if ctx.deps.agent_chat:
         await ctx.snapshot()
+        _require_current(ctx)
     found = await run_in_threadpool(ctx.repo_sessions.transcript_exists, prefix, agent, session_id)
     if not found and not await _live_here(ctx, prefix, agent, session_id):
         raise HTTPException(status_code=404, detail="Unknown session")

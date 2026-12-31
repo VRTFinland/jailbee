@@ -6,7 +6,7 @@ import asyncio
 import logging
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -23,6 +23,7 @@ from jailbee.web.auth_admin import TotpVerifier
 from jailbee.web.downloads import DownloadTickets, Transfers
 from jailbee.web.fido2_auth import Fido2Auth
 from jailbee.web.grant_guard import GrantEditGuard
+from jailbee.web.latest_sessions import EndedSession, LatestSessions
 from jailbee.web.menu_push import MenuPublisher
 from jailbee.web.model_changes import ModelChanges
 from jailbee.web.notification_settings import NotificationSettingsStore
@@ -158,6 +159,8 @@ class WebContext:
     grant_edits: GrantEditGuard = field(init=False)
     """The web orchestration editor's grant changes in flight, shared by every tab."""
     repo_sessions: RepoSessions = field(init=False)
+    latest_sessions: LatestSessions = field(init=False)
+    """Each container's last ended session, resolved off the event loop for the cards."""
     render_cache: RenderCache = field(init=False)
     follows: TranscriptFollows = field(init=False)
     sessions_warmed: threading.Event = field(init=False)
@@ -174,6 +177,12 @@ class WebContext:
     async def snapshot(self) -> Snapshot | None:
         """The latest snapshot, fetched on demand when no browser holds the hub."""
         return await self.hub.snapshot(self.deps.snapshot_wait_seconds)
+
+    def ended_sessions(self, snapshot: Snapshot) -> Mapping[str, EndedSession]:
+        """The visible containers' last ended sessions, as far as already looked up."""
+        return self.latest_sessions.current(
+            [g for g in snapshot.groups if self.scope.allows(g.prefix)]
+        )
 
     async def homes_ready(self, prefix: str | None = None) -> None:
         """Make sure the session homes resolve: they come from the snapshot
@@ -260,6 +269,12 @@ class WebContext:
             self.deps.agent_homes or snapshot_homes(self.hub.last_known),
             DbSessionInfoStore(self.deps.engine),
             None if self.deps.agent_homes else snapshot_repo_dirs(self.hub.last_known),
+        )
+        self.latest_sessions = LatestSessions(
+            self.deps.engine,
+            self.repo_sessions,
+            self.deps.monotonic,
+            self.hub.wake_subscribers,
         )
         self.render_cache = RenderCache()
         watch: WatchFactory

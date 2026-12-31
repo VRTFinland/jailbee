@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from jailbee.agent_activity import ActivityReader
+from jailbee.agent_status import annotate_routes
 from jailbee.dashboard.context_usage import annotate_context
 from jailbee.dashboard.model import (
     RepoGroup,
@@ -256,6 +257,8 @@ class Gatherer:
             sample_activity(groups, self._sampler, self._reader)
             for group in groups:
                 annotate_cache_ttl([group], self._cache_ttl, group.cache_aliases)
+                for info in group.containers:
+                    annotate_routes(info, group.alias_routes)
             annotate_context(groups, self._context_levels)
             self._annotate_sent(groups)
             self._annotate_pr_heads(groups)
@@ -266,7 +269,7 @@ class Gatherer:
             if message != self._failing:
                 log.warning("gather failed", exc_info=True)
                 self._failing = message
-            result = GatherError(message)
+            result = GatherError(message, self._seq)
         else:
             if self._failing is not None:
                 log.warning("gather recovered (was failing: %s)", self._failing)

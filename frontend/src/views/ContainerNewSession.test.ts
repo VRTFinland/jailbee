@@ -142,7 +142,8 @@ describe("ContainerView New session", () => {
         expect(wrapper.text()).not.toContain("Starting the agent…")
         expect(wrapper.text()).not.toContain("connection dropped")
         expect(dashboard.state.actionNotice).toMatch(/connection dropped/i)
-        expect(wrapper.get('[aria-label="New session (claude)"]').attributes("disabled")).toBeUndefined()
+        // Closed for the lost connection now, not for a start still under way.
+        expect(wrapper.get('[aria-label="New session (claude)"]').attributes("title")).toBe("Unavailable: not connected to the server")
         wrapper.unmount()
     })
 })

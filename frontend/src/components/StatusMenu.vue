@@ -2,8 +2,7 @@
 // A container's status chip as the way into its lifecycle actions (#208): a
 // click opens the Start / Restart / Stop / Destroy leaves of the same server
 // menu the card's more button draws. With none (commands disabled, or the
-// policy dropped them all) the chip is the plain, inert chip it always was,
-// and an `optional` one (a plainly running card's) is not drawn at all.
+// policy dropped them all) the chip is the plain, inert chip it always was.
 import {computed, onBeforeUnmount, ref} from "vue"
 import {useDashboard} from "../dashboard"
 import {containerName} from '../containerNames'
@@ -12,7 +11,7 @@ import StatusChip from "./ui/StatusChip.vue"
 import {lifecycleEntries} from "./ui/menuTree"
 import type {Status} from "./ui/status"
 
-const props = defineProps<{name: string; status: Status; iconOnly?: boolean; optional?: boolean}>()
+const props = defineProps<{name: string; status: Status; iconOnly?: boolean}>()
 const emit = defineEmits<{navigate: []}>()
 const dashboard = useDashboard()
 const entries = computed(() => lifecycleEntries(dashboard?.state.actionMenus[props.name] ?? []))
@@ -54,7 +53,7 @@ onBeforeUnmount(() => clearTimeout(releaseTimer))
             </template>
         </Menu>
     </span>
-    <StatusChip v-else-if="!optional" v-bind="status" :icon-only="iconOnly" data-status-gesture
+    <StatusChip v-else v-bind="status" :icon-only="iconOnly" data-status-gesture
         @click="click" @pointerdown="beginTouch" @pointerup="endTouch" @pointercancel="endTouch" @touchend.prevent @contextmenu="contextMenu" />
 </template>
 

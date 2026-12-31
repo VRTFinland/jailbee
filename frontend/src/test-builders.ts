@@ -54,6 +54,9 @@ export function container(name: string, repo = "alpha", overrides: ContainerOver
         child: null,
         child_count: 0,
         active_child_count: 0,
+        waiting_child_count: 0,
+        error_child_count: 0,
+        unknown_child_count: 0,
         child_states: {},
         create_phase: null,
         job: null,
@@ -64,23 +67,28 @@ export function container(name: string, repo = "alpha", overrides: ContainerOver
         phase: null,
         new_session: null,
         state,
-        actions_key: JSON.stringify([true, state, null, "strict", "clone", null, null, null, null, null]),
+        actions_key: JSON.stringify([true, state, null, "strict", "clone", 0, 0, null, null, null]),
         ...row,
         card: {
             cache_read_tokens: null,
             context: null,
+            context_session: null,
+            conflicts_known: false,
             cpu: {limit_cores: null, load_level: "ok", percent: null},
-            exceptions: {egress: [], loose: false, loose_seconds_left: null, mounts: []},
+            exceptions: {egress: [], loose: false, loose_seconds_left: null, mounts: [], egress_known: true, loose_expiry_known: true, mounts_known: true, mounts_access: state === "Running" ? "live" : "configured"},
             fresh_tokens: null,
+            latest_session: null,
             history: [{agent_state: null, at: START, cpu_percent: null, fresh_token_delta: null, fresh_tokens: null, memory_bytes: null}],
-            inbox_unread: null,
+            inbox_unread: 0,
+            outbox_pending: 0,
             memory: {limit_bytes: null, load_level: "ok", used_bytes: null},
             network: "strict",
             pr: null,
             sessions: [],
+            sessions_known: true,
             warnings: [],
             ...card,
-            git: {ahead: null, behind: null, diff: null, fallback: false, host_ahead: null, host_behind: null, host_ref_label: null, ref_label: null, target: null, ...card?.git},
+            git: {ahead: null, applicable: true, behind: null, diff: null, fallback: false, ref_label: null, target: null, target_missing: false, wt: null, ...card?.git},
         },
     }
 }
@@ -95,7 +103,7 @@ export function repoGroup(prefix: string, ...containers: ContainerRow[]): RepoRo
  * rows follow the server for agentless containers: Running ones are visible
  * under "running", none under "active".
  */
-export function snapshotOf(groups: RepoRow[] = [], {seq = 1, columns}: {seq?: number; columns?: FrontPageView["columns"]} = {}): FrontPage {
+export function snapshotOf(groups: RepoRow[] = [], {seq = 1, columns, stale = null}: {seq?: number; columns?: FrontPageView["columns"]; /** Why the state is retained. */ stale?: string | null} = {}): FrontPage {
     const rows = groups.flatMap(group => group.containers)
     const filter = (visible: Set<string>) => {
         const hidden = rows.filter(row => !visible.has(row.name))
@@ -123,6 +131,8 @@ export function snapshotOf(groups: RepoRow[] = [], {seq = 1, columns}: {seq?: nu
         recent_repositories: [],
         recent_containers: {},
         seq,
+        stale: stale !== null,
+        stale_reason: stale,
     }
     return {type: "front_page", v: PROTOCOL_VERSION, view}
 }

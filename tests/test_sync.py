@@ -5180,6 +5180,40 @@ def test_diff_from_container_committed_uses_live_target_and_two_endpoints(
     assert out == "diff --git output"
 
 
+def test_diff_from_container_against_a_commit_ignores_the_host_target(mocker, make_cfg, tmp_path):
+    from jailbee.sync import SyncError, diff_from_container
+
+    cfg = make_cfg(tmp_path, default_branch="main")
+    incus = _stub_diff_env(mocker, cfg, f"{cfg.container_prefix}-feat")
+    incus.exec.side_effect = ["", "patch"]
+
+    assert diff_from_container(cfg, incus, "feat", color=False, against="a1b2c3d") == "patch"
+
+    commands = [call.args[1] for call in incus.exec.call_args_list]
+    assert commands[0][-1] == "a1b2c3d^{commit}"
+    assert commands[1][-2:] == ["a1b2c3d", "HEAD"]
+    assert "live-target-sha" not in str(commands)
+
+    incus.exec.reset_mock()
+    for unsafe in ("--output=/tmp/x", "HEAD", "a1b2", ""):
+        with pytest.raises(SyncError, match="is not a commit id"):
+            diff_from_container(cfg, incus, "feat", against=unsafe)
+    incus.exec.assert_not_called()
+
+
+def test_diff_from_container_against_an_absent_commit_never_falls_back(mocker, make_cfg, tmp_path):
+    from jailbee.incus import IncusError
+    from jailbee.sync import SyncError, diff_from_container
+
+    cfg = make_cfg(tmp_path, default_branch="main")
+    incus = _stub_diff_env(mocker, cfg, f"{cfg.container_prefix}-feat")
+    incus.exec.side_effect = IncusError("missing")
+
+    with pytest.raises(SyncError, match="Commit a1b2c3d is not readable in container 'feat'"):
+        diff_from_container(cfg, incus, "feat", against="a1b2c3d")
+    assert incus.exec.call_count == 1
+
+
 def test_diff_from_container_wt_uses_head_only(mocker, make_cfg, tmp_path):
     from jailbee.sync import diff_from_container
 

@@ -53,6 +53,7 @@ from jailbee.host_target import (
 )
 from jailbee.incus import Incus, IncusError
 from jailbee.memory_limit import LIMIT_KEY
+from jailbee.mounts import MountMode, PermanentMount
 from jailbee.orchestration import labels as orch_labels
 from jailbee.orchestration import view
 from jailbee.procstat import ActivitySampler, SampleInput, read_container_cache
@@ -98,6 +99,8 @@ class ContainerInfo:
     repo: str | None = None
     mode: str = "clone"
     loose_until: datetime | None = None
+    # The deadline label is set but unusable: loose, and nobody knows until when.
+    loose_until_unreadable: bool = False
     base_branch: str | None = None
     repo_dir: str | None = None
     # The branch the container was created on (`user.jailbee.branch`), as typed;
@@ -151,6 +154,9 @@ class ContainerInfo:
     # mount rows). None = not read or unreadable, never zero.
     outbox_pr: int | None = None
     outbox_issue: int | None = None
+    # Actionable unread inbox items from the host broker store, whatever the
+    # container's state. 0 = none; None = the store or the uuid is unreadable.
+    inbox_unread: int | None = None
     # Liveness belongs to the gathered phase, not to the later rendering time.
     # None is an unobserved/hand-built row; real job snapshots carry a bool.
     job_live: bool | None = None
@@ -180,10 +186,23 @@ class ContainerInfo:
     configured_mounts: tuple[str, ...] = ()
     # Deadlines from mounts.mount_until; attached kinds without one never expire.
     mount_until: dict[str, datetime] = field(default_factory=dict)
+    # Kinds whose deadline label is set but unusable (`mounts.unreadable_deadlines`).
+    mount_until_unreadable: tuple[str, ...] = ()
+    # Whether the instance's devices were read, so that `optional_mounts` is an
+    # answer and not a gap. A row without an instance (a job, a fake) has none.
+    mounts_known: bool = False
+    # Whether the repo config was read, so that `configured_mounts` is an answer.
+    configured_mounts_known: bool = False
+    # Attached kind -> read-only or read-write, from its device; absent = unreadable.
+    mount_modes: dict[str, MountMode] = field(default_factory=dict)
+    # Every other host mount of the instance; None = its devices were not read.
+    permanent_mounts: tuple[PermanentMount, ...] | None = None
     # Container-scope egress overrides from `user.jailbee.egress_extra`
     # (`jailbee net egress add` on this container), sorted; empty when the
     # label is absent or unreadable.
     egress_extra: tuple[str, ...] = ()
+    # Whether that label was read, so that an empty `egress_extra` is an answer.
+    egress_known: bool = False
     # `user.jailbee.alias`: the user's rename (`jailbee rename`). The real
     # name never changes; `shown_name` displays this, resolution accepts it.
     alias: str | None = None
@@ -686,7 +705,13 @@ def list_containers(
     from jailbee import egress_scope
     from jailbee.accounts import groups
     from jailbee.boot_state import start_identity
-    from jailbee.mounts import attached_kinds, mount_until
+    from jailbee.mounts import (
+        attached_kinds,
+        mount_modes,
+        mount_until,
+        permanent_mounts,
+        unreadable_deadlines,
+    )
     from jailbee.network_generation import generation_of
     from jailbee.work_mode import work_mode_state
 
@@ -837,11 +862,14 @@ def list_containers(
                 # Treat unparseable timestamps as absent; loose_revert will
                 # clean the corrupt label on its next pass.
                 loose_until = None
+            if loose_until is not None and loose_until.utcoffset() is None:
+                loose_until = None  # naive: cannot be compared with now
 
-        attached = attached_kinds(raw.get("devices") or {})
+        devices, expanded = raw.get("devices"), raw.get("expanded_devices")
+        attached = attached_kinds(devices or {})
         deadlines = mount_until(config)
         extras_raw = config.get(egress_scope.EGRESS_EXTRA_KEY)
-        egress_extra, _problem = egress_scope.parse_extras(extras_raw)
+        egress_extra, egress_problem = egress_scope.parse_extras(extras_raw)
 
         out.append(
             ContainerInfo(
@@ -854,6 +882,7 @@ def list_containers(
                 repo=repo,
                 mode=mode_value,
                 loose_until=loose_until,
+                loose_until_unreadable=bool(loose_until_raw) and loose_until is None,
                 base_branch=base_branch,
                 repo_dir=repo_dir,
                 branch=branch,
@@ -874,7 +903,12 @@ def list_containers(
                 cpu_limit=cpu_limit,
                 optional_mounts=attached,
                 mount_until=deadlines,
+                mount_until_unreadable=unreadable_deadlines(config),
+                mounts_known=isinstance(devices, dict),
+                mount_modes=mount_modes(devices or {}),
+                permanent_mounts=permanent_mounts(expanded) if isinstance(expanded, dict) else None,
                 egress_extra=tuple(egress_extra),
+                egress_known=egress_problem is None,
                 alias=alias,
                 fork_of=fork_of,
                 root_pool=_root_pool(raw),
@@ -893,6 +927,16 @@ def list_containers(
     for c in out:
         c.outbox_issue = _issue_count(issue_counts, c.uuid)
         c.outbox_pr = _issue_count(pr_counts, c.uuid)
+    from jailbee.db import state_dir
+    from jailbee.orchestration.store import StoreError, unread_counts_by_uuid
+
+    # As cheap as the outbox counts: one read-only aggregate, no payloads.
+    try:
+        unread_counts: dict[str, int] | None = unread_counts_by_uuid(state_dir() / "orchestration")
+    except (StoreError, ValueError, OSError):
+        unread_counts = None
+    for c in out:
+        c.inbox_unread = _issue_count(unread_counts, c.uuid)
 
     if with_git_status:
         targets: list[tuple[str, str, str | None]] = []
@@ -952,16 +996,6 @@ def list_containers(
                     for name in target_names
                 },
             )
-        from jailbee.db import state_dir
-        from jailbee.orchestration.store import StoreError, unread_counts_by_uuid
-
-        try:
-            unread_counts: dict[str, int] | None = unread_counts_by_uuid(
-                state_dir() / "orchestration"
-            )
-        except (StoreError, ValueError, OSError):
-            unread_counts = None
-
         uuids = {
             raw.get("name"): (raw.get("config") or {}).get("volatile.uuid") for raw in instances
         }
@@ -969,11 +1003,7 @@ def list_containers(
             status = statuses.get(c.name)
             uuid = uuids.get(c.name)
             c.uuid = uuid if isinstance(uuid, str) and uuid else None
-            unread = (
-                (unread_counts.get(uuid, 0) if isinstance(uuid, str) else 0)
-                if unread_counts is not None
-                else None
-            )
+            unread = c.inbox_unread
             if status is None and unread:
                 status = GitStatus("?", "?", "?", "?")
             if status is not None:
@@ -4470,25 +4500,23 @@ SYNC_FIELDS = ("sync", "target_diff", "ahead_count", "behind_count", "conflict")
 """The columns that compare with the sync target (only SYNC carries a marker)."""
 
 
-def sync_target_text(status: GitStatus | None) -> str:
-    """What the sync columns compare with, as one plain sentence."""
+def sync_target_text(status: GitStatus | None, *, hidden_parent: bool = False) -> str:
+    """What the sync columns compare with, as one plain sentence.
+
+    ``hidden_parent`` is for a reader who may not know the orchestrator's name.
+    """
     target = status.sync_target if status is not None else None
     if target is None:
         return "vs the host branch"
     if target.kind == "pr":
         return f"vs {target.label} head"
     if target.kind == "parent":
-        return f"vs orchestrator {target.label}"
+        return "vs hidden orchestrator" if hidden_parent else f"vs orchestrator {target.label}"
+    orchestrator = "hidden orchestrator" if hidden_parent else f"orchestrator {target.parent}"
     if target.fallback and target.parent is not None and target.parent_unknown:
-        return (
-            f"vs host branch {target.label} "
-            f"(orchestrator {target.parent} head unknown outside the dashboard)"
-        )
+        return f"vs host branch {target.label} ({orchestrator} head unknown outside the dashboard)"
     if target.fallback and target.parent is not None:
-        return (
-            f"vs host branch {target.label} "
-            f"(orchestrator {target.parent} not running or not seen yet)"
-        )
+        return f"vs host branch {target.label} ({orchestrator} not running or not seen yet)"
     if target.fallback:
         return f"vs host branch {target.label} (PR head not fetched)"
     return f"vs host branch {target.label}"

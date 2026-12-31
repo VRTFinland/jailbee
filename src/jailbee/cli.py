@@ -7395,6 +7395,17 @@ def git_diff_cmd(
         bool,
         typer.Option("--incoming", help="Show changes introduced on the container side."),
     ] = False,
+    against: Annotated[
+        str | None,
+        typer.Option(
+            "--against",
+            metavar="COMMIT",
+            help=(
+                "Compare the committed tree with this commit instead of the host's "
+                "target branch. The container must already have it."
+            ),
+        ),
+    ] = None,
     stat: Annotated[
         bool,
         typer.Option("--stat", help="Use --stat instead of full patch."),
@@ -7415,8 +7426,9 @@ def git_diff_cmd(
     """Show diff between container and host.
 
     Default: compare the container tree directly with the host's live target
-    branch. Use --incoming for the contribution-only 3-dot diff, --wt for
-    working-tree-only, or --all for both committed and working-tree changes.
+    branch, or with the commit --against names. Use --incoming for the
+    contribution-only 3-dot diff, --wt for working-tree-only, or --all for both
+    committed and working-tree changes.
 
     Colour follows stdout by default. `--color` forces it on for a consumer
     that pages the output (a pipe is not a TTY, so autodetection would drop
@@ -7429,6 +7441,9 @@ def git_diff_cmd(
 
     if wt and all_diff:
         error("--wt and --all are mutually exclusive.")
+        raise typer.Exit(2)
+    if wt and against is not None:
+        error("--wt compares with HEAD, so it cannot be combined with --against.")
         raise typer.Exit(2)
 
     cfg = _load_or_exit(config)
@@ -7453,6 +7468,7 @@ def git_diff_cmd(
             incoming=incoming,
             stat_only=stat,
             color=sys.stdout.isatty() if color is None else color,
+            against=against,
         )
     except sync.SyncError as e:
         error(str(e))
@@ -10921,6 +10937,18 @@ def job_log(
     follow: Annotated[
         bool, typer.Option("--follow", "-f", help="Follow the log until the job ends.")
     ] = False,
+    started_at: Annotated[
+        str | None,
+        typer.Option(
+            "--started-at",
+            metavar="TIME",
+            help=(
+                "Print the log only if the container's job is the one that started at "
+                "this ISO time; the dashboards pass it, so a newer job's log is never "
+                "shown as the one chosen."
+            ),
+        ),
+    ] = None,
     config: ConfigOption = None,
 ) -> None:
     """Print the worker log of a background job."""
@@ -10942,6 +10970,12 @@ def job_log(
     row = lookup_background_job(cfg, name)
     if row is None:
         error(f"no background job for '{name}'")
+        raise typer.Exit(1)
+    if started_at is not None and row.started_at.isoformat() != started_at:
+        error(
+            f"'{short_name(cfg, row.container_name)}' has a newer background job "
+            f"({row.op_kind}); the one that started at {started_at} is gone"
+        )
         raise typer.Exit(1)
     if not row.log_path:
         # A `jailbee stop` row: the stopping command prints to its own terminal.

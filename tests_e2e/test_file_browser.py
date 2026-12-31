@@ -44,7 +44,7 @@ def test_browser_navigation_and_back(
     server.push(snapshot_of(repo_group("alpha", container("alpha-c", repo_dir="/home/dev/repo"))))
     log_in_with_pin(page, server.url, server.pin.current)
     page.goto(f"{server.url}/#/containers/alpha-c")
-    page.get_by_role("button", name="Files").click()
+    page.get_by_role("button", name="Browse files", exact=True).click()
     docs = page.get_by_role("link", name="Open docs")
     expect(docs).to_be_visible()
     # The whole row, including its supporting size/age region, activates it.

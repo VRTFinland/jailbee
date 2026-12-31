@@ -1165,7 +1165,7 @@ fine-pointer devices; touch users choose when to open the keyboard. Interface sc
 is a browser-only preference; no YAML setting is
 needed. Quick settings exposes a dark/light toggle (hidden under e-ink) and scale controls. A per-device
 Text width sets the transcript, composer, answer panel and file Markdown width (50–120 characters or Full width); source code stays full-width. The reader's Horizontal position setting moves the transcript, composer and answer panel together without changing their width. It is disabled at Full width.
-The container card is on by default, including at Full width. It starts expanded on larger screens and minimized on phones. Both forms have a container action menu with **Minimize card** or **Expand card**; the minimized card shows only a container icon and menu. Move the card by dragging its non-interactive surface; **Reset card position** returns it to the upper right. Idle opacity defaults to 85%; settings can change it or turn the card off entirely; the title bar then provides the container menu. E-ink mode enables the monochrome theme and e-ink profile together, disables card dimming and restores the previous theme when turned off.
+The container card is on by default, including at Full width. It starts expanded on larger screens and minimized on phones. **Minimize card** on the card leaves the container name, the agents' state and the menu; clicking the name restores it, and the container action menu offers both too. Its surface chooses among the container's sessions. Move the card by dragging any part; **Reset card position** returns it to the upper right. Idle opacity defaults to 85%; settings can change it or turn the card off entirely; the title bar then provides the container menu. E-ink mode enables the monochrome theme and e-ink profile together, disables card dimming and restores the previous theme when turned off.
 The sheet and message field share the card but are mutually exclusive modes.
 Hiding the card or switching modes preserves answers and the message draft.
 Both composer modes have one collapse-content **Hide composer** control. The first
@@ -1241,11 +1241,11 @@ selection and folded repositories. In the list, a plain row click moves the curs
 The details pane docks beside the table from 600 px after interface scaling,
 when both surfaces fit. Otherwise **Expand details** opens a drawer. Pane visibility and width are remembered per
 device. Double-click a row to open the container.
-For compact cards, direct card navigation to the container view, shared Card/Panel
-settings (Panel controls the inline details), and Claude
+For container cards (hover, focus or long-press a part to inspect it; click or tap opens it), agent sessions from the card's surface and pill, the container view from its name, lifecycle actions from its phase icon, the whole menu by right-click or its menu button, shared details panel
+settings (cards themselves are not configurable), and Claude
 context meters, agent timelines and token totals/rate plots, read the
-[web dashboard reference](references/commands.md#web-dashboard). Context is on by
-default on both surfaces; timeline and tokens default to Panel only. Family cards
+[web dashboard reference](references/commands.md#web-dashboard). Cards show
+context, with fresh tokens in the meter's explanation; the timeline is in the details panel only. Family cards
 use equal-size tiles under an orchestrator header, without terminal tree glyphs.
 The reader's context strip shows agent activity, cooling or cold cache idle minutes,
 weekly quota and five-hour quota when tighter or at least 70%. The quota figures
@@ -1270,19 +1270,19 @@ activity; Name). The repository
 breadcrumb lists Open repository view, an **Actions** submenu with the repository
 actions, then all repositories (current marked). The title bar's container
 button opens the shared actions with a compact summary. The container breadcrumb
-shows its current card, any Orchestrator or Child containers section, then Other
-containers without repeats. Select a card for its action submenu; its pinned normal
-card opens the container view when its body is selected, while its actionable parts
+shows its current container's row, any Orchestrator or Child containers section, then Other
+containers without repeats. Select a row for its action submenu; its pinned
+card opens the container view from its name and the agent session (or a chooser) from its body; its actionable parts
 act directly. The first action is focused on entry; Up reaches the card's main link,
 and Enter opens it. Menus open on click; hover only highlights. Up/Down move between rows,
 Right enters a submenu, Left or Escape goes back, and Escape at the root or an
 outside click closes the menu. Focus returns to the opening row when going back. On phones the repo and session
 triggers are icon-only; the container keeps its short name. Repository rows open
 an in-place submenu with Open repository view,
-compact container cards and New container…; Back returns to the list. There is
+container rows and New container…; Back returns to the list. There is
 no recent cap or More row. Notifications remains in the three-dot menu. Side panels reach the
 window bottom except above an open reader composer or answer panel. The container
-page's Children section also uses compact cards with their own action menus.
+page's Children section also uses container cards with their own action menus.
 Both dashboards call the container merge action **Merge this container into…**.
 
 ## Port forwarding — `jailbee port`

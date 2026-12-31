@@ -58,7 +58,7 @@ class FakeGatherer:
             return None
         self.seq += 1
         if self.seq == self.fail_on:
-            return GatherError("boom")
+            return GatherError("boom", self.seq)
         return Snapshot(self.seq, T0, True, [RepoGroup(f"g{self.seq}", None, None, [])])
 
 
@@ -440,7 +440,25 @@ def test_server_gathers_the_union_of_client_roots(sock_path):
 def test_a_gather_error_is_broadcast(sock_path):
     Running(FakeGatherer(fail_on=1), sock_path)
     conn = Conn(sock_path)
-    assert conn.recv() == GatherError("boom")
+    assert conn.recv() == GatherError("boom", 1)
+
+
+def test_a_client_that_joins_a_failing_service_hears_of_the_failure_before_the_old_state(sock_path):
+    class FailsWhenAsked(FakeGatherer):
+        def tick(self, *, refresh, **kw):
+            if self.seq and not refresh:
+                return None
+            return super().tick(refresh=refresh, **kw)
+
+    Running(FailsWhenAsked(fail_on=2), sock_path)
+    first = Conn(sock_path)
+    assert isinstance(first.recv(), Snapshot)
+    first.send(Refresh())
+    assert first.recv() == GatherError("boom", 2)
+    late = Conn(sock_path)
+    assert late.recv() == GatherError("boom", 2)
+    retained = late.recv()
+    assert isinstance(retained, Snapshot) and retained.seq == 1
 
 
 def test_a_client_of_another_version_gets_no_snapshots_but_can_shut_it_down(sock_path):

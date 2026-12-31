@@ -244,6 +244,8 @@ class StateServer:
             clock=clock, load=host_load, memory=host_memory, disks=disks
         )
         self._latest: Snapshot | None = None
+        self._gather_error: GatherError | None = None
+        """Set while the newest gather failed: ``_latest`` is then retained state."""
         self._refresh = False
         self._fast_until = 0.0
         self._stopping = False
@@ -371,7 +373,9 @@ class StateServer:
                             dismissed_jobs=sorted(self._dismissed_jobs),
                         )
                     )
-                    self._latest = result
+                    self._latest, self._gather_error = result, None
+                else:
+                    self._gather_error = result
                 await self._broadcast(result)
             if self._notifications_dirty:
                 self._notifications_dirty = False
@@ -741,9 +745,12 @@ class StateServer:
                 writer.write(encode(self._notification_state(client)))
                 for drafts in self._draft_state(client):
                     writer.write(encode(drafts))
+                if self._gather_error is not None:
+                    # First, so the retained snapshot is never taken for current state.
+                    writer.write(encode(self._gather_error))
                 if self._latest is not None:
                     writer.write(encode(_scope_quota(self._latest, client.excluded_prefixes)))
-                    await writer.drain()
+                await writer.drain()
             while line := await reader.readline():
                 message = decode(line)
                 if isinstance(message, (Shutdown, Drain)) and hello.transport != "none":
@@ -932,7 +939,7 @@ class StateServer:
         return groups
 
     def _read_action_view(self, client: _Client, query: ActionViewQuery) -> ActionViewReply:
-        from jailbee.state_service.action_views import account_rows, egress_rows
+        from jailbee.state_service.action_views import account_rows, egress_rows, mount_rows
 
         try:
             if self._latest is None or self._view_incus is None:
@@ -995,10 +1002,14 @@ class StateServer:
 
                     assert group.repo_root is not None
                     cfg = load_repo_config(Path(group.repo_root))
-                    rows = [
-                        {"kind": kind, "description": mount.description, "path": mount.container}
-                        for kind, mount in cfg.optional_mounts.items()
-                    ]
+                    info = next(c for c in group.containers if c.name == query.name)
+                    rows = mount_rows(
+                        info,
+                        [
+                            (kind, mount.description, mount.container)
+                            for kind, mount in cfg.optional_mounts.items()
+                        ],
+                    )
                 else:
                     rows = egress_rows(group, None if repository else query.name, self._view_incus)
             # Config can change during a domain read. Never return data acquired

@@ -29,6 +29,7 @@
         "closed"
     ],
     "warning_kinds": [
+        "unresolved",
         "conflict",
         "failed_job"
     ],

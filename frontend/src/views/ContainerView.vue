@@ -19,6 +19,7 @@ import Switch from "../components/ui/Switch.vue"
 import {useSessionList} from "../composables/useSessionList"
 import {useAgentSessionStart} from "../composables/useAgentSessionStart"
 import {sessionStatus} from "../components/ui/status"
+import {closedFor} from "../blockedRuns"
 import {useDashboard} from "../dashboard"
 import {usePager} from "../composables/usePager"
 import type {ContainerSessionHistory, ContainerSessionList, ContainerSession} from "../protocol"
@@ -71,16 +72,19 @@ const detailSummary = computed(() => {
     return `${count} ${count === 1 ? 'exception' : 'exceptions'} · Uptime ${uptime} · Tokens ${value.card.fresh_tokens == null ? 'unknown' : compactNumber(value.card.fresh_tokens)}`
 })
 const detailsBody = ref<HTMLElement | null>(null)
+const childrenSection = ref<HTMLElement | null>(null)
 let scrolledSection: string | null = null
 async function scrollSection(repeat = false) {
     const section = route.query.section
     const key = details.value && typeof section === 'string' ? `${name.value}/${section}` : null
     if (!key) { scrolledSection = null; return }
     if (!repeat && scrolledSection === key) return
-    if (section !== 'attention') detailsOpen.value = true
+    if (section === 'children') childrenOpen.value = true
+    else if (section !== 'attention') detailsOpen.value = true
     await nextTick()
-    const target = [...(detailsBody.value?.querySelectorAll<HTMLElement>('[data-section]') ?? [])]
-        .find(element => element.dataset.section === section)
+    const target = section === 'children' ? childrenSection.value
+        : [...(detailsBody.value?.querySelectorAll<HTMLElement>('[data-section]') ?? [])]
+            .find(element => element.dataset.section === section)
     if (target) {
         scrolledSection = key
         target.scrollIntoView({block: 'start'})
@@ -125,6 +129,7 @@ watch(search, (value, _previous, onCleanup) => {
     onCleanup(() => window.clearTimeout(timer))
 })
 const historyFailed = ref(false)
+const closed = computed(() => closedFor(dashboard?.mutationsBlocked))
 const {start: startSession, starting} = useAgentSessionStart(() => name.value)
 const newSession = computed(() => live.value?.new_session ?? null)
 const newSessionLabel = computed(() => newSession.value?.effective ? `New session (${newSession.value.effective})` : "New session")
@@ -238,7 +243,7 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
     <div>
         <TitleBar @readable-top="readableTop = $event" :title="info?.short_name ?? name" :crumbs="crumbs" context="container" :container="name" />
         <div class="page">
-            <ul v-if="info" class="container-card"><ContainerCard :row="info" :prefix="repoPrefix" compact /></ul>
+            <ul v-if="info" class="container-card"><ContainerCard :row="info" :prefix="repoPrefix" include-ancestors /></ul>
             <div v-if="shownDetails" ref="detailsBody">
                 <ContainerDetails :details="shownDetails" part="attention" />
                 <Disclosure v-model:open="detailsOpen" label="Details" :detail="detailSummary" />
@@ -250,18 +255,20 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
                 · {{ info.child.state }}<template v-if="info.child.runner"> · {{ info.child.runner }}</template>
                 <template v-if="!rows.some(row => row.name === info?.child?.orchestrator)"> · orchestrator not listed</template>
             </p>
-            <section v-if="info?.orchestrator || children.length" class="children" aria-label="Children">
+            <section v-if="info?.orchestrator || children.length" ref="childrenSection" class="children" aria-label="Children">
                 <Disclosure v-model:open="childrenOpen" :label="`Children (${children.length})`" />
                 <p v-if="childrenOpen && !children.length" class="muted">No children.</p>
                 <ul v-else-if="childrenOpen">
-                    <ContainerCard v-for="child in children" :key="child.name" :row="child" :runner="child.child?.runner" :prefix="dashboard?.state.view?.repos.find(repo => repo.containers.some(row => row.name === child.name))?.prefix" compact />
+                    <li v-for="child in children" :key="child.name" class="child"><ul class="child-card"><ContainerCard :row="child" :prefix="dashboard?.state.view?.repos.find(repo => repo.containers.some(row => row.name === child.name))?.prefix" include-ancestors /></ul>
+                        <p v-if="child.child" class="child-facts">State: {{ child.child.state }}<template v-if="child.child.runner"> · Runner: {{ child.child.runner }}</template></p>
+                    </li>
                 </ul>
             </section>
             <h2>Sessions</h2>
             <div v-if="newSession || fileRoot" class="new-session">
-                <Button v-if="newSession" variant="tonal" icon="add" :aria-label="newSessionLabel" :disabled="starting" @click="openSession()">New session</Button>
+                <Button v-if="newSession" variant="tonal" icon="add" :aria-label="newSessionLabel" :disabled="starting" v-bind="closed" @click="openSession()">New session</Button>
                 <Menu v-if="otherAgents.length" label="New session with another agent" :items="otherAgents" @select="openSession($event)">
-                    <template #trigger><IconButton icon="expand" label="New session with another agent" :disabled="starting" /></template>
+                    <template #trigger><IconButton icon="expand" label="New session with another agent" :disabled="starting" v-bind="closed" /></template>
                 </Menu>
                 <IconButton v-if="fileRoot" icon="folder" :disabled="fileRoot.state !== 'Running' || !fileRoot.path" :label="fileRoot.state !== 'Running' ? 'Browse files (container stopped)' : !fileRoot.path ? 'Browse files (repository directory unavailable)' : 'Browse files'" @click="openFiles" />
                 <span v-if="starting" class="muted" role="status">Starting the agent…</span>
@@ -273,7 +280,7 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
             <p v-if="error" class="notice ui-notice">{{ error }}</p>
             <p v-else-if="live === null" class="muted">Loading…</p>
             <div v-else-if="liveOnly && sessions.length === 0">
-                <p class="muted">No live sessions.</p>
+                <p class="muted">{{ info?.card?.sessions_known === false ? 'Live sessions unknown: the agents could not be read.' : 'No live sessions.' }}</p>
                 <Button variant="tonal" @click="liveOnly = false">Show all sessions</Button>
             </div>
             <p v-else-if="sessions.length === 0 && !historyPending && !historyFailed && !historyQuery" class="muted">No sessions.</p>
@@ -287,7 +294,7 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
                     <template #title><span class="title" :class="{fallback: s.title_is_fallback}" :title="s.title">{{ s.title }}</span></template>
                     <template #trailing v-if="sessionStatus(s) || canResume(s)">
                         <StatusChip v-if="sessionStatus(s)" v-bind="sessionStatus(s)!" />
-                        <IconButton v-if="canResume(s)" icon="history" :label="`Resume ${s.title}`" :disabled="starting" @click="resumeSession(s)" />
+                        <IconButton v-if="canResume(s)" icon="history" :label="`Resume ${s.title}`" :disabled="starting" v-bind="closed" @click="resumeSession(s)" />
                     </template>
                     <template #secondary>
                         <span class="meta">
@@ -320,6 +327,7 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
 .container-card { list-style: none; padding: 0; margin: 0 0 var(--md-space-16); }
 .parent,
 .children {
+    scroll-margin-top: calc(var(--title-bar-height) + var(--app-banner-height, 0px) + var(--md-space-8));
     overflow-wrap: anywhere;
 }
 .parent a {
@@ -354,11 +362,14 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
 .sessions,
 .children ul {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--md-space-8);
     list-style: none;
     margin: var(--md-space-16) 0 0;
     padding: 0;
 }
+.children ul.child-card { display: block; margin: 0; }
+.child-facts { margin: var(--md-space-4) 0 0; color: var(--md-on-surface-variant); font-size: var(--md-type-label-small-size); line-height: var(--md-type-label-small-line-height); }
 .meta {
     display: flex;
     flex-wrap: wrap;

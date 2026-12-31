@@ -161,55 +161,100 @@ the directory name cannot tell `/home/dev/app-api` from a directory `api` below
 `/home/dev/app`; the working directory recorded in the session itself decides,
 and a repository `app` does not list `app-api`'s sessions.
 
-Front-page and repository container cards have a title row (agent-state ring
-with an icon, an orchestrator icon, or a child icon when the child's orchestrator
-is not listed, the name, state words and an activity-age pill when known, the
-menu) over a row of fixed slots: agent (one state icon per live agent session and
-the context percentage), tokens, CPU/memory, sync, PR, and attention (inbox,
-warnings, loose network). The slots keep a fixed order and column width, so the
-same fact sits in the same place on every card; an empty slot shows a faint dash.
-On a narrow card they wrap into two rows of three shared columns.
-Session icons reuse the ring's state vocabulary, including in the e-ink profile.
+Container cards look the same everywhere: on the front page, the container page
+and its children, in list details, above a container's menu and in the session
+reader. The header holds the container's phase, name (with an orchestrator icon,
+or a child icon when the child's orchestrator is not listed), one agent pill, and
+the menu. Below it, three columns show access (optional mounts, network mode, extra
+egress), Git (commits against the sync target, then committed and uncommitted
+changes) and usage (context, CPU, memory). The footer has places for the pull
+request, a conflict, a failed job, children, unread inbox messages and
+unpublished outbox proposals. Every fact keeps its place on every card: `?` is
+unknown, `—` means it does not apply and `0` is a known zero.
+
+**Access.** Each optional mount has a letter, in the order of the repository
+configuration: grey when off, coloured by the time left when attached, with that
+time (`∞` for no expiry) below it. When there are more than four, the first three
+stay and `+N` counts the rest, with how many of those are attached. Activate the
+cell for shortcuts to attach, extend or detach a mount; **All mount details** opens
+the full Mounts panel, which also lists permanent mounts. Each names its access
+mode (read-only, read-write or unknown). A lock alone is a strict network; a globe is a
+loose one with its time left, on a narrow card only its largest unit; its
+explanation has the exact time. Activate it to choose strict, a timed or an unlimited
+loose network, or the egress settings. A shield counts extra egress entries and
+opens their settings. Opening any of these changes nothing, choices you may not use
+say why, and the card shows a change only after the state service has seen it.
+
+**Git.** The arrows count commits ahead of and behind the sync target and open the
+Git shortcuts. `Δ` counts committed lines against the same target and `WT` the
+uncommitted changes to tracked files; each opens its own diff. A clean `Δ` says
+nothing about `WT`.
+
+**Agents.** `—` in the agent pill means that no session is live, and `?` that the
+agents could not be read; the context meter follows it. When only some could be
+read, the card shows their sessions and its explanation and session chooser say
+that there may be more.
+
+**Usage.** Each meter has its figure inside and fills to the share of its limit;
+without a known limit there is no fill. The fill is neutral at normal levels, amber
+for a warning and red when critical, and the figure is underlined as well (dotted,
+then solid). The context meter shows the size and window the server chose, a mark for a
+cooling (`⧗`) or cold (`❆`) prompt cache, and opens the session it was read
+from. Inspect it for the percentage, the reason and the fresh tokens of all sessions.
 In the container list, CPU and memory cells add a compact load bar and open their
 recent history on hover or focus. Agent state and age, non-clean merge state,
 linked pull requests, outbox counts, worktree additions and deletions, and active
 children are highlighted in their respective columns. Other columns retain the
 shared dashboard's text.
 
-CPU is a top-style percentage (380% means 3.8 cores); memory shows bytes in use.
-Both values use green below 50% of their container limit, yellow from 50%
-through 90%, and red above 90%, with load words in the e-ink profile. Without a
-limit, the host capacity from the shared snapshot is used; unavailable readings
+Cards count CPU in cores (`1.35/2`). The list shows a top-style percentage (380%
+means 3.8 cores). Memory is bytes in use.
+The list colours both values green below 50% of their container limit, yellow
+from 50% through 90%, and red above 90%, with load words in the e-ink profile.
+A card draws a meter instead, neutral until it turns amber and red at the same
+limits; the part's explanation gives the load in words. Without a limit, the host capacity from the shared snapshot is used; unavailable readings
 remain neutral. Cards show the current values even when history is empty.
-Hold Shift and hover over CPU or memory to preview that metric's history.
-Release Shift or move off the metric to close the preview. With the metric
-focused, press Shift to open the preview and Escape to close it. Click, tap
-or press Enter to go straight to the container's resource history.
-The smaller status ring keeps a full-size touch target. The sync slot
-matches the terminal dashboard's SYNC column: an icon naming the
-[sync target](git-bridge.md#sync-target) (host branch, orchestrator, PR head),
-arrows for commits ahead of and behind it in distinct colours, and the diff
-(`✓` when clean); a `?` after the icon marks the host branch standing in for a
+Rest the pointer on a part of a card to see what it is: most parts explain
+themselves after a moment, and CPU and memory preview that metric's history a
+little later. Keyboard focus shows the same without the wait and Escape closes
+it. On a touch screen, long-press a part to inspect it without opening it.
+Click, tap or press Enter to go straight to a part's own page, such as the
+container's resource history; everywhere else the card opens its agent session.
+The phase icon opens the container's lifecycle actions, and right-clicking a card
+opens its whole menu, wherever the card is: in the grid, on a container's page, in
+the details or inside another menu. Where cards cannot be marked, a touch long
+press on the card's body opens the menu too.
+
+The Git column of the card starts with the terminal dashboard's SYNC reading: an icon naming the
+[sync target](git-bridge.md#sync-target) (host branch, orchestrator, PR head) and
+arrows for commits ahead of and behind it in distinct colours; a `?` after the icon marks the host branch standing in for a
 stopped or unseen orchestrator or an unfetched PR head, and the tooltip names
 what is compared. A `?` count means unavailable, not zero. PR and network indicators have their own colours; all
 indicators are black in the e-ink theme or profile. The e-ink profile gives them
 a neutral white backing so they remain legible with a dark theme too.
-The PR slot shows the pull request number when one exists, and the attention slot
-the inbox count only for unread messages. PR state refreshes require `pr.autofetch: true` and follow
+The footer shows the pull request number with an icon for its state (open, draft,
+merged, closed or unknown) and links to GitHub when its repository is known. PR state refreshes require `pr.autofetch: true` and follow
 `pr.autofetch_interval`; with autofetch off, the state is unknown until cached
-metadata is available. Conflict and failed-job warnings have labelled error chips;
-loose egress shows as a network warning (strict, the normal mode, leaves no mark). Card bodies stay neutral;
+metadata is available. A predicted merge conflict (merging with the sync target
+would conflict) is an orange triangle and unresolved conflicts (files left
+conflicted in the container now) a red circle; when both hold, the unresolved one
+shows. A grey question mark means that conflicts are not known: the container's Git
+state has not been read, or it does not have the target's commit yet. A failed job has its own mark, which explains the error and opens the job's
+output. An orchestrator's children read as active of all, then waiting (`◆`) and
+failed (`✖`), and open its Children section. The inbox count opens what needs
+attention on the container page; the outbox count opens the outbox. Counts above 99
+read `99+`, with the exact figure on inspection. When at least half of the footer
+is free in one stretch, it shows the title of the container's most recently active
+session, muted once that session has ended; it opens that session's transcript.
+A session that never got a title of its own leaves the space empty. While a job or
+command runs, a spinner takes the phase icon's place and opens its live
+output. Card bodies stay neutral;
 state and metric indicators carry the colour. Cards no longer repeat the terminal dashboard's column
-headers and cells. A card keeps the same rows whatever data it has: the runner
-line and the metrics row are always drawn, with a dash where a value does not
-apply, and the agent timeline's area is reserved while that card field is on, so
-cards do not jump as data arrives. Baseline exceptions (loose network, attached
-mounts, extra egress) show in the attention slot as an icon with their count,
-whatever card fields are on. Activate the icon by click, tap or keyboard to open
-its popover. Mount letters open the mounts editor; egress counts and loose-network markers open the egress panel; CPU and memory open resource history directly; context and tokens open the session. Actionable parts highlight on hover or keyboard focus with a short action tooltip. Hovering over a card does not open a detail panel. Unavailable actions have no affordance. PR badges, session pills and git sync keep their existing behavior. Container phase chips are icon-only, with their state in the
+headers and cells. A card keeps the same size whatever data it has, so cards do
+not jump as data arrives. Every user sees the same card:
+its fields and sync target are not configurable. CPU and memory open resource history. Actionable parts highlight on hover or keyboard focus. Hovering over a card does not open a detail panel. A part without an action explains itself but does not highlight, and clicking it does what the card's surface does. Container phase chips are icon-only, with their state in the
 accessible name and hover or touch-long-press tooltip. E-ink distinguishes states
-by shape rather than colour. An overflowing state strip scrolls sideways with an
-edge fade; session pills still fold into +N. Running containers precede stopped
+by shape rather than colour. Running containers precede stopped
 ones inside each repository and orchestrator family in both dashboards; a family
 is placed by its orchestrator's state.
 
@@ -218,22 +263,60 @@ wide layouts use two card columns. These summaries count containers, not session
 The summaries use waiting-first precedence: waiting for the user,
 error, working, shell, then idle.
 
-Click a card body or name to open the container view directly on desktop
-and touch devices. Nothing opens on hover. The card layout has no details pane:
-the docked pane belongs to the table. The cursor and keys work on cards as in
-the table: `j`/`k` or the arrows move between cards and repository headings,
-Enter opens the focused card's or heading's menu, a menu letter is Enter plus
-that letter, and Space toggles the card's selection (a merge target in
-merge-target mode). Actionable card parts open their corresponding editor or view directly:
-mount letters open mounts, egress count and loose-network marker open egress,
-CPU/memory open resource history, and context/tokens open the session. These parts
+Click a card's name to open the container view. Click its surface or its agent
+pill to open the agent's session, which are one and the same action:
+
+- One live session opens its transcript.
+- Several open a chooser that lists every session with its state, how long the
+  state has lasted, its title, its agent and its model, most urgent first. **Session
+  history** at its end leads to the repository's ended sessions.
+- None leaves a dim, empty pill, and the surface opens the container view.
+
+For one session the pill shows how long its state has lasted, over a short name
+of the model that last answered: `Opus`, or the LiteLLM route, with JailBee's own
+route names shortened (`sol-high` as `sol-h`). `?` means the model or its route
+is not known. Rest the pointer on the pill for the session's title, its last
+activity, the state of its prompt cache and the full model id. When the model id
+names only a tier, the route is marked as the profile's *current mapping*: it is
+read from today's configuration and does not prove which model answered.
+
+A session that has not reported its id, or is live in several containers, is
+never guessed at: the chooser opens instead and says why the session cannot be
+opened. A session that ends while the chooser is open stays in it, marked as
+ended, so no row moves under the pointer. With several sessions the pill shows
+the marks of the three most urgent and the number of the rest. Transcripts and
+the name are ordinary links, so a modified or middle click opens them in a new
+tab. While cards are being selected, a click only selects.
+
+Nothing opens on hover. The card layout has no details pane:
+the docked pane belongs to the table.
+
+On the keyboard the whole card grid is one tab stop, the card or repository
+heading that last had focus:
+
+| Key | On a card or heading |
+|---|---|
+| `j` / `k` | Next or previous in reading order |
+| Arrows | The nearest card in that direction as drawn; Up and Down keep the column across short rows |
+| Enter | Open its menu, or the bulk menu while containers are marked |
+| Shift+Enter | What a click on the card does: its session, the chooser or the container |
+| A menu letter | Enter plus that letter |
+| Space | Mark the card (a merge target in merge-target mode) |
+| Tab / Shift+Tab | Into and through that card's own controls, then out of the grid |
+| Escape | From a control back to its card; then cancel the selection; then clear focus |
+
+While the pointer rests on a card, a card's menu is open or keyboard focus is in
+the grid, cards keep their places; focus that a mouse click left behind does not
+count. Readings stay live, containers still appear and leave, and filters apply
+at once; the latest order is applied shortly after you leave.
+A press on a card that leaves before the click does nothing.
+
+Actionable card parts open their own shortcuts, editor or view. These parts
 are keyboard- and touch-operable, with hover/focus feedback and an action tooltip;
-the card body highlight dims while a part is active. Unavailable actions have no
-affordance. The address is `#/containers/<container>`; reload and shared links
+the card body highlight dims while a part is active. An action that is refused now
+says why; one that does not apply has no affordance. The address is `#/containers/<container>`; reload and shared links
 open the same view, and browser Back returns to the list.
-Clicking a session pill opens that agent session; when some pills are folded into
-"+N", clicking "+N" offers a picker of the folded sessions. On a phone, or a card
-narrower than about 300 px, only the most urgent pill stays beside "+N". The
+The
 three-dot menu, right-click and long-press work as before.
 The host bar's load and memory segments open ranked popovers on click, tap, Enter or Space, showing their summaries and up to five running containers by CPU or memory respectively; unknown readings are omitted. Select a row to open its container. Hover or focus shows a text tip only; moving the pointer away does not close an open popover. Activate the segment again, click outside, press Escape or move focus out to close it. The host bar is one tab stop: Left/Right and Home/End move between segments, and Tab moves into popover links; Escape from a link returns focus to the segment. Swap is not clickable and shows only a used/size tooltip, as pool and root also show text tips rather than rankings.
 
@@ -245,7 +328,7 @@ exception count first, followed by uptime and fresh tokens. The count covers
 attached mounts and extra egress, not loose network. Warnings, unread inbox and
 loose network remain outside Details whenever present; the baseline strict
 network is not an attention item, and network is not repeated in Exceptions.
-This attention region intentionally ignores Popup field choices so those choices
+This attention region intentionally ignores the panel field choices so those choices
 cannot hide an active problem.
 **Children (N)** opens by default when children exist. **Browse files** sits beside
 **New session** in the sessions toolbar. Section links open Details before jumping.
@@ -259,19 +342,18 @@ while the container view is open, without per-card details subscriptions. The
 browser shares a cache and in-flight request per container. Relevant container
 snapshot changes refresh it; card-age-only ticks do not trigger reads.
 
-**Settings > Container cards** has separate **Card** and **Panel** switches for each
-field (**Panel** chooses the inline details in the container view), in a fixed order. A card slot shows while any of its fields is on (the attention slot also
-while the card has an exception); the slot order never changes. **Sync slot** chooses what the sync slot counts against: the
-sync target (default) or the host branch ahead/behind. The choices are server-wide: every signed-in web user
-and device shares the same selections, independently of terminal dashboard columns. **Reset to defaults** restores the
-per-surface defaults and the sync target. Newly introduced
+**Settings > Container details panel** has a switch for each field of the inline
+details in the container view, in a fixed order. The choices are server-wide: every signed-in web user
+and device shares the same selection, independently of terminal dashboard columns. **Reset to defaults** restores the
+default fields. They do not affect container cards; card choices saved by earlier
+versions are ignored. Newly introduced
 fields take their defaults even when a selection was saved previously; once a
 field has been seen, its saved on/off choice is preserved.
 
 Claude sessions also expose agent usage (for other agents they are absent, and details
 rows read `Context usage unknown`):
 
-- **Context window** is on by default on cards and in details. The card shows the
+- **Context window** is on cards and, by default, in details. The card shows the
   fullest live session, for example `ctx 71% Warn` (the size when the window is unknown); each details session row
   shows its context and window with a thin meter. The absolute size is always
   shown, even for a 1M window. Four readings share their words, colours and
@@ -296,14 +378,11 @@ rows read `Context usage unknown`):
   window is 200k, with a context above 200k implying 1M. If the process cannot
   be read, only the size is shown unless that inference applies. Compaction lowers the current context; subagents'
   contexts are not added to the parent conversation.
-- **Agent timeline** defaults to details only. A state band covers the same
+- **Agent timeline** is a details field, not shown on cards. A state band covers the same
   ten-minute window as resource history, with the existing waiting/error/working/
-  shell/idle states and gaps when no session exists. Enabling it on cards adds a
-  thin band along the bottom edge. The aggregate uses the same state precedence
-  as the status ring, so working wins over idle. The bounded card history is an
-  approximation: a bucket retains an error before other states so short failures
-  remain visible; full details retain the original samples.
-- **Tokens** is on by default on cards and in details. Details show fresh-token and cache-read
+  shell/idle states and gaps when no session exists. The aggregate uses the same state precedence
+  as the container's agent state, so working wins over idle.
+- **Tokens** are in the explanation of a card's context meter and, by default, in details. Details show fresh-token and cache-read
   totals, plus a fresh-token rate plot in tokens per second. Fresh tokens are input, cache creation
   and output; cache reads stay separate so they do not flatten the plot. Totals
   include subagents and count each assistant message once. They sum live sessions,
@@ -358,8 +437,8 @@ chevron on a repository heading to fold or unfold its rows. The column headers
 and container names stay visible while scrolling, and repository headings stay
 at the left. Every enabled column stays in the table; scroll sideways to see
 columns that do not fit. Right-click a row to open its menu at the pointer; the
-always-visible three-dot button opens the same menu next to the button. Both start with a
-compact container card. Ctrl/Shift and touch long-press still select rows, except on a link: a modified click (Ctrl, Ctrl+Alt, Meta, Shift) on a name, PR or section link is left to the browser, for example to open a new tab.
+always-visible three-dot button opens the same menu next to the button. Both start with the
+container's card. Ctrl/Shift and touch long-press still select rows, except on a link: a modified click (Ctrl, Ctrl+Alt, Meta, Shift) on a name, PR or section link is left to the browser, for example to open a new tab.
 
 A plain row click, outside its links, buttons and cell editors, moves the cursor
 and keyboard focus to that row and opens the details: it expands the docked pane,
@@ -662,11 +741,12 @@ explains the switch; the container menu then offers only **Files** and **Session
 
 In a container-scoped view, the borderless, fully rounded container button beside
 Quick settings matches its neighbouring icon buttons. It opens the container menu
-with its existing compact summary and actions, not a pinned full card. In a
+with the container's card and actions. In a
 breadcrumb popup or child-container menu, click a container
 card to open its action submenu. The normal container card stays pinned at the top
-while the actions scroll; its body opens the container view, and its actionable parts
-retain their direct actions. The first action is focused on entry; press Up to focus
+while the actions scroll, and each of its parts does what it does elsewhere. Its three-dot
+button opens that container's own full menu, **Repository** and **Global** included, over
+the menu that holds the card; Escape returns to the button, then level by level. The first action is focused on entry; press Up to focus
 the card's main link, then Enter to open it. On a phone, use **Back** to return to the cards. The
 current container is marked.
 
@@ -680,7 +760,7 @@ are hidden from this session"). The server still refuses to run it.
 Open a container card's action menu, or right-click it on desktop, to start a
 permitted action. The card, container page and transcript reader use one context
 menu tree from the shared dashboard core. Ordinary card menus omit ancestors;
-title-bar menus and compact-card nested menus retain **Repository** and **Global**
+title-bar menus and card nested menus retain **Repository** and **Global**
 below a separator. A reader has a separate **Session** menu for its recent sessions,
 Jump to, Jump to end, Restart session, Restart as… and Close session; it has no ancestors. Restart (`X`) always confirms,
 starts a fresh Claude conversation with the recorded runner and recoverable model,
@@ -727,7 +807,7 @@ shortcut, account quota and notifications. It does not contain a container card.
 Container actions live in the breadcrumb and card menus and, on container-scoped
 pages without a floating card, in the **Container actions for …** title-bar menu.
 Legacy `?details=<name>` links redirect to that container view, preserving the
-section when supplied. The container page also uses compact cards for its Children section, with their own
+section when supplied. The container page also uses container cards for its Children section, with their own
 state and action menus. Both dashboards name the merge action **Merge this container into…**.
 The pull request action uses the dashboard's available evidence for the actual
 push target and head: **Create PR** when no open match is known to exist,
@@ -881,9 +961,21 @@ command. Failures and their logs remain available in Notifications after
 reconnecting. Closing the browser never aborts a running action or answers its
 question.
 
+When the browser loses its connection, or the web server loses the service that
+gathers the state, the dashboard keeps the last known values in place. A notice
+says that they are not up to date and why, and cards get a dashed border. Until
+current state arrives, actions are disabled in card shortcuts, menus, the
+selection bar and dialogs, and the server refuses them as well; links, details and
+histories stay usable. Sending to an agent and changing its model wait too: the
+composer keeps your message and attached files. You can still stop a running
+command and answer its question. An open connection alone does not enable them again, and
+nothing you tried meanwhile is sent afterwards. Permissions and repository scope
+are checked again when you repeat the action.
+
 Shift-click, Ctrl-click or long-press a card to enter selection mode. Click to
 toggle cards, Shift-click to select a range, then choose a bulk action from
-the bottom bar. Selected cards have a filled check circle and a primary outline,
+the bottom bar. While selecting, no click on a card opens anything: modified clicks
+on its links select too, and a middle click does nothing. Selected cards have a filled check circle and a primary outline,
 including inside orchestrator families; unselected cards have empty circles while
 selecting. The bar shows the count and up to two common actions (Start, Restart,
 Stop, in that priority); **More** contains the rest, with **Destroy** last and
@@ -978,7 +1070,9 @@ shown revision, warns about foreign targets, and runs in the shared action
 queue, including PR creation. Closing the dialog does not stop publication.
 
 **Mounts** opens one row per configured kind, with its description and
-in-container path. Switches and expiry follow the same live state as the card's
+in-container path. It also names what cannot be switched here, each with its
+reason: an attached kind that is no longer in the configuration, and the mounts
+every container always has. No row shows a host path. Switches and expiry follow the same live state as the card's
 mount letters, including changes made elsewhere and timed expiry. Toggling a
 switch shows the requested position and a spinner on that row until the live
 state confirms it. If the action fails, or a successful action is not confirmed
@@ -1227,10 +1321,10 @@ sending: the paste cannot lock out concurrent terminal typing.
 
 Chat availability keeps its last known value across resubscriptions and reconnects;
 a background probe updates it (up to 512 recently checked sessions are retained).
-Checks lasting less than one second leave Send unchanged; a longer check shows its
-reason on the disabled error-toned Send icon. Known unavailability and a disconnected
-browser immediately disable Send with the reason in its tooltip, never beneath the
-message field. Hover, keyboard focus or a touch tap on the unavailable control shows
+A check, a lost connection or out-of-date state lasting less than one second leaves
+Send unchanged; a longer one shows its reason on the disabled error-toned Send icon.
+Known unavailability disables Send at once with the reason in its tooltip, never
+beneath the message field. Hover, keyboard focus or a touch tap on the unavailable control shows
 the reason; there is no Retry until sending becomes available again. Escape, blur or
 an outside tap closes the explanation. Both the message and answer Send controls
 stay icon-only. Availability never authorizes a send: each message is checked again
@@ -1255,11 +1349,12 @@ transcripts, container details, files and commits. On the main screen it opens
 the focused container's menu when no bulk selection is active. Without a unique
 target it opens Quick settings. Escape backs out of submenus before dismissing
 the menu and restoring the draft's focus and selection. On
-card pages, arrows and `j`/`k` move focus in visual order over cards and
-repository headings (Up, Down and `j`/`k` also from a focused link or button
-inside a card), Enter opens the focused card's or heading's menu (the bulk menu
+card pages, `j`/`k` move focus in reading order and arrows to the nearest card or
+repository heading in their direction (Up, Down and `j`/`k` also from a focused
+link or button inside a card), Shift+Enter opens the card's session, Enter opens the focused card's or heading's menu (the bulk menu
 while containers are marked), a menu letter runs that menu entry as in list view,
-and Escape clears focus. In a menu, the displayed case-sensitive
+and Escape returns from a control to its card, then cancels the selection, then
+clears focus. In a menu, the displayed case-sensitive
 keycaps activate entries; arrows and Enter also work. `?` opens the shortcuts
 dialog in every view. Text fields and editable content own other keys; dialogs
 and menus own their keys. Reader shortcuts apply only while no
@@ -1942,11 +2037,12 @@ control while retaining its browser-local preference. These settings change live
 
 The per-device **Container card in conversations** switch is on by default. The
 card floats at the top right of the transcript, including at Full width. Click
-its background or the three-dot button to open container actions; links and
-other controls still work independently. Use **Minimize card** or **Expand card**
-in that menu to change its size. The minimized card shows a container icon and
-menu only. Drag the background or the minimized card's icon to
-move it; on touchscreens, hold briefly before dragging. It snaps near edges
+its surface or agent pill to choose another of the container's sessions, with
+the current one marked; the name opens the container and the three-dot button
+its actions. The **Minimize card** button beside it leaves only the container's
+name, the state of its agents and the menu; click the name to restore the card.
+The menu has the same two actions. Drag either form by any part to
+move it, which never opens that part; on touchscreens, hold briefly before dragging. It snaps near edges
 and corners. **Reset card position** in the card menu returns it to the upper
 right. Phones start minimized; the browser remembers placement and collapse state
 separately for phone and larger layouts. A growing composer or answer panel
@@ -2195,11 +2291,11 @@ The compact title bar keeps every breadcrumb level. Repository, container and
 session triggers have icons; on phones the repository and session triggers show
 only their icons, while the container keeps its short name. Repository and container
 popups start with **Open repository view** or **Open container view**. The container
-popup then shows the current container's compact card, whose three-dot menu holds
-the container's actions (the popup has no action rows of its own). Family cards
+popup then shows the current container's row, whose submenu holds the container's
+card and actions (the popup has no action rows of its own). Family rows
 precede **Other containers**: a child's **Orchestrator**, when available, and
 an orchestrator's **Child containers**, including stopped children. The remaining
-containers in the repository have their own menus and live links, with no row
+containers in the repository have their own submenus, with no row
 repeated. Category headings across menus use the same style as the
 logo menu. The repository popup starts with **Open repository view** and an
 **Actions** submenu holding the repository actions under their section headings,
@@ -2210,10 +2306,10 @@ Neither list has a recent-repository cap or a More row. Action keys still work a
 the top of the container and repository popups, although the actions sit behind a
 card menu or the Actions submenu. A repository row
 opens a submenu with **Open repository view**, all its containers as
-compact cards in the menu order and **New container…**. Back or Escape returns to
+rows in the menu order and **New container…**. Back or Escape returns to
 the list; the whole popup scrolls within the viewport. A container with children has
-**Child containers (N)** first in its card's menu; it opens compact child cards in
-activity order. Selecting a card opens that child's action submenu. Session popups
+**Child containers (N)** first in its card's menu; it opens the children's rows in
+activity order. Selecting a row opens that child's action submenu. Session popups
 put actions before siblings.
 Escape or an outside press closes a top-level popup; inside a repository submenu,
 Escape returns to the repository list first.
@@ -2246,7 +2342,7 @@ tooltip and the container details; routes still use that full identity. The
 container menu's **Sessions** view has the key `e`. The web repository menu's
 **Remove repo…** runs `jailbee repo rm` through the same action runner and prompt
 channel as the terminal dashboard, retaining the command's confirmation and
-refusals. Compact cards retain their PR and session links, direct-action card
+refusals. Cards retain their PR link and agent sessions, direct-action card
 parts, and a three-dot menu with the same container actions as the container view;
 following a link or choosing a command closes the enclosing popup. The container page shows its card and
 extended details inline. In a transcript, the title tooltip shows the agent,

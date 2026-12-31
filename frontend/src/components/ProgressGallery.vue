@@ -7,6 +7,7 @@ import Button from './ui/Button.vue'
 const props = defineProps<{entry: ActionEntry; label: string; entries?: ActionEntry[]; prompt?: CommandPrompt}>()
 const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
 dashboard.state.actionsDisabled = false
+dashboard.state.connected = true
 dashboard.state.actionEntries = props.entries ?? [props.entry]
 provide(DASHBOARD, dashboard)
 function open() {

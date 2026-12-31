@@ -328,8 +328,8 @@ def _parse_submodules(committed_raw: str, wt_raw: str) -> tuple[SubmoduleChange,
         entry["behind_commits"] = int(behind_s) if behind_s.strip().isdigit() else None
         entry["status"] = status or "modified"
 
-    # Nested-submodule WT entries (from `git submodule foreach --recursive`,
-    # keyed by $displaypath, e.g. "sub/nested") key independently of committed
+    # Nested-submodule WT entries (from the probe's `sub_worktrees`,
+    # keyed by the path from the top, e.g. "sub/nested") key independently of committed
     # entries (from the superproject's top-level `git diff --raw`, keyed by
     # the top-level gitlink path, e.g. "sub").  A dirty nested submodule will
     # therefore appear as its own row whose path does not match any committed
@@ -415,6 +415,36 @@ sub_git() {
   fi
 }
 
+# One "path<TAB>shortstat" line per checked-out submodule at any depth, for the
+# repository in the current directory; $1 is the prefix of its paths. "?" is a
+# diff that failed, and with an empty path a listing that did (the
+# host skips that line in field 6). `git submodule
+# foreach` is no use here: it stops at the first gitlink .gitmodules does not
+# name (a repository committed inside this one), and so would hide the rest.
+sub_worktrees() (
+  set -o pipefail
+  if [ -e .gitmodules ]; then set -- "$1" -f .gitmodules
+  elif git cat-file -e :.gitmodules 2>/dev/null; then set -- "$1" --blob :.gitmodules
+  else exit 0; fi
+  prefix=$1; shift
+  # Each NUL-ended "key<LF>path" becomes a "key<TAB>path" line. 1 = no entry.
+  modules=$(git config "$@" --null --get-regexp '^submodule\..*\.path$' 2>/dev/null \
+    | tr '\0\n' '\n\t')
+  case $? in 0) ;; 1) exit 0 ;; *) printf '\t?\n'; exit 0 ;; esac
+  printf '%s\n' "$modules" | cut -f2- | sort -u | while IFS= read -r sp; do
+    link=$(git ls-files --stage -- ":(literal)$sp" 2>/dev/null) \
+      || { printf '\t?\n'; continue; }
+    case "$link" in "160000 "*) ;; *) continue ;; esac
+    [ -e "$sp/.git" ] || continue
+    (
+      cd -- "$sp" 2>/dev/null || { printf '%s\t?\n' "$prefix$sp"; exit 0; }
+      ss=$(git diff-index --shortstat --ignore-submodules=dirty HEAD 2>/dev/null) || ss="?"
+      printf '%s\t%s\n' "$prefix$sp" "$ss"
+      sub_worktrees "$prefix$sp/"
+    )
+  done
+)
+
 BASE=""
 if [ -n "$TARGET_SHA" ] \
    && git cat-file -e "${TARGET_SHA}^{commit}" >/dev/null 2>&1; then
@@ -423,12 +453,13 @@ fi
 
 # Worktree diffs use `git diff-index`: porcelain `git diff` rewrites the index
 # (taking .git/index.lock) on stat-dirty entries even with GIT_OPTIONAL_LOCKS=0.
-WT_UNSTAGED=$(git diff-index --shortstat --ignore-submodules=dirty HEAD 2>/dev/null) \
-  || WT_UNSTAGED=""
-WT_STAGED=$(git diff --cached --shortstat --ignore-submodules=dirty 2>/dev/null) || WT_STAGED=""
-SUB_WT=$(git submodule foreach --recursive --quiet \
-  'git diff-index --shortstat HEAD || :' 2>/dev/null) || SUB_WT=""
-WT="${WT_STAGED}${WT_UNSTAGED}${SUB_WT}"
+# Against HEAD, so staged work is in the figure once. A failed command prints "?",
+# which makes the whole field unknown: it never reads as clean. Each repository's
+# line is its own; dirty submodule content is counted in the submodule only.
+WT_SUPER=$(git diff-index --shortstat --ignore-submodules=dirty HEAD 2>/dev/null) || WT_SUPER="?"
+SUB_WT_STRUCT=$(sub_worktrees "")
+WT="${WT_SUPER}
+$(printf '%s\n' "$SUB_WT_STRUCT" | cut -f2)"
 
 if [ -n "$BASE" ]; then
   COMMITTED=$(git diff --shortstat --ignore-submodules=all "${BASE}" HEAD 2>/dev/null) \
@@ -527,7 +558,7 @@ elif [ -n "$HOST_TARGET_SHA" ]; then
   HOST_BEHIND="@MISSING@"
 fi
 
-# --- per-submodule breakdown (fields 5 and 6) ---
+# --- per-submodule breakdown (field 5; field 6 is SUB_WT_STRUCT above) ---
 SUB_COMMITTED_STRUCT=""
 if [ -n "$BASE" ]; then
   SUB_COMMITTED_STRUCT=$(
@@ -556,9 +587,6 @@ if [ -n "$BASE" ]; then
     done
   )
 fi
-SUB_WT_STRUCT=$(git submodule foreach --recursive --quiet \
-  'ss=$(git diff-index --shortstat HEAD 2>/dev/null || :); printf "%s\t%s\n" "$displaypath" "$ss"' \
-  2>/dev/null) || SUB_WT_STRUCT=""
 
 # --- fields 7-10: head sha, remote containment, LOCAL diff vs the host ---
 HEAD_SHA=$(git rev-parse HEAD 2>/dev/null) || HEAD_SHA=""
@@ -591,6 +619,7 @@ fi
 # `.git` may be a FILE (linked worktree, submodule), so resolve the real dir.
 GIT_DIR=$(git rev-parse --git-dir 2>/dev/null) || GIT_DIR=""
 IN_PROGRESS=""
+[ -n "$GIT_DIR" ] || IN_PROGRESS="?"
 if [ -n "$GIT_DIR" ]; then
   # Rebase is tested first: a conflicted `git rebase --merge` also writes
   # the ref checked next, and "rebasing" is the more specific, more useful
@@ -608,8 +637,12 @@ fi
 # `git ls-files --unmerged` prints one line per stage: "<mode> <object>
 # <stage>\t<path>". `cut -f2` splits on that tab, so a path containing a
 # space is not truncated (unlike splitting on all whitespace).
-UNMERGED=$(git ls-files --unmerged 2>/dev/null \
-  | cut -f2 | sort -u | wc -l | tr -d '[:space:]')
+# Listed before counting: a pipeline would hide a failed listing behind `wc`'s 0.
+if UNMERGED=$(git ls-files --unmerged 2>/dev/null); then
+  UNMERGED=$(printf '%s' "$UNMERGED" | cut -f2 | sort -u | grep -c .)
+else
+  UNMERGED="?"
+fi
 case "$UNMERGED" in '' | *[!0-9]*) UNMERGED="?" ;; esac
 
 # --- field 16: other local branches, one "name<TAB>sha<TAB>remote" line each ---

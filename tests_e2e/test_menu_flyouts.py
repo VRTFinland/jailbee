@@ -109,6 +109,31 @@ def test_pinned_card_submenu_keeps_actions_and_card_accessible(
     expect(origin).to_be_focused()
 
 
+def test_escape_leaves_a_submenu_while_a_resting_pointer_shows_a_hint(logged_in: Page) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 390, "height": 600})
+    page.emulate_media(reduced_motion="reduce")
+    page.goto(f"{page.url.split('#')[0]}#/ui")
+    panel = page.get_by_role(
+        "region", name="JailBee palette, Light theme, normal profile", exact=True
+    )
+    panel.get_by_role("button", name="Container breadcrumb", exact=True).click()
+    popup = page.get_by_role("dialog", name="Container breadcrumb", exact=True)
+    popup.locator('[data-container="sample-reader"]').get_by_role(
+        "button", name="dev-plan-2", exact=True
+    ).click()
+    header = popup.locator(".ui-menu-card-header")
+    expect(header).to_be_visible()
+    # The menu keeps the focus; the pointer only rests on the card.
+    header.locator("[data-context-meter]").hover()
+    expect(page.get_by_role("tooltip")).to_be_visible()
+    assert page.locator(":focus").evaluate("el => !el.closest('.ui-menu-card-header')")
+    page.keyboard.press("Escape")
+    expect(header).to_have_count(0)
+    expect(page.get_by_role("tooltip")).to_have_count(0)
+    expect(popup).to_be_visible()
+
+
 def test_title_bar_menu_dismisses_by_escape_and_outside_click(logged_in: Page) -> None:
     page = logged_in
     page.set_viewport_size({"width": 390, "height": 844})
@@ -116,9 +141,9 @@ def test_title_bar_menu_dismisses_by_escape_and_outside_click(logged_in: Page) -
     panel = page.get_by_role(
         "region", name="JailBee palette, E-ink theme, normal profile", exact=True
     )
-    trigger = panel.get_by_role("button", name="Container actions for waiting", exact=True)
+    trigger = panel.get_by_role("button", name="Container actions for dev-plan-2", exact=True)
     trigger.evaluate("el => el.scrollIntoView({block: 'center'})")
-    menu = page.get_by_role("menu", name="Actions for waiting", exact=True)
+    menu = page.get_by_role("menu", name="Actions for dev-plan-2", exact=True)
     trigger.click()
     expect(menu).to_be_visible()
     page.keyboard.press("Escape")

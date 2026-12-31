@@ -141,3 +141,19 @@ export function lifecycleEntries(items: readonly ActionMenuEntry[], hideUnavaila
     return [...top, ...flatMenuItems(group?.items ?? [])]
         .filter(item => !hideUnavailable || !item.disabled).map(leafEntry)
 }
+
+const allEntries = (entries: readonly MenuEntry[]): MenuEntry[] => entries.flatMap(entry => entry.kind === "group" ? allEntries(entry.items) : [entry])
+
+/**
+ * The rows of an open submenu as the menu is now. A refresh gives server items
+ * new ids, and the entry a submenu was opened with keeps the old ones, which
+ * no longer choose anything. A submenu that is gone keeps its own rows.
+ */
+export function currentItems(path: readonly MenuSubmenu[], root: MenuEntry[], containerItems: (name: string) => MenuEntry[] = () => []): MenuEntry[] {
+    let items = root
+    for (const opened of path) {
+        items = opened.containerName ? containerItems(opened.containerName)
+            : allEntries(items).find((entry): entry is MenuSubmenu => entry.kind === "submenu" && entry.label === opened.label)?.items ?? opened.items
+    }
+    return items
+}

@@ -14,6 +14,7 @@ afterEach(() => { wrappers.splice(0).forEach(w => w.unmount()); vi.useRealTimers
 
 it('orders Outbox question choices with Cancel first and one primary last', async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.connected = true
     vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive) => {
         receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null, editor: {
             busy: null, question: {title: 'Confirm', lines: [], choices: [['Publish', 'publish'], ['Publish as draft', 'draft'], ['Cancel', 'cancel']], default: 'publish'},
@@ -33,6 +34,7 @@ it('orders Outbox question choices with Cancel first and one primary last', asyn
 it('does not reload an idle Outbox every two seconds', async () => {
     vi.useFakeTimers()
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.connected = true
     const views = vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive) => {
         receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null, editor: {busy: null, question: null, rows: [], preview: [], status: [], abilities: {}, tab: 'outbox'} as never})
         return () => {}
@@ -48,6 +50,7 @@ it('does not reload an idle Outbox every two seconds', async () => {
 
 it('renders structured proposal rows and marks by checkbox', async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.connected = true
     const key = ['box', 'pr/a.json', null, null]
     const views = vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive) => {
         receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null, editor: {busy: null, question: null, rows: [{key, text: 'old', role: 'proposal', depth: 0, kind: 'pr', title: 'Review title', target: 'o/r#42', state: 'failed', markable: true, marked: false, expanded: false, has_children: true}], cursor: key, preview: [], status: [], abilities: {}, tab: 'outbox'} as never})
@@ -70,6 +73,7 @@ it('renders structured proposal rows and marks by checkbox', async () => {
 
 it('renders a sent record preview and its publication marks', async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.connected = true
     const key = ['', 'sent', 1, null]
     vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive) => {
         receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null, editor: {busy: null, question: null, rows: [{key, role: 'sent', depth: 0, url: 'https://example.com', link_label: 'Issue #3 ↗', sent: {timestamp: '2026-01-01', publisher: 'user', kind: 'issue/create', target: 'o/r#3', summary: 'Sent summary', withdrawn: 'container destroyed', uncertain: true}}], cursor: key, preview: ['Published issue/create', 'Sent summary', 'https://example.com'], structured_preview: null, status: [], abilities: {}, tab: 'sent'} as never})
@@ -88,6 +92,7 @@ it('renders a sent record preview and its publication marks', async () => {
 
 it('renders structured Markdown and review comments for a pending proposal', async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.connected = true
     const key = ['box', 'pr/a.json', null, null]
     vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive) => {
         receive({type: 'action_view', v: 1, request_id: '1', rows: [], add: null, error: null, editor: {busy: null, question: null, rows: [{key, role: 'proposal', depth: 0, kind: 'pr', title: 'Preview title', markable: true}], cursor: key, preview: [], structured_preview: {title: 'Preview title', kind: 'pr', target: 'o/r#42', proposal_id: 'pr/a.json', source: 'box', action_count: 1, comment_count: 1, state: 'pending', blocks: [{kind: 'review', label: 'Action 0: review', title: '', html: '<p>Body <strong>bold</strong></p>', comments: [{label: 'file.py:4', body: '<p>Comment text</p>'}]}]}, status: [], abilities: {}, tab: 'outbox'} as never})
@@ -105,6 +110,7 @@ it('renders structured Markdown and review comments for a pending proposal', asy
 
 it('shows a rendered Outbox preview once, with raw text available only as a fallback', async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.connected = true
     const key = ['box', 'pr/a.json', null, null]
     let structured: unknown = {title: 'Preview title', kind: 'pr', target: 'o/r#42', proposal_id: 'pr/a', source: 'box', action_count: 1, comment_count: 0, state: 'pending', blocks: [{kind: 'comment', label: 'Action 0: comment', title: '', html: '<p>Preview body</p><pre data-mermaid><code>graph LR; A-->B</code></pre>', comments: []}]}
     vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive) => {
@@ -135,6 +141,7 @@ const mountState = (attached: string[] = [], state = 'Running') => snapshotOf([r
 const mountAction = (verb: 'Mount' | 'Unmount', kind: string) => ({id: `${verb.toLowerCase()}-${kind}`, label: `${verb} ${kind}`, section: '', danger: false})
 
 async function openMounts(dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))) {
+    dashboard.state.connected = true
     dashboard.state.view = mountState()
     const views = vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive) => {
         receive({type: 'action_view', v: 1, request_id: '1', rows: ['data', 'docs', 'aws'].map(kind => ({
@@ -165,6 +172,31 @@ it('follows mounts attached and removed elsewhere without another view request o
     expect(mountDialog().textContent).toContain('disabled by remote policy')
     expect(queryByRole(mountDialog(), 'button', {name: 'Refresh mounts'})).toBeNull()
     expect(views).toHaveBeenCalledTimes(1)
+})
+
+it('starts over for another container: neither its rows nor what was asked or failed there', async () => {
+    const {dashboard, views, wrapper} = await openMounts()
+    const tracked = vi.spyOn(dashboard, 'runMenuItemTracked')
+    tracked.mockResolvedValueOnce({reason: 'Refused by the host'}).mockResolvedValueOnce({entryId: 7})
+    mountSwitch('data').click()
+    await flushPromises()
+    mountSwitch('docs').click()
+    await flushPromises()
+    expect(mountDialog().textContent).toContain('Refused by the host')
+    expect(mountSwitch('docs').disabled).toBe(true)
+    const [state] = dashboard.state.view!.repos
+    dashboard.state.view = {...dashboard.state.view!, repos: [{...state!, containers: [...state!.containers, {...state!.containers[0]!, name: 'crate', short_name: 'crate'}]}]}
+    const answer = views.getMockImplementation()!
+    let reply = () => {}
+    views.mockImplementation((...asked) => { reply = () => { answer(...asked) }; return () => {} })
+    await wrapper.setProps({name: 'crate'})
+    const dialog = getByRole(document.body, 'dialog', {name: 'Mounts — crate'})
+    expect(queryByRole(dialog, 'switch', {name: 'Mount data'})).toBeNull()
+    expect(dialog.textContent).toContain('Loading mounts')
+    reply()
+    await nextTick()
+    expect(getByRole<HTMLButtonElement>(dialog, 'switch', {name: 'Mount docs'}).disabled).toBe(false)
+    expect(dialog.textContent).not.toContain('Refused by the host')
 })
 
 it('shows a running action toast for a mount offered only by the drawer, not a command dialog', async () => {
@@ -363,6 +395,7 @@ it('replaces switches with a notice when the open container stops or disappears'
 
 it('queues rapid navigation and marks the latest intended row after replies', async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.connected = true
     const keys = ['a', 'b', 'c'].map(x => ['box', `pr/${x}.json`, null, null])
     const rows = keys.map(key => ({key, role: 'proposal', depth: 0, kind: 'pr', title: key[1], target: '', markable: true, marked: false, expanded: false, has_children: false}))
     const callbacks: ((reply: never) => void)[] = []
@@ -385,6 +418,7 @@ it('queues rapid navigation and marks the latest intended row after replies', as
 
 it('keeps focused-row expansion and the next mark together before the server replies', async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.connected = true
     const keys = ['a', 'b'].map(x => ['box', `pr/${x}.json`, null, null])
     const rows = keys.map(key => ({key, role: 'proposal', depth: 0, kind: 'pr', title: key[1], markable: true, has_children: true}))
     const callbacks: ((reply: never) => void)[] = []
@@ -406,6 +440,7 @@ it('keeps focused-row expansion and the next mark together before the server rep
 
 it('phone preview deletes the previewed row while desktop keeps marked delete', async () => {
     const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.connected = true
     const a = ['box', 'pr/a.json', null, null], b = ['box', 'pr/b.json', null, null]
     const rows = [a, b].map((key, i) => ({key, role: 'proposal', depth: 0, kind: 'pr', title: key[1], target: '', markable: true, marked: i === 0, expanded: false, has_children: false}))
     const views = vi.spyOn(dashboard, 'actionView').mockImplementation((_view, _name, receive, options) => {

@@ -64,6 +64,7 @@ def edit_orchestration(
 ) -> ActionStarted | ActionRejected:
     """Run the command for one editor change, or refuse it (audited either way)."""
     try:
+        actions.ctx.hub.require_current()
         group, info = _target(actions, message.name)
         if group.repo_root is None:
             raise ValueError("Repository unavailable")
