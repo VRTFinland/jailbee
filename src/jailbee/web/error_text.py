@@ -22,7 +22,7 @@ _LIMIT = 240
 _EXAMINED = 2048
 """The longest text the patterns are given."""
 
-_CREDENTIALS = re.compile(r"((?<![\w+.-])[\w+.-]++://)[^\s'\"]*@")
+_CREDENTIALS = re.compile(r"(\b[a-z][\w+.-]*://)[^\s'\"]*@", re.I)
 _FILE_URL = re.compile(r"\bfile:/+(?=[^\s/])", re.I)
 _QUOTED_PATH = re.compile(r"""(["'`])/(?:[^/\n]+/)+([^/\n]*?)/?\1""")
 _PATH = re.compile(r"(?<![\w./…-])/(?:[^\s/'\"`:]+/)+([^\s/'\"`:]*)")
@@ -75,5 +75,6 @@ def _line(text: str) -> str:
         or (paths and "/" in rest)
     ):
         return IN_THE_LOG
-    line = _URL_TAIL.sub(r"\1\2", line)
-    return line if len(line) <= _LIMIT else line[: _LIMIT - 1] + "…"
+    line = line if len(line) <= _LIMIT else line[: _LIMIT - 1] + "…"
+    # Last, so that what a query leaves room for is not filled with later text.
+    return _URL_TAIL.sub(r"\1\2", line)

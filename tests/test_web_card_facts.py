@@ -411,6 +411,7 @@ IN_THE_LOG = "The job failed; its log has the details"
         ("file:///home/u/My Docs/secret plan/x missing", IN_THE_LOG),
         ("GET https://x.example.test/a?key=AIzaSyA1 failed", "GET https://x.example.test/a failed"),
         ("GET https://x.example.test/a;key AIzaSyA1b2 failed", IN_THE_LOG),
+        (".+://x@-=hunter2 refused", IN_THE_LOG),
         (f"{'a' * 40}://tok3n@[::1]/x refused", f"{'a' * 40}://…@[::1]/x refused"),
         ("GET 'https://x.example.test/a?q=1&k=v': 404", "GET 'https://x.example.test/a': 404"),
         ("GET https://x.example.test/a?q='a'&k=v x", "GET https://x.example.test/a x"),
@@ -539,6 +540,12 @@ def test_no_job_error_takes_long_to_examine(unit: str):
         started = time.perf_counter()
         failure(text)
         assert time.perf_counter() - started < scaled(0.25)
+
+
+def test_a_dropped_query_brings_no_later_text_into_the_line():
+    """What stood past the end of the line was never meant to be shown."""
+    shown = failure("GET https://x.example.test/a?q=" + "x" * 300 + " later words")
+    assert shown == "GET https://x.example.test/a"
 
 
 @pytest.mark.parametrize(
