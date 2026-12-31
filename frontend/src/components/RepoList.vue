@@ -7,14 +7,14 @@ import Button from "./ui/Button.vue"
 import ContainerCard from "./ui/ContainerCard.vue"
 import ContainerList from "./ContainerList.vue"
 import RepoHeading from "./RepoHeading.vue"
-import type {ContainerRow} from "../protocol"
+import type {ActionMenuEntry, ContainerRow} from "../protocol"
 import {useDashboard} from "../dashboard"
 import type {RowSelectionGesture} from "../composables/useContainerRowGestures"
 import {isBlockedRun} from '../blockedRuns'
 import {createGridMover, GRID_STOP, handleDashboardKey, openMenu, rootHotkey} from '../dashboardKeyboard'
 import {useOrderHold} from '../composables/useOrderHold'
 import {containerActions, presentContextActions} from '../composables/contextActions'
-import {actionMenuEntries, flatMenuItems} from './ui/menuTree'
+import {actionMenuEntries} from './ui/menuTree'
 const dashboard = useDashboard()
 const emit = defineEmits<{cursor: [name: string]; open: [name: string]; showDetails: [name: string, section?: string]; selectionHeight: [height: number]}>()
 
@@ -302,12 +302,10 @@ function runBulk(verb: string) {
     else dashboard?.runBulkAction(verb, selected.value)
 }
 /** The cursor row's menu, from the shared menu contract (what its menu button opens). */
-function rowMenu(row: CursorRow) {
-    const sections = dashboard?.state.menuSections
-    return row.kind === 'repository'
-        ? actionMenuEntries(presentContextActions(dashboard?.state.repositoryMenus[row.id] ?? []), sections)
-        : actionMenuEntries(presentContextActions(containerActions(dashboard?.state.actionMenus[row.id] ?? [])), sections)
+function rowActions({kind, id}: CursorRow): readonly ActionMenuEntry[] {
+    return kind === 'repository' ? dashboard?.state.repositoryMenus[id] ?? [] : containerActions(dashboard?.state.actionMenus[id] ?? [])
 }
+const rowMenu = (actions: readonly ActionMenuEntry[]) => actionMenuEntries(presentContextActions(actions), dashboard?.state.menuSections)
 /** The cursor row's own menu button (a row holds one; the data attribute marks it). */
 function rowMenuTrigger(row: CursorRow) {
     return cursorElement(row)?.querySelector<HTMLElement>('[data-row-menu]')
@@ -327,11 +325,10 @@ function menuKey(key: string): boolean {
     }
     const row = focusedRow()
     if (!row || !dashboard) return false
-    if (key !== 'Enter' && !rootHotkey(rowMenu(row), key)) {
+    if (key !== 'Enter' && !rootHotkey(rowMenu(rowActions(row)), key)) {
         // A letter whose run is closed only for now says so instead of doing nothing.
-        const items = row.kind === 'repository' ? dashboard.state.repositoryMenus[row.id] : dashboard.state.actionMenus[row.id]
-        const closed = flatMenuItems(items ?? []).some(item => item.hotkey === key && isBlockedRun(item))
-        return closed && dashboard.refuseRun()
+        const closed = rowActions(row).flatMap(item => 'items' in item || !isBlockedRun(item) ? [] : [{...item, disabled: false}])
+        return rootHotkey(rowMenu(closed), key) && dashboard.refuseRun()
     }
     const trigger = rowMenuTrigger(row)
     if (!trigger) return false

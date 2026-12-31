@@ -311,7 +311,8 @@ describe("RepoList while the state is only the last known one", () => {
     it("answers bulk and row letters with the reason and runs nothing", async () => {
         const {runs, handlers, dashboard, wrapper, send} = await setup("cards")
         handlers.onMessage({type: "action_menus", v: PROTOCOL_VERSION, disabled: false,
-            containers: {"alpha-1": [{id: "stop-1", label: "Stop", section: "", danger: false, hotkey: "H"}]}})
+            containers: {"alpha-1": [{id: "stop-1", label: "Stop", section: "", danger: false, hotkey: "H"},
+                {id: "fetch-1", label: "Fetch", section: "Git", danger: false, hotkey: "f"}]}})
         handlers.onMessage({type: "front_page", v: PROTOCOL_VERSION, view: stale})
         await flushPromises()
         expect(getByRole<HTMLButtonElement>(document.body, "button", {name: "Stop"}).disabled).toBe(true)
@@ -323,6 +324,10 @@ describe("RepoList while the state is only the last known one", () => {
         wrapper.get<HTMLElement>('[data-container="alpha-1"]').element.focus()
         await press("H")
         expect(dashboard.state.actionNotice).toContain("Nothing was sent")
+        // A letter that belongs to a submenu does nothing on a row, stale or not.
+        dashboard.state.actionNotice = null
+        await press("f")
+        expect(dashboard.state.actionNotice).toBeNull()
         expect(runs()).toEqual([])
         expect(send.mock.calls.filter(([message]) => message.type === "run_menu_item")).toEqual([])
     })
