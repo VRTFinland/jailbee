@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+import time
 from datetime import timedelta
 from typing import Any
 
@@ -20,6 +22,7 @@ from jailbee.orchestration.view import ChildView
 from jailbee.remote_ssh.repo_scope import RemoteRepoScope
 from jailbee.state_service.gatherer import Cadence, Gatherer
 from jailbee.state_service.protocol import Snapshot, decode, encode
+from jailbee.web import error_text
 from jailbee.web.protocol import (
     CardGit,
     CardSession,
@@ -29,6 +32,7 @@ from jailbee.web.protocol import (
     FrontPageView,
 )
 from jailbee.web.view import front_page_view
+from tests.load_env import scaled
 from tests.web_fakes import START, container, repo_group, snapshot_of
 
 ALL = RemoteRepoScope(frozenset())
@@ -405,7 +409,44 @@ IN_THE_LOG = "The job failed; its log has the details"
         ('"/home/u/My Docs/secret plan/x" missing', '"…/x" missing'),
         ("/home/u/My Docs/secret plan/x missing", IN_THE_LOG),
         ("file:///home/u/My Docs/secret plan/x missing", IN_THE_LOG),
+        ("GET https://x.example.test/a?key=AIzaSyA1 failed", "GET https://x.example.test/a failed"),
+        ("GET 'https://x.example.test/a?q=1&k=v': 404", "GET 'https://x.example.test/a': 404"),
+        ("GET https://x.example.test/a?q='a'&k=v x", "GET https://x.example.test/a x"),
+        ("see https://x.example.test/a#k=AIzaSyA1.", "see https://x.example.test/a."),
+        ("see https://x.example.test?k=AIzaSyA1", "see https://x.example.test"),
+        # A value in quotes may go on after the URL.
+        ('GET https://x.example.test/a?token="abc def"', IN_THE_LOG),
+        ("curl -u bob:hunter2 x.example.test", IN_THE_LOG),
+        ("curl -ubob:hunter2 x.example.test", IN_THE_LOG),
+        ("curl -u 'bob:hunter2' x.example.test", IN_THE_LOG),
+        ("curl -fsSu bob:hunter2 x.example.test", IN_THE_LOG),
+        ("curl --user bob:hunter2 x.example.test", IN_THE_LOG),
+        ("curl --user=bob:hunter2 x.example.test", IN_THE_LOG),
+        ("curl --proxy-user bob:hunter2 x.example.test", IN_THE_LOG),
+        ("Command '['curl', '-u', 'bob:hunter2']' returned 22", IN_THE_LOG),
+        ("mysql -phunter2 failed", IN_THE_LOG),
+        ("mysqldump -h db -u root -phunter2 app: denied", IN_THE_LOG),
+        ("mariadb -uroot -p'hunter2' app", IN_THE_LOG),
+        ("Command '['mysql', '-phunter2']' returned 1", IN_THE_LOG),
+        ("password hunter2 rejected", IN_THE_LOG),
+        ("the password is hunter2", IN_THE_LOG),
+        ("passphrase 'correct horse' rejected", IN_THE_LOG),
+        ("DB_PASSWORD p@ssword refused", IN_THE_LOG),
         # Ordinary failures stay readable.
+        ("password required", "password required"),
+        ("password required!", "password required!"),
+        ("password authentication failed", "password authentication failed"),
+        ("wrong password for user1", "wrong password for user1"),
+        ("the password is incorrect", "the password is incorrect"),
+        ("mkdir -p dir failed", "mkdir -p dir failed"),
+        ("mysql -p asks for a password", "mysql -p asks for a password"),
+        ("mysql -P3306 refused", "mysql -P3306 refused"),
+        ("docker run -p8080:80 failed", "docker run -p8080:80 failed"),
+        ("curl -u bob asks for a password", "curl -u bob asks for a password"),
+        ("systemctl --user start web failed", "systemctl --user start web failed"),
+        ("push -u https://x.example.test failed", "push -u https://x.example.test failed"),
+        ("unexpected token '}' in JSON", "unexpected token '}' in JSON"),
+        ("no match for issue #12? try again", "no match for issue #12? try again"),
         ("couldn't find remote ref origin/topic", "couldn't find remote ref origin/topic"),
         ("fatal: Authentication failed for origin", "fatal: Authentication failed for origin"),
         (f"no such commit {'0a' * 20}", f"no such commit {'0a' * 20}"),
@@ -414,6 +455,129 @@ IN_THE_LOG = "The job failed; its log has the details"
 )
 def test_a_job_error_never_carries_credentials_or_directories(error: str, shown: str):
     assert failure(error) == shown
+
+
+class Recording:
+    """A pattern that notes how much text it was given."""
+
+    def __init__(self, pattern: re.Pattern[str], given: list[int]) -> None:
+        self._pattern, self._given = pattern, given
+
+    def search(self, text: str) -> Any:
+        self._given.append(len(text))
+        return self._pattern.search(text)
+
+    def sub(self, replacement: str, text: str) -> str:
+        self._given.append(len(text))
+        return self._pattern.sub(replacement, text)
+
+    def subn(self, replacement: str, text: str) -> tuple[str, int]:
+        self._given.append(len(text))
+        return self._pattern.subn(replacement, text)
+
+
+@pytest.fixture
+def examined(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """The length of every text a pattern of the filter is given."""
+    given: list[int] = []
+    for name, value in list(vars(error_text).items()):
+        if isinstance(value, re.Pattern):
+            monkeypatch.setattr(error_text, name, Recording(value, given))
+    error_text._line.cache_clear()
+    return given
+
+
+def test_only_the_start_of_a_long_job_error_is_examined(examined: list[int]):
+    shown = failure("autostart step 3 stopped early, " + "out of disk space " * 50_000)
+    assert shown is not None and len(shown) == 240
+    assert shown.startswith("autostart step 3 stopped early, out of disk space out of")
+    assert examined and max(examined) <= 2048
+
+
+def test_an_unchanged_job_error_is_examined_once(examined: list[int]):
+    """Every page build asks again, for every browser."""
+    text = "autostart step 4 stopped early"
+    assert failure(text) == text
+    once = len(examined)
+    assert once > 0
+    assert failure(text) == text
+    assert len(examined) == once
+
+
+HOSTILE = {
+    "colons": "a:a:",
+    "dashes": "-",
+    "keyword": "token",
+    "keyword and dash": "token-",
+    "minified json": '{"id":1,"path":"a/b","at":"x@y"},',
+    "path": "/a",
+    "quoted path": '"/a',
+    "quotes": '"/"',
+    "scheme": "a.",
+    "url": "a://",
+    "query": "://?)",
+    "at": ":@",
+    "word": "a",
+    "word and digit": "aB",
+    "user option": "-u ",
+    "client": "mysql ",
+    "password": "password ",
+    "password value": "password a",
+    "spaces": " ",
+}
+
+
+@pytest.mark.parametrize("unit", HOSTILE.values(), ids=HOSTILE)
+def test_no_job_error_takes_long_to_examine(unit: str):
+    for length in (2_047, 100_000):
+        text = (unit * length)[:length]
+        started = time.perf_counter()
+        failure(text)
+        assert time.perf_counter() - started < scaled(0.25)
+
+
+FILLER = "a step failed " * 300
+
+
+@pytest.mark.parametrize(
+    "credential",
+    [
+        "https://bob:hunter2hunter2hunter2@db.example.test/x",
+        "bob:hunter2hunter2hunter2@db.example.test",
+        "'/home/hunter2/My Docs/hunter2 plan/x'",
+        "/home/u/My hunter2 plan/x",
+        "curl -u bob:hunter2 failed",
+        "--password hunter2",
+        "sk-hunter2hunter2hunter2",
+    ],
+)
+def test_a_credential_split_by_the_cut_is_not_shown(credential: str):
+    """Whitespace collapses, so text beside the cut can belong to the shown line."""
+    for gap in range(1_980, 2_050):
+        shown = failure("cannot do " + " " * gap + credential + " " + FILLER)
+        assert shown is not None and "hunter2" not in shown, gap
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # What ends the credential is beyond the cut.
+        "bob:hunter2" + "x" * 5_000 + "@db.example.test failed",
+        "login bob:hunter2" + "x" * 5_000 + "@db.example.test failed",
+        "https://bob:hunter2" + "x" * 5_000 + "@db.example.test failed",
+        "x" * 200 + " hunter2" + "x" * 5_000 + "=:bob@db.example.test",
+        "'/home/hunter2" + " " * 5_000 + "plan/x' missing",
+        " " * 5_000 + "token=hunter2",
+        "hunter2" + "x" * 5_000,
+    ],
+)
+def test_a_job_error_whose_start_cannot_be_judged_is_left_to_the_log(text: str):
+    assert failure(text) == IN_THE_LOG
+
+
+def test_text_before_a_cut_off_token_is_still_shown():
+    shown = failure("a step failed " * 40 + "bob:hunter2" + "x" * 5_000 + "@db.example.test")
+    assert shown is not None and shown.startswith("a step failed a step") and len(shown) == 240
 
 
 def test_a_viewer_who_may_not_read_the_job_log_is_told_only_that_it_failed():
