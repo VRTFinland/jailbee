@@ -50,6 +50,25 @@ def dismiss_unrelated_tooltips(page: Page, subject: Locator) -> None:
     )
 
 
+def wait_for_idle_gallery(page: Page) -> None:
+    """Wait until every panel's diagram is drawn.
+
+    The gallery draws them one after another once it has loaded, each blocking
+    the main thread for up to seconds. A hover then arms the hint's timer, but
+    the timer cannot fire until the drawing is over.
+    """
+    page.wait_for_function(
+        """() => {
+            const diagrams = [...document.querySelectorAll('.gallery pre[data-mermaid]')];
+            return diagrams.length > 0 && diagrams.every(diagram => {
+                const image = diagram.querySelector('img[data-mermaid-image]');
+                return image && image.complete && image.naturalWidth > 0;
+            });
+        }""",
+        timeout=scaled(60_000),
+    )
+
+
 def capture_overlay(page: Page, overlay: Locator) -> bytes:
     """Crop a visible portal from the viewport without moving fixed layers."""
     from PIL import Image
@@ -1416,7 +1435,10 @@ def test_group_capture_excludes_unrelated_mount_tooltip(
 def test_overlay_capture_excludes_unrelated_mount_tooltip(logged_in: Page, width: int) -> None:
     page = logged_in
     page.set_viewport_size({"width": width, "height": 844})
+    # Endless animations would keep the main thread as busy as the diagrams do.
+    page.emulate_media(reduced_motion="reduce")
     page.goto(f"{page.url.split('#')[0]}#/ui")
+    wait_for_idle_gallery(page)
     panel = page.get_by_role(
         "region", name="JailBee palette, E-ink theme, normal profile", exact=True
     )
