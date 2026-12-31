@@ -200,8 +200,9 @@ def test_renewing_the_same_loose_time_is_no_failure(
 ) -> None:
     server = make_server(front_page_refresh_seconds=None, action_policy=_policy(network=True))
 
-    def loose() -> ContainerInfo:
-        return _base(network="loose", loose_until=datetime.now(UTC) + timedelta(hours=1))
+    def loose(**fields: Any) -> ContainerInfo:
+        until = datetime.now(UTC) + timedelta(hours=1)
+        return _base(network="loose", loose_until=until, **fields)
 
     network = _open(server, page, loose()).locator("[data-network]")
     network.click()
@@ -212,8 +213,17 @@ def test_renewing_the_same_loose_time_is_no_failure(
     # The snapshot of before the command, sent once more, proves nothing.
     _push(server, loose())
     expect(network.locator(".spinner")).to_be_visible()
-    group = repo_group("work", loose())
-    server.push(replace(snapshot_of(group), gathered_at=START + timedelta(seconds=5)))
+
+    def gathered(seconds: int) -> None:
+        group = repo_group("work", loose(inbox_unread=seconds))
+        server.push(replace(snapshot_of(group), gathered_at=START + timedelta(seconds=seconds)))
+        # Two readings in a row may reach the browser as one.
+        expect(page.locator("[data-inbox]")).to_have_text(str(seconds))
+
+    # Stamped after the command, but possibly begun before it ended.
+    gathered(5)
+    expect(network.locator(".spinner")).to_be_visible()
+    gathered(6)
     expect(network.locator(".spinner")).to_have_count(0)
     expect(network).not_to_have_accessible_description(re.compile("Last change failed"))
 
