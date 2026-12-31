@@ -1,7 +1,7 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 import {enableAutoUnmount, mount} from "@vue/test-utils"
 import {getByRole} from "@testing-library/dom"
-import {defineComponent, nextTick} from "vue"
+import {defineComponent, nextTick, ref} from "vue"
 import {createMemoryHistory, createRouter} from "vue-router"
 import CardTarget from "./CardTarget.vue"
 import Menu from "./Menu.vue"
@@ -64,6 +64,30 @@ describe("CardTarget", () => {
             expect(tip()).toBeNull()
             await wait(1)
             expect(tip()!.querySelector("figure")!.textContent).toBe("history")
+        })
+        it("ends with its target, before it opens and after", async () => {
+            const shown = ref(true)
+            const {target} = render(`<div><CardTarget v-if="shown" label="First" hint="one" /><CardTarget action label="Second" hint="two" /></div>`, {shown})
+            const second = document.querySelectorAll<HTMLElement>("[data-card-target]")[1]!
+            // Waiting to open: a target that left must not close the hint of another one.
+            second.focus()
+            await wait(0)
+            expect(tip()!.textContent).toContain("two")
+            pointer(target(), "pointerenter")
+            await wait(200)
+            shown.value = false
+            await wait(400)
+            expect(tip()?.textContent).toContain("two")
+            // Open: a target that left must not answer the next Escape.
+            shown.value = true
+            await wait(1)
+            pointer(target(), "pointerenter")
+            await wait(350)
+            expect(tip()!.textContent).toContain("one")
+            shown.value = false
+            await wait(1)
+            expect(tip()).toBeNull()
+            expect(key("Escape", document.body).defaultPrevented).toBe(false)
         })
         it("does not restart the delay between the parts of one target", async () => {
             const {target} = render(MOUNTS)

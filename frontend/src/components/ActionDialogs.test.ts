@@ -174,6 +174,31 @@ it('follows mounts attached and removed elsewhere without another view request o
     expect(views).toHaveBeenCalledTimes(1)
 })
 
+it('starts over for another container: neither its rows nor what was asked or failed there', async () => {
+    const {dashboard, views, wrapper} = await openMounts()
+    const tracked = vi.spyOn(dashboard, 'runMenuItemTracked')
+    tracked.mockResolvedValueOnce({reason: 'Refused by the host'}).mockResolvedValueOnce({entryId: 7})
+    mountSwitch('data').click()
+    await flushPromises()
+    mountSwitch('docs').click()
+    await flushPromises()
+    expect(mountDialog().textContent).toContain('Refused by the host')
+    expect(mountSwitch('docs').disabled).toBe(true)
+    const [state] = dashboard.state.view!.repos
+    dashboard.state.view = {...dashboard.state.view!, repos: [{...state!, containers: [...state!.containers, {...state!.containers[0]!, name: 'crate', short_name: 'crate'}]}]}
+    const answer = views.getMockImplementation()!
+    let reply = () => {}
+    views.mockImplementation((...asked) => { reply = () => { answer(...asked) }; return () => {} })
+    await wrapper.setProps({name: 'crate'})
+    const dialog = getByRole(document.body, 'dialog', {name: 'Mounts — crate'})
+    expect(queryByRole(dialog, 'switch', {name: 'Mount data'})).toBeNull()
+    expect(dialog.textContent).toContain('Loading mounts')
+    reply()
+    await nextTick()
+    expect(getByRole<HTMLButtonElement>(dialog, 'switch', {name: 'Mount docs'}).disabled).toBe(false)
+    expect(dialog.textContent).not.toContain('Refused by the host')
+})
+
 it('shows a running action toast for a mount offered only by the drawer, not a command dialog', async () => {
     vi.useFakeTimers()
     const sent: ClientMessage[] = []
