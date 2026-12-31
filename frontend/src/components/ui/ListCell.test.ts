@@ -108,6 +108,24 @@ describe('ListCell', () => {
         })
     })
 
+    it('shows an unread merge prediction as unknown, not as a warning', () => {
+        const wrapper = cell('conflict', '?')
+        expect(wrapper.text()).toBe('?')
+        expect(wrapper.get('[role="img"]').attributes('aria-label')).toBe('Merge conflicts unknown')
+        expect(wrapper.find('[data-merge-warning]').exists()).toBe(false)
+        wrapper.unmount()
+    })
+
+    it('tells the context of unread agents from none', () => {
+        const none = (known: boolean) => cell('context', '—', {...row, card: {...row.card!, sessions: [], sessions_known: known, context: null}})
+        const [read, unread] = [none(true), none(false)]
+        expect(read.text()).toBe('—')
+        expect(unread.text()).toBe('?')
+        expect(unread.get('[role="img"]').attributes('aria-label')).toBe('Context unknown')
+        read.unmount()
+        unread.unmount()
+    })
+
     it('links PRs without forgetting staged PR actions in the plain cell', () => {
         const wrapper = cell('pr', '#42 ✉2')
         expect(wrapper.get('a').attributes('href')).toBe('https://github.com/example/widgets/pull/42')

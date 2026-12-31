@@ -65,7 +65,7 @@ const fill = computed(() => {
     return percent == null ? null : `${Math.min(100, Math.max(0, percent))}%`
 })
 const diff = computed(() => props.text.match(/(\+\d+)\s+(-\d+)/))
-const mergeIssue = computed(() => !['', '—', '-', 'clean', 'ok', '✓'].includes(props.text.trim().toLowerCase()))
+const mergeIssue = computed(() => !['', '—', '-', '?', 'clean', 'ok', '✓'].includes(props.text.trim().toLowerCase()))
 const outbox = computed(() => props.text.trim().match(/^✉?\s*([1-9]\d*)$/)?.[1])
 </script>
 
@@ -108,7 +108,9 @@ const outbox = computed(() => props.text.trim().match(/^✉?\s*([1-9]\d*)$/)?.[1
     <span v-else-if="column === 'doing'" class="process" :title="text">{{ text }}</span>
     <template v-else-if="column === 'conflict'">
         <span v-if="mergeIssue" class="conflict" data-merge-warning role="img" :aria-label="text" :title="text"><Icon name="warning" size="small" /></span>
+        <span v-else-if="text.trim() === '?'" class="muted" role="img" aria-label="Merge conflicts unknown" title="Merge conflicts unknown">?</span>
     </template>
+    <span v-else-if="column === 'context' && unread" class="muted" role="img" aria-label="Context unknown" title="Context unknown">?</span>
     <PrBadge v-else-if="column === 'pr' && card?.pr" :pr="card.pr" />
     <template v-else-if="column === 'outbox' && outbox"><button v-if="shortcuts" type="button" class="badge shortcut ui-focus-ring" :aria-label="`${outbox} pending outbox ${outbox === '1' ? 'action' : 'actions'}`" @click.stop="emit('shortcut', 'outbox')"><Icon name="mail" size="small" />{{ outbox }}</button><span v-else class="badge" role="img" :aria-label="`${outbox} pending outbox ${outbox === '1' ? 'action' : 'actions'}`"><Icon name="mail" size="small" />{{ outbox }}</span></template>
     <SyncBadge v-else-if="column === 'sync' && card" :git="card.git" />
