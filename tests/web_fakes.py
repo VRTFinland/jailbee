@@ -474,8 +474,10 @@ def container(name: str, repo: str = "alpha", **fields: Any) -> ContainerInfo:
 
 
 def repo_group(prefix: str, *containers: ContainerInfo) -> RepoGroup:
+    """A repository whose running agents were all read; a test of the opposite says so."""
     group = RepoGroup(prefix, f"/repos/{prefix}", Path(f"/repos/{prefix}/.jailbee/config.yaml"), [])
     group.containers.extend(containers)
+    group.agent_state_complete = True
     return group
 
 

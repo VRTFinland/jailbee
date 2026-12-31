@@ -559,6 +559,8 @@ def test_card_resource_values_are_independent_of_terminal_cells() -> None:
         "history": [],
         "latest_session": None,
         "sessions": [],
+        "sessions_known": True,
+        "conflicts_known": False,
         "cpu": {"percent": 380.0, "limit_cores": 4, "load_level": "hi"},
         "memory": {"used_bytes": 4 * 1024**3, "limit_bytes": 8 * 1024**3, "load_level": "mid"},
         "git": {

@@ -103,6 +103,25 @@ def test_one_session_seen_twice_in_one_container_is_not_ambiguous():
     assert [s.identity for s in card(view).sessions] == ["unique", "unique"]
 
 
+def test_unreadable_agents_are_told_from_none():
+    alpha = repo_group(
+        "alpha",
+        container("alpha-one"),
+        container("alpha-two", agent_status=claude(SessionMark("busy", session_id="s"))),
+        container("alpha-off", state="Stopped"),
+    )
+    beta = repo_group("beta", container("beta-one", "beta"))
+    alpha.agent_state_complete = False
+    view = page(alpha, beta)
+    assert card(view).sessions == []
+    assert {name: row.card.sessions_known for name, row in rows(view).items()} == {
+        "alpha-one": False,
+        "alpha-two": False,  # one was read, another may have been missed
+        "alpha-off": True,
+        "beta-one": True,
+    }
+
+
 def test_sessions_carry_their_profile_and_say_where_the_title_came_from():
     marks = claude(
         SessionMark("busy", session_id="a", profile="codex", title="Fix the login bug"),
@@ -278,6 +297,21 @@ def test_open_conflicts_and_a_predicted_one_are_separate_facts_and_warnings():
     assert warnings(unmerged=1) == [("unresolved", "Unresolved conflicts in 1 file")]
 
 
+def test_unread_conflicts_are_told_from_none():
+    def known(**fields: Any) -> bool:
+        return card(page(repo_group("alpha", container("alpha-one", **fields)))).conflicts_known
+
+    assert known(git_status=status(conflict="ok", unmerged=0)) is True
+    assert known(git_status=status(conflict="conflict", unmerged=2)) is True
+    assert known(git_status=status(conflict="ok")) is False, "open conflicts not listed"
+    assert known(git_status=status(unmerged=0)) is False, "no prediction"
+    assert known(git_status=status(conflict="—", unmerged=0)) is False
+    assert known(git_status=None) is False
+    # A mount-mode container has no Git state of its own: nothing is left unread.
+    assert known(mode="mount", git_status=None) is True
+    assert known(mode="mount", git_status=status()) is True
+
+
 # ---- context, inbox, outbox, job ----
 
 
@@ -431,7 +465,6 @@ def test_children_needing_help_count_once_each_whatever_their_sessions():
         child_of("alpha-orch", "alpha-d", state="Stopped"),
         child_of("alpha-other", "alpha-e", agent_status=claude(SessionMark("waiting"))),
     )
-    group.agent_state_complete = True
     assert needs(page(group)) == (4, 2, 1, 0)
 
 
@@ -442,6 +475,7 @@ def test_children_that_could_not_be_read_are_unknown_not_quiet():
         child_of("alpha-orch", "alpha-a"),
         child_of("alpha-orch", "alpha-b", state="Stopped"),
     )
+    group.agent_state_complete = False
     assert needs(page(group)) == (2, 0, 0, 1)
 
 
@@ -451,5 +485,6 @@ def test_a_hidden_child_is_not_counted():
         repo_group("alpha", container("alpha-orch")),
         repo_group("secret", child_of("alpha-orch", "secret-a", "secret", agent_status=waiting)),
     )
+    groups[1].agent_state_complete = False
     assert needs(page(*groups)) == (1, 1, 0, 1)
     assert needs(page(*groups, excluded=("secret",))) == (0, 0, 0, 0)
