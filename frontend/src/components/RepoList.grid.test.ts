@@ -113,6 +113,48 @@ describe("card grid focus", () => {
         expect(card("alpha-2")).not.toBe(before)
         expect(focused()).toBe(card("alpha-2"))
     })
+
+    it("goes to the card when a control with focus makes way for another, as the phase does for work", async () => {
+        const {card, dashboard, handlers, user} = await setup(alpha(...boxes("alpha-1", "alpha-2")))
+        dashboard.state.connected = true
+        handlers.onMessage(actionMenus({"alpha-2": [{label: "Lifecycle", items: [menuItem("restart", "Restart", {target: "alpha-2"})]} as never]}))
+        await flushPromises()
+        const phase = () => card("alpha-2").querySelector<HTMLElement>("[data-phase-target]")!
+        const trigger = phase()
+        trigger.focus()
+        await user.keyboard("{Enter}")
+        await user.keyboard("{Enter}")
+        await vi.waitFor(() => expect(phase().hasAttribute("data-operation")).toBe(true))
+        expect(trigger.isConnected).toBe(false)
+        expect(focused()).toBe(card("alpha-2"))
+        // And back, when the work is done while its place has focus.
+        phase().focus()
+        dashboard.state.pendingActions = []
+        await flushPromises()
+        expect(phase().hasAttribute("data-operation")).toBe(false)
+        expect(focused()).toBe(card("alpha-2"))
+    })
+
+    it("leaves focus alone that had moved on before the control left", async () => {
+        const {card, dashboard, handlers} = await setup(alpha(...boxes("alpha-1", "alpha-2")))
+        handlers.onMessage(actionMenus({"alpha-2": [{label: "Lifecycle", items: [menuItem("restart", "Restart")]} as never]}))
+        await flushPromises()
+        const phase = () => card("alpha-2").querySelector<HTMLElement>("[data-phase-target]")!
+        const outside = document.createElement("button")
+        document.body.append(outside)
+        for (const leave of [() => outside.focus(), () => phase().blur()]) {
+            phase().focus()
+            leave()
+            const left = focused()
+            await flushPromises()
+            dashboard.state.pendingActions = [{requestId: "r", entryId: null, label: "Restart", target: "alpha-2"} as never]
+            await flushPromises()
+            expect(phase().hasAttribute("data-operation")).toBe(true)
+            expect(focused()).toBe(left)
+            dashboard.state.pendingActions = []
+            await flushPromises()
+        }
+    })
 })
 
 describe("card grid shortcuts", () => {

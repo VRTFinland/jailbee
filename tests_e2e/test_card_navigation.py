@@ -252,6 +252,24 @@ def test_a_mouse_leaves_no_hold_behind(
     assert order(page) == held
 
 
+def test_focus_stays_on_the_card_when_work_takes_the_phase_place(
+    page: Page, make_server: Callable[..., E2EServer]
+) -> None:
+    open_cards(page, make_server, repo_group("alpha", *alpha("a", "b", "c")))
+    card(page, "alpha-b").focus()
+    page.keyboard.press("Tab")
+    phase = card(page, "alpha-b").locator("[data-phase-target]")
+    expect(phase).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("menuitem", name="Restart", exact=True)).to_be_visible()
+    page.keyboard.press("ArrowDown")
+    page.get_by_role("menuitem", name="Restart", exact=True).press("Enter")
+    expect(phase.locator(".spinner")).to_be_visible()
+    expect(card(page, "alpha-b")).to_be_focused()
+    page.wait_for_timeout(200)  # timing-policy: The closed menu may still move focus.
+    press_each(page, [("ArrowRight", "alpha-c")])
+
+
 def test_a_press_on_a_removed_card_acts_on_no_other(
     page: Page, make_server: Callable[..., E2EServer]
 ) -> None:

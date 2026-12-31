@@ -349,25 +349,42 @@ function gridFocus(kind: CursorRow['kind'], id: string): 'none' | 'card' | 'cont
     return !sameRow(tabStop.value, {kind, id}) ? 'none' : gridActive.value ? 'controls' : 'card'
 }
 const stopAt = (target: EventTarget | null) => target instanceof Element && grid.value?.contains(target) ? target.closest<HTMLElement>(GRID_STOP) : null
+/** The element that holds focus in the grid, or gave it to the menu it still has open. */
+let focusAt: {element: HTMLElement; row: CursorRow; away: boolean} | undefined
 function gridFocusIn(event: FocusEvent) {
     const row = rowOf(stopAt(event.target))
     gridActive.value = !!row
     if (row) gridStop.value = row
+    focusAt = row ? {element: event.target as HTMLElement, row, away: false} : undefined
 }
-function gridFocusOut(event: FocusEvent) { if (!stopAt(event.relatedTarget)) gridActive.value = false }
+function gridFocusOut(event: FocusEvent) {
+    if (!stopAt(event.relatedTarget)) gridActive.value = false
+    if (focusAt) focusAt.away = true
+}
 function focusStop(stop: HTMLElement) {
     stop.focus({preventScroll: true})
     stop.scrollIntoView?.({block: 'nearest'})
 }
-// A card can be drawn anew, as when it joins its orchestrator's family. Focus follows
-// the same container; that of a removed one goes nowhere.
-let redrawn: CursorRow | null = null
-watch(repos, () => { redrawn = rowOf(stopAt(document.activeElement)) }, {flush: 'pre'})
-watch(repos, () => {
-    if (redrawn && document.activeElement === document.body) cursorElement(redrawn)?.focus({preventScroll: true})
-    // Removing the focused element fires no event.
-    if (!stopAt(document.activeElement)) gridActive.value = false
-}, {flush: 'post'})
+// A control can make way for another, as the phase does for work in progress, and a card
+// can be drawn anew, as when it joins its orchestrator's family. Focus then falls to the
+// page without an event and goes to the same container's card; that of a removed one goes
+// nowhere, and focus that had moved on before stays where it is.
+function refocus() {
+    if (!focusAt || document.activeElement !== document.body) return
+    const {element, row, away} = focusAt
+    // A control may leave in the very step that closes its menu, which then has nothing to return to.
+    if (away && (element.isConnected || element.getAttribute('aria-expanded') !== 'true')) return
+    focusAt = undefined
+    const next = element.isConnected ? element : cursorElement(row)
+    if (next) next.focus({preventScroll: true})
+    else gridActive.value = false
+}
+watch(grid, (element, _previous, onCleanup) => {
+    if (!element) return
+    const observer = new MutationObserver(refocus)
+    observer.observe(element, {subtree: true, childList: true})
+    onCleanup(() => observer.disconnect())
+}, {flush: 'post', immediate: true})
 
 const nextStop = createGridMover()
 /** Every key of the card grid; Tab is the browser's, over the stops above. */
