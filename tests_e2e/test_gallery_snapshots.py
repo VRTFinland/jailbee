@@ -311,12 +311,16 @@ def capture_group(
             }""",
             clip,
         )
-        # Desktop needs a composited panel for stable text antialiasing. On a
-        # phone, promoting the very tall e-ink panel shifts raster edges by a
-        # fractional pixel despite integer capture geometry.
+        # Text is antialiased per compositor layer. A 2D transform only allows a
+        # layer, so Chromium could merge the panel into the page and switch its
+        # text to greyscale depending on the group's position; a 3D one forces it.
+        # Phone panels lie too deep in the page: Chromium resamples such a layer a
+        # fraction of a pixel off at some positions, so they stay in the page.
         panel_transform = element.evaluate("el => el.closest('.panel').style.transform")
-        if not (touch and element.evaluate("el => el.closest('.panel').dataset.theme === 'eink'")):
-            element.evaluate("el => el.closest('.panel').style.transform += ' translate(0px, 0px)'")
+        if not touch:
+            element.evaluate(
+                "el => el.closest('.panel').style.transform += ' translate3d(0px, 0px, 0px)'"
+            )
         root.evaluate("(el, value) => el.style.setProperty('--md-target-row', value)", row_height)
         try:
             if verify:
