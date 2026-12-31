@@ -44,9 +44,10 @@ export async function mountCard(row: ContainerRow, {quick = [], props = {}}: {qu
     const card = mount(ContainerCard, {props: {row, prefix: "alpha", ...props}, attachTo: document.body,
         global: {plugins: [router], provide: {[DASHBOARD as symbol]: server.dashboard, "open-mounts": openMounts}}})
     await flushPromises()
-    /** The next gather, in the card and in the shared state. */
-    async function gather(next: ContainerRow) {
-        server.dashboard.state.view = snapshotOf([repoGroup("alpha", next)]).view
+    /** The next gather, in the card and in the shared state; `at` is when the host read it. */
+    async function gather(next: ContainerRow, at?: string) {
+        const {view} = snapshotOf([repoGroup("alpha", next)])
+        server.dashboard.state.view = at ? {...view, gathered_at: at} : view
         await card.setProps({row: next})
         await flushPromises()
     }

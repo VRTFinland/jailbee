@@ -149,6 +149,23 @@ describe("Mount shortcuts", () => {
         await gather(row({mounts: [on("docs", 3600, "hours"), mount("aws")]}))
         expect(queryByRole(popover(), "img", {name: "Updating docs"})).toBeNull()
     })
+    it("takes an extension to about the old time limit for confirmed by a reading taken after the command", async () => {
+        const value = row({mounts: [on("docs", 3600, "hours"), mount("aws")]})
+        const {sent, receive, gather, dashboard} = await opened(value)
+        getByRole(popover(), "button", {name: "Extend docs"}).click()
+        await flushPromises()
+        const request = sent.find(message => message.type === "run_menu_item") as {request_id: string}
+        receive({type: "action_started", v: PROTOCOL_VERSION, request_id: request.request_id, entry_id: 4})
+        const pending = () => queryByRole(popover(), "img", {name: "Updating docs"}) !== null
+        await gather(value, "2026-12-31T10:00:02Z")
+        expect(pending()).toBe(true)
+        dashboard.state.actionEntries = [{...done(4), timestamp: "2026-12-31T10:00:03Z"}]
+        await flushPromises()
+        expect(pending()).toBe(true)
+        await gather(value, "2026-12-31T10:00:05Z")
+        expect(pending()).toBe(false)
+        expect(queryByRole(popover(), "alert")).toBeNull()
+    })
     it("says why a mount cannot be attached and offers no switch that would try", async () => {
         const {requests} = await opened(undefined, [mountRow("docs", {mount: null, mount_reason: "Mounting this kind is disabled by remote policy"}), mountRow("aws")])
         expect(popover().textContent).toContain("Mounting this kind is disabled by remote policy")
@@ -276,6 +293,66 @@ describe("Network mode", () => {
         await gather(row({loose: true, loose_seconds_left: 3600}, "loose"))
         expect(card.get("[data-network]").text()).toBe("1h")
         expect(card.get("[data-network]").attributes("aria-description")).toBe("1h left\nOpen network choices")
+    })
+    describe("renewed while already loose", () => {
+        const loose = (seconds: number) => row({loose: true, loose_seconds_left: seconds}, "loose")
+        const BEFORE = "2026-12-31T09:59:59Z", FINISHED = "2026-12-31T10:00:00Z", AFTER = "2026-12-31T10:00:02Z"
+        const FAILED = "Last change failed", RUNNING = "Changing to"
+        const mounted: {unmount(): void}[] = []
+        afterEach(() => { mounted.splice(0).forEach(card => card.unmount()) })
+        async function renew(name: string, left = 3600) {
+            vi.useFakeTimers()
+            const kit = await mountCard(loose(left), {quick: choices})
+            mounted.push(kit.card)
+            await kit.card.get("[data-network]").trigger("click")
+            await flushPromises()
+            getByRole(document.body, "menuitem", {name}).click()
+            await flushPromises()
+            const request = kit.sent.filter(message => message.type === "run_menu_item").at(-1) as {request_id: string}
+            kit.receive({type: "action_started", v: PROTOCOL_VERSION, request_id: request.request_id, entry_id: 1})
+            const finish = async (entry: object = done(1)) => { kit.dashboard.state.actionEntries = [{...entry, timestamp: FINISHED} as never]; await flushPromises() }
+            return {...kit, finish, hint: () => kit.card.get("[data-network]").attributes("aria-description")}
+        }
+        it("waits for a deadline that has moved, not for the loose mode it already had", async () => {
+            const {finish, gather, hint} = await renew("Loose for 15 min", 120)
+            await finish()
+            await gather(loose(118), AFTER)
+            expect(hint()).toContain(RUNNING)
+            await gather(loose(900), AFTER)
+            expect(hint()).toBe("15 min left\nOpen network choices")
+            await vi.advanceTimersByTimeAsync(15_000)
+            expect(hint()).not.toContain(FAILED)
+        })
+        it("counts a deadline that is about the old one as renewed once a reading taken after the command shows it", async () => {
+            const {finish, gather, hint} = await renew("Loose for 1 h")
+            await vi.advanceTimersByTimeAsync(4000)
+            await finish()
+            await gather(loose(3597), BEFORE)
+            expect(hint()).toContain(RUNNING)
+            await gather(loose(3597), AFTER)
+            expect(hint()).toBe("59 min left\nOpen network choices")
+            await vi.advanceTimersByTimeAsync(15_000)
+            expect(hint()).not.toContain(FAILED)
+        })
+        it("does not take a deadline for renewed that is not the one asked for", async () => {
+            const {finish, gather, hint} = await renew("Loose for 1 h", 1800)
+            await finish()
+            await gather(loose(1798), AFTER)
+            expect(hint()).toContain(RUNNING)
+            await vi.advanceTimersByTimeAsync(15_000)
+            expect(hint()).toContain(`${FAILED}: The change was not confirmed`)
+        })
+        it("does not take an old reading or a failed command for a renewal", async () => {
+            const old = await renew("Loose for 1 h")
+            await old.finish()
+            await old.gather(loose(3600), BEFORE)
+            await vi.advanceTimersByTimeAsync(15_000)
+            expect(old.hint()).toContain(FAILED)
+            const refused = await renew("Loose for 1 h")
+            await refused.finish(failed(1, "The grant has expired"))
+            await refused.gather(loose(3600), AFTER)
+            expect(refused.hint()).toContain(`${FAILED}: The grant has expired`)
+        })
     })
     it("leaves an egress choice to the egress settings", async () => {
         const {card, requests} = await mountCard(row(), {quick: choices})

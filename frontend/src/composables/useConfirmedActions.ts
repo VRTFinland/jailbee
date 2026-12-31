@@ -10,10 +10,16 @@ export interface Expected<T> {
     value: T
     /** Whether the live readings show the change. Read reactively. */
     confirmed: () => boolean
+    /**
+     * A renewal can lead to about the state that was there before. Asked once the
+     * command has succeeded, and only of a reading taken after that: whether it is
+     * what was asked for. `finishedAt` is when this browser learned of the success.
+     */
+    renewed?: (finishedAt: number) => boolean
     /** Said when the command succeeded but no reading followed. */
     unconfirmed: string
 }
-interface Pending<T> extends Expected<T> {entryId: number | null; timer?: ReturnType<typeof setTimeout>}
+interface Pending<T> extends Expected<T> {entryId: number | null; timer?: ReturnType<typeof setTimeout>; finishedAt?: number}
 
 /**
  * Server actions, by key, whose result only a later live reading proves: a
@@ -30,6 +36,9 @@ export function useConfirmedActions<T>(target: () => string, fallback: string) {
     const failure = (entry: ActionEntry | undefined) => entry?.finished && (entry.error || entry.refused || entry.state !== "done" || entry.status)
         ? entry.error || entry.refused || entry.output?.trim() || fallback : null
     const find = (id: number) => dashboard?.state.actionEntries.find(entry => entry.entry_id === id)
+
+    /** Both times are the host's own. */
+    const readAfter = (entry: ActionEntry) => Date.parse(dashboard?.state.view?.gathered_at ?? "") > Date.parse(entry.timestamp ?? "")
 
     function settle(key: string, reason?: string) {
         clearTimeout(pending.value.get(key)?.timer)
@@ -51,8 +60,9 @@ export function useConfirmedActions<T>(target: () => string, fallback: string) {
         for (const [key, request] of [...pending.value]) {
             if (request.entryId === null) continue
             const entry = find(request.entryId), reason = failure(entry)
+            if (entry?.finished) request.finishedAt ??= Date.now()
             if (reason) settle(key, reason)
-            else if (request.confirmed()) {
+            else if (request.confirmed() || entry?.finished && readAfter(entry) && request.renewed?.(request.finishedAt!)) {
                 if (!entry?.finished) confirmed.set(key, request.entryId)
                 settle(key)
             } else if (entry?.finished && request.timer === undefined) {
@@ -91,6 +101,14 @@ export function useDeadline(): (seconds: number | null | undefined) => number | 
 
 /** Two deadlines read from different messages differ a little without having changed. */
 const DEADLINE_SLACK_MS = 30_000
+
+/** How far a renewed deadline may be from the end of the command plus the time asked for: the command's own run and the way of its result here. */
+const RENEWAL_SLACK_MS = 60_000
+
+/** Whether `deadline` is what a command that finished at `finishedAt` set when asked for `duration`. */
+export function deadlineRenewed(deadline: number | null, finishedAt: number, duration: number): boolean {
+    return deadline !== null && Math.abs(deadline - finishedAt - duration) <= RENEWAL_SLACK_MS
+}
 
 /** Whether a time limit is another one than before; null is "none". */
 export function deadlineMoved(before: number | null, now: number | null): boolean {

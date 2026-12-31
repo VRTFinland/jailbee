@@ -87,6 +87,8 @@ export function useMountActions(name: () => string, open: Ref<boolean>) {
                 const now = live.value.get(mount.kind)
                 return !!now?.attached && (!before?.attached || deadlineMoved(was, deadline(now.seconds_left)))
             },
+            // The command asked for the duration itself, so only the time of the reading vouches for it.
+            renewed: () => !!live.value.get(mount.kind)?.attached && known.value,
             unconfirmed: before?.attached ? "A new time limit was not confirmed. Showing current state." : "Mount change was not confirmed. Showing current state.",
         })
     }

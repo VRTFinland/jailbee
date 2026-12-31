@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed} from "vue"
-import {deadlineMoved, useConfirmedActions, useDeadline} from "../../../composables/useConfirmedActions"
+import {deadlineMoved, deadlineRenewed, useConfirmedActions, useDeadline} from "../../../composables/useConfirmedActions"
 import type {QuickKey} from "../../../protocol"
 import CardTarget from "../CardTarget.vue"
 import Icon from "../Icon.vue"
@@ -24,6 +24,7 @@ const reading = computed(() => {
 })
 
 const MODES: QuickKey[] = ["net-strict", "net-loose-15m", "net-loose-1h", "net-loose-never"]
+const LOOSE_FOR: Partial<Record<QuickKey, number>> = {"net-loose-15m": 15 * 60_000, "net-loose-1h": 60 * 60_000}
 const choices = computed(() => MODES.flatMap(key => quick(key) ?? []))
 const entries = computed<MenuEntry[]>(() => {
     const entry = (key: QuickKey) => {
@@ -48,6 +49,7 @@ function choose(value: string) {
     void run(KEY, item, {value: item.label,
         confirmed: () => key === "net-strict" ? mode.value === "strict"
             : mode.value === "loose" && (!wasLoose || (key === "net-loose-never" ? deadline() === null : deadlineMoved(was, deadline()))),
+        renewed: finishedAt => mode.value === "loose" && !!LOOSE_FOR[key] && deadlineRenewed(deadline(), finishedAt, LOOSE_FOR[key]),
         unconfirmed: "The change was not confirmed. Showing the current mode."})
 }
 
