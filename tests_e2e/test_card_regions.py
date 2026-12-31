@@ -428,7 +428,9 @@ def test_footer_places_hold_through_refreshes_and_children_lead_to_their_section
     children = card.locator("[data-children]")
     expect(children).to_contain_text("3/3")
     before = children.bounding_box()
-    quiet = _base(grant=GrantView(4, (), (), False, ()))
+    quiet = _base(
+        grant=GrantView(4, (), (), False, ()), git_status=_sync(unmerged=0), inbox_unread=0
+    )
     _push(server, quiet, *rows[1:3])
     expect(children).to_contain_text("2/2")
     expect(card.locator("[data-inbox], [data-outbox], [data-conflict]")).to_have_count(0)
@@ -439,6 +441,25 @@ def test_footer_places_hold_through_refreshes_and_children_lead_to_their_section
         page.locator('section[aria-label="Children"]')
     )
     expect(section.first.get_by_role("link", name="child-0", exact=True)).to_be_visible()
+
+
+def test_what_could_not_be_read_is_unknown_not_absent(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server(front_page_refresh_seconds=None, action_policy=_policy())
+    card = _open(server, page, _base(git_status=_sync(unmerged=0)))
+    expect(card.locator("[data-agent-pill]")).to_have_text("—")
+    expect(card.locator("[data-conflict]")).to_have_count(0)
+    group = repo_group("work", _base())
+    group.agent_state_complete = False
+    server.push(snapshot_of(group))
+    mark = card.locator("[data-conflict]")
+    expect(mark).to_have_attribute("data-conflict", "unknown")
+    expect(mark).to_have_accessible_name("Merge conflicts unknown")
+    expect(card.locator("[data-agent-pill]")).to_have_text("?")
+    expect(card.locator("[data-agent-pill]")).to_have_accessible_name(
+        re.compile("Sessions unknown")
+    )
 
 
 def test_an_operation_takes_the_phase_place_and_opens_its_live_log(

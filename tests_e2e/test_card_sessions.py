@@ -618,7 +618,10 @@ def test_the_title_yields_its_span_and_never_redirects_a_press(
     card = _card(page)
     title, url, size = card.locator("[data-latest-session]"), page.url, card.bounding_box()
 
+    read = GitStatus("clean", "clean", "0", "ok", unmerged=0)
+
     def push(live: str | None = None, **fields: Any) -> None:
+        fields = {"git_status": read, **fields}
         titled.push(
             snapshot_of(_readable("work", _titled("work-main", "work", titled, live, **fields)))
         )
