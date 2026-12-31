@@ -16,7 +16,7 @@
 // and mounts_access; MountRow.category, attached and mode;
 // CardExceptions.egress_known and loose_expiry_known; ActionMenus.card; CardGit.applicable, wt and
 // target_missing; the warning kind "unresolved";
-// ContainerCardData.context_session and outbox_pending; ContainerJob.kind, phase and
+// ContainerCardData.sessions_known, conflicts_known, context_session and outbox_pending; ContainerJob.kind, phase and
 // error; ContainerRow.waiting_child_count, error_child_count, unknown_child_count;
 // FrontPageView.stale and stale_reason.
 export const PROTOCOL_VERSION = 84
@@ -375,6 +375,8 @@ export interface CardLatestSession {
 export interface ContainerCardData {
     history?: HistorySample[]
     sessions: CardSession[]
+    /** False: the live agents could not all be read, so `sessions` may lack some and an empty one is unknown, not none. */
+    sessions_known?: boolean
     /** Null without trustworthy data, also while the newest session cannot be opened. */
     latest_session?: CardLatestSession | null
     context?: CardContext | null
@@ -392,6 +394,8 @@ export interface ContainerCardData {
     outbox_pending?: number | null
     /** `conflict` is predicted, `unresolved` open now. Each kind at most once, the more pressing first. */
     warnings?: {kind: "unresolved" | "conflict" | "failed_job"; label: string}[]
+    /** False: open or predicted conflicts could not be read, so their absence from `warnings` says nothing. */
+    conflicts_known?: boolean
     network?: "strict" | "loose" | null
     exceptions?: CardExceptions
 }
