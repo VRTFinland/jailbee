@@ -369,10 +369,13 @@ def test_a_lock_and_unlock_between_two_looks_still_sends_unlocked_and_all_data(
             reader.assert_quiet()
 
 
-def test_an_unlock_during_the_first_look_of_a_new_socket_is_not_missed(
-    unpolled: Rig, monkeypatch
+@pytest.mark.parametrize("at", ["hello", "first look"])
+def test_an_unlock_while_a_socket_connects_is_not_missed(
+    unpolled: Rig, monkeypatch, at: str
 ) -> None:
     """#289: the socket connected while locked and was told nothing of it."""
+    from jailbee.web.routes import ws_routes
+
     rig = unpolled
     web = rig.client.app.state.web  # type: ignore[attr-defined]  # test controls the lookup boundary
     looked_up = web.sessions.is_active
@@ -384,9 +387,17 @@ def test_an_unlock_during_the_first_look_of_a_new_socket_is_not_missed(
             assert web.session_lock.unlock(token, LOCK_PIN).ok
         return bool(looked_up(token))
 
-    monkeypatch.setattr(web.sessions, "is_active", check)
+    def encode_after_unlock(message: Any) -> str:
+        assert web.session_lock.unlock(rig.token, LOCK_PIN).ok
+        return encode(message)
+
+    encode = ws_routes.encode
     rig.lock()
-    unlock_on_next_look.set()
+    if at == "hello":
+        monkeypatch.setattr(ws_routes, "encode", encode_after_unlock)
+    else:
+        monkeypatch.setattr(web.sessions, "is_active", check)
+        unlock_on_next_look.set()
     with rig.connect() as ws:
         reader = open_socket(rig, ws)
         assert reader.next_type() == "hello"

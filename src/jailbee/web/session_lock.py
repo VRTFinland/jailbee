@@ -115,9 +115,10 @@ class LockStatus:
     forced: bool
     """Locked by Lock now rather than by idle time."""
     unlocks: int = 0
-    """How often this server process has seen the session's lock end, read
-    together with ``state``. A reader that finds it changed has missed a lock,
-    even if it only ever saw the session unlocked (#289)."""
+    """How often the session has been unlocked in this server process, read
+    together with ``state``. A reader that finds it changed may have missed a
+    lock, even if it only ever saw the session unlocked (#289). An unlock of an
+    unlocked session counts too: whoever gave the PIN was at a lock screen."""
 
 
 @dataclass(frozen=True)
