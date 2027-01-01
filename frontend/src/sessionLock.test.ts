@@ -320,6 +320,136 @@ describe("sessionLock store", () => {
         expect(store.state.status?.state).toBe("locked")
     })
 
+    describe("recheck at the lock screen (#289)", () => {
+        let asked: number
+        /** What the next status requests get; the last one repeats. */
+        let answers: (() => Response | Promise<Response>)[]
+        const down = () => Promise.reject(new TypeError("offline"))
+        beforeEach(() => {
+            vi.useFakeTimers()
+            asked = 0
+            vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+                if (url !== "/api/session/lock") throw new Error(`unexpected fetch ${url}`)
+                asked++
+                return (answers.length > 1 ? answers.shift()! : answers[0]!)()
+            }))
+            store.state.status = LOCKED as LockStatus
+        })
+        afterEach(() => { vi.useRealTimers() })
+
+        it("asks again after growing waits until the server answers", async () => {
+            answers = [down, () => json(500, {}), down, () => json(200, UNLOCKED)]
+            const unlocked = vi.fn()
+            store.onUnlocked(unlocked)
+
+            store.recheck(() => true)
+            await vi.advanceTimersByTimeAsync(999)
+            expect(asked).toBe(1)
+            await vi.advanceTimersByTimeAsync(1)
+            expect(asked).toBe(2)
+            await vi.advanceTimersByTimeAsync(1_999)
+            expect(asked).toBe(2)
+            await vi.advanceTimersByTimeAsync(1)
+            expect(asked).toBe(3)
+            expect(unlocked).not.toHaveBeenCalled()
+            await vi.advanceTimersByTimeAsync(5_000)
+
+            expect(unlocked).toHaveBeenCalledOnce()
+            await vi.advanceTimersByTimeAsync(3_600_000)
+            expect(asked).toBe(4)
+        })
+
+        it("is over once the server says locked", async () => {
+            answers = [() => json(200, LOCKED)]
+
+            store.recheck(() => true)
+            await vi.advanceTimersByTimeAsync(3_600_000)
+
+            expect(asked).toBe(1)
+            expect(store.state.status?.state).toBe("locked")
+        })
+
+        it("gives up in the end", async () => {
+            answers = [down]
+
+            store.recheck(() => true)
+            await vi.advanceTimersByTimeAsync(3_600_000)
+
+            expect(asked).toBe(7)
+        })
+
+        it("is over when the session is gone", async () => {
+            answers = [() => json(401, {})]
+
+            store.recheck(() => true)
+            await vi.advanceTimersByTimeAsync(3_600_000)
+
+            expect(asked).toBe(1)
+        })
+
+        it("leaves the lock screen although no answer ever said locked", async () => {
+            store.state.status = null
+            answers = [down, () => json(200, UNLOCKED)]
+            const unlocked = vi.fn()
+            store.onUnlocked(unlocked)
+
+            store.recheck(() => true)
+            await vi.advanceTimersByTimeAsync(1_000)
+
+            expect(unlocked).toHaveBeenCalledOnce()
+        })
+
+        it("runs once, however often the socket reconnects", async () => {
+            answers = [down]
+
+            store.recheck(() => true)
+            store.recheck(() => true)
+            await vi.advanceTimersByTimeAsync(0)
+            expect(asked).toBe(2)
+            await vi.advanceTimersByTimeAsync(1_000)
+
+            expect(asked).toBe(3)
+        })
+
+        const stops: Record<string, () => void> = {
+            "stopRecheck": () => store.stopRecheck(),
+            "reset": () => store.reset(),
+            // Its own request fails too; the server's word alone ends the lock.
+            "an unlock": () => { void store.heardUnlock() },
+        }
+        for (const [name, stop] of Object.entries(stops)) {
+            for (const when of ["between two requests", "during a request"] as const) {
+                it(`stops on ${name} ${when}`, async () => {
+                    let fail!: () => void
+                    answers = [when === "during a request" ? () => new Promise((_, reject) => { fail = () => reject(new TypeError("offline")) }) : down, down]
+                    store.recheck(() => true)
+                    await vi.advanceTimersByTimeAsync(0)
+
+                    stop()
+                    await vi.advanceTimersByTimeAsync(0)
+                    const before = asked
+                    if (when === "during a request") fail()
+                    await vi.advanceTimersByTimeAsync(3_600_000)
+
+                    expect(asked).toBe(before)
+                })
+            }
+        }
+
+        it("stops when it is no longer due", async () => {
+            answers = [down]
+            let due = true
+            store.recheck(() => due)
+            await vi.advanceTimersByTimeAsync(1_000)
+            expect(asked).toBe(2)
+
+            due = false
+            await vi.advanceTimersByTimeAsync(3_600_000)
+
+            expect(asked).toBe(2)
+        })
+    })
+
     it("sends the PIN only in the request body and keeps it out of storage", async () => {
         const mock = serve({
             "/api/session/lock": () => json(200, UNLOCKED),

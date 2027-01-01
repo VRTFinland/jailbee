@@ -309,6 +309,61 @@ describe("App", () => {
             expect(router.currentRoute.value.fullPath).toBe('/repos/alpha')
             expect(sockets[0].sent.map(m => m.type)).toContain('get_card_settings')
         })
+
+        describe('with the status request failing on the new connection', () => {
+            afterEach(() => { vi.useRealTimers() })
+            /** At the lock screen, reconnected after the unlock, its first status request failed. */
+            async function missedUnlock() {
+                let state = 'locked', up = true, asked = 0
+                const app = await mountWithLock('/repos/alpha', () => {
+                    asked++
+                    if (!up) throw new TypeError('offline')
+                    return state
+                })
+                expect(app.router.currentRoute.value.name).toBe('locked')
+                vi.useFakeTimers()
+                const {handlers} = app.sockets[0]
+                handlers.onConnectionChange?.(false)
+                state = 'unlocked'
+                up = false
+                handlers.onConnectionChange?.(true)
+                asked = 0
+                handlers.onMessage({type: 'hello', v: PROTOCOL_VERSION, device_name: 'boox', build_id: null} as never)
+                await vi.advanceTimersByTimeAsync(0)
+                expect(asked).toBe(1)
+                up = true
+                return {...app, handlers, asked: () => asked}
+            }
+
+            it('asks again and leaves the lock screen', async () => {
+                const {router} = await missedUnlock()
+                expect(router.currentRoute.value.name).toBe('locked')
+
+                await vi.advanceTimersByTimeAsync(1_000)
+
+                expect(router.currentRoute.value.fullPath).toBe('/repos/alpha')
+            })
+
+            it('asks no more while disconnected', async () => {
+                const {handlers, asked} = await missedUnlock()
+
+                handlers.onConnectionChange?.(false)
+                await vi.advanceTimersByTimeAsync(3_600_000)
+
+                expect(asked()).toBe(1)
+            })
+
+            it('asks no more once the app is gone', async () => {
+                const {asked, wrapper, dashboard} = await missedUnlock()
+
+                wrapper.unmount()
+                mounted.splice(mounted.indexOf(wrapper), 1)
+                dashboard.state.connected = true // the stopped socket's close has not come in yet
+                await vi.advanceTimersByTimeAsync(3_600_000)
+
+                expect(asked()).toBe(1)
+            })
+        })
     })
 
     it('treats notices in the first replay after page load as seen and shows only later ones', async () => {

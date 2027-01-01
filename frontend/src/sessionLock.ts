@@ -21,6 +21,9 @@ export interface LockStatus {
 export const IDLE_CHOICES = [60, 300, 600, 1800, 3600] as const
 export const DEFAULT_IDLE_SECONDS = 600
 
+/** The waits before a tab at the lock screen asks for an unanswered status again. */
+export const RECHECK_DELAYS_MS = [1_000, 2_000, 5_000, 10_000, 30_000, 60_000] as const
+
 export const PIN_PATTERN = /^\d{4,12}$/
 
 /** The last allowed wrong PIN logged this device out (#206): the session is gone. */
@@ -95,6 +98,7 @@ export class SessionLockStore implements LockGate {
         const was = this.state.status?.state
         this.state.status = status
         const now = status?.state
+        if (now !== "locked") this.stopRecheck()
         if (now === "locked" && was !== "locked") for (const listener of [...this.lockedListeners]) listener()
         if (was === "locked" && now !== "locked") for (const listener of [...this.unlockedListeners]) listener()
     }
@@ -140,11 +144,16 @@ export class SessionLockStore implements LockGate {
 
     /** Ask the server for this session's lock. Throws `Unauthorized` when the session is gone. */
     async refresh(): Promise<void> {
+        await this.ask()
+    }
+
+    /** `refresh`, telling whether the server said anything about the lock. */
+    private async ask(): Promise<boolean> {
         if (getToken() === NO_LOGIN_TOKEN) {
             // Login is off: the server refuses every lock route, so ask nothing.
             this.state.available = false
             this.set(null)
-            return
+            return true
         }
         const asked = nextLockOrder()
         const res = await lockRequest("/api/session/lock")
@@ -152,18 +161,48 @@ export class SessionLockStore implements LockGate {
         if (res.status === 409) {
             this.state.available = false
             this.set(null)
-            return
+            return true
         }
-        if (!res.ok) return
+        if (!res.ok) return false
         const body = (await res.json()) as Partial<Omit<LockStatus, "state">> & {state?: string}
         // A stale (revoked or expired) token: the server answers 200 so a
         // reload does not log a console error, but it is a 401 all the same.
         if (body.state === "signed_out") throw new Unauthorized()
-        if (body.state !== "none" && body.state !== "unlocked" && body.state !== "locked") return
-        if (asked < this.heard) return
+        if (body.state !== "none" && body.state !== "unlocked" && body.state !== "locked") return false
+        if (asked < this.heard) return true
         this.heard = asked
         this.state.available = true
         this.set(body as LockStatus)
+        return true
+    }
+
+    private recheckTimer: ReturnType<typeof setTimeout> | undefined
+    /** Changes whenever a recheck starts or stops, so an older one gives up. */
+    private recheckRun = 0
+
+    /**
+     * Ask whether the session of this tab, at the lock screen, was unlocked
+     * while nothing could tell it. The network has often just failed, so an
+     * unanswered request is repeated after each of `RECHECK_DELAYS_MS`, while
+     * `due()`. Anything but locked, `reset` and `stopRecheck` end it (#289).
+     */
+    recheck(due: () => boolean): void {
+        this.stopRecheck()
+        // A tab that came here before any answer counts as locked, so that an
+        // unlocked one leads away like every other unlock.
+        if (this.state.available) this.state.status ??= this.as("locked")
+        const run = this.recheckRun
+        const attempt = async (n: number): Promise<void> => {
+            const settled = await this.ask().catch((e: unknown) => e instanceof Unauthorized)
+            if (settled || run !== this.recheckRun || n >= RECHECK_DELAYS_MS.length) return
+            this.recheckTimer = setTimeout(() => { if (due()) void attempt(n + 1) }, RECHECK_DELAYS_MS[n])
+        }
+        void attempt(0)
+    }
+
+    stopRecheck(): void {
+        this.recheckRun++
+        clearTimeout(this.recheckTimer)
     }
 
     /**
@@ -291,6 +330,7 @@ export class SessionLockStore implements LockGate {
 
     /** Forget the lock (log out, log in as someone new). */
     reset(): void {
+        this.stopRecheck()
         this.loaded = null
         this.returnTo = null
         this.state.available = true

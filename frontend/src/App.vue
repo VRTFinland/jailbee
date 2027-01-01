@@ -246,7 +246,8 @@ useActivityReporter(sessionLock)
 // reaches the same store.
 dashboard?.onLockChange((locked) => {
     if (locked) sessionLock.markLocked()
-    else void (locked === null ? sessionLock.refresh() : sessionLock.heardUnlock()).catch(() => undefined)
+    else if (locked === null) sessionLock.recheck(() => dashboard.waitingAtLock)
+    else void sessionLock.heardUnlock().catch(() => undefined)
 })
 dashboard?.onUnauthorized(() => {
     takeResumePath()
@@ -361,6 +362,7 @@ onBeforeUnmount(() => {
     document.removeEventListener("visibilitychange", checkMode)
     dashboard?.stop()
     unbindSessionLock()
+    sessionLock.stopRecheck()
     notificationBadge.dispose()
     browserNotifications.dispose()
     bannerObserver?.disconnect()

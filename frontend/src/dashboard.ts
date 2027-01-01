@@ -615,6 +615,11 @@ export class Dashboard {
         if (!on && this.requestsDue && this.state.connected) this.requestAll()
     }
 
+    /** Whether this tab is connected but held at the lock screen. */
+    get waitingAtLock(): boolean {
+        return this.held && this.state.connected
+    }
+
     /**
      * Called when the server says the session locked (true) or unlocked (false),
      * and with null for a connection made at the lock screen: the session may
