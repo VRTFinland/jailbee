@@ -271,10 +271,12 @@ describe("App", () => {
             await input.setValue('24')
             const navigated = vi.fn()
             router.afterEach(navigated)
+            sockets[0].sent.length = 0
 
             sockets[0].handlers.onMessage({type: 'unlocked', v: PROTOCOL_VERSION})
             await flushPromises()
 
+            expect(sockets[0].sent.map(m => m.type), 'the unlock was acted on').toContain('get_card_settings')
             expect(navigated).not.toHaveBeenCalled()
             expect(input.element.isConnected).toBe(true)
             expect(input.element.value).toBe('24')

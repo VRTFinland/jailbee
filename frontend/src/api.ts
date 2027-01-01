@@ -29,10 +29,16 @@ export class Locked extends Error {
     }
 }
 
-const lockedListeners = new Set<() => void>()
+let lockOrder = 0
+/** The next place in the order in which this tab asks the server things and hears of the lock. */
+export function nextLockOrder(): number {
+    return ++lockOrder
+}
 
-/** Hear every 423 `locked` answer; returns the unsubscribe. */
-export function onLockedResponse(listener: () => void): () => void {
+const lockedListeners = new Set<(asked: number) => void>()
+
+/** Hear every 423 `locked` answer, with its request's place in the lock order; returns the unsubscribe. */
+export function onLockedResponse(listener: (asked: number) => void): () => void {
     lockedListeners.add(listener)
     return () => lockedListeners.delete(listener)
 }
@@ -60,13 +66,14 @@ export class ApiError extends Error {
 }
 
 export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+    const asked = nextLockOrder()
     const res = await fetch(path, {...options, headers: apiHeaders(options)})
     if (res.status === 401) {
         clearToken()
         throw new Unauthorized()
     }
     if (res.status === 423) {
-        for (const listener of [...lockedListeners]) listener()
+        for (const listener of [...lockedListeners]) listener(asked)
         throw new Locked()
     }
     if (!res.ok) {

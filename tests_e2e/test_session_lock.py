@@ -275,12 +275,12 @@ def test_an_unlock_the_server_never_saw_the_lock_of_opens_the_tab(
     _turn_on_lock(page)
     token = page.evaluate("localStorage.getItem('jailbee.token')")
     lock_now = page.get_by_role("group", name="Screen lock").get_by_role("button", name="Lock now")
+    received.clear()
     with page.expect_response(
         lambda r: r.url.endswith("/api/session/lock") and r.json()["state"] == "locked"
     ):
         lock_now.click()
     _expect_lock_screen(page)
-    received.clear()
 
     unlocked = context.request.post(
         server.url + "/api/session/lock/unlock",

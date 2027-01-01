@@ -230,6 +230,96 @@ describe("sessionLock store", () => {
         })
     }
 
+    it("a late unlocked answer does not undo Lock now (#289)", async () => {
+        const {answer} = heldStatusRequests({"/api/session/lock/now": () => json(200, LOCKED)})
+        store.state.status = UNLOCKED as LockStatus
+        const asked = store.refresh()
+
+        expect(await store.lockNow()).toBeNull()
+        answer(0, UNLOCKED)
+        await asked
+
+        expect(store.state.status?.state).toBe("locked")
+    })
+
+    for (const how of ["request", "activity report"] as const) {
+        it(`a 423 overtaken by the unlock asks again and drops nothing: ${how} (#289)`, async () => {
+            let refuse!: (res: Response) => void
+            const late = () => new Promise<Response>(resolve => { refuse = resolve })
+            const {pending, answer} = heldStatusRequests({"/api/files/roots": late, "/api/session/lock/activity": late})
+            store.state.status = UNLOCKED as LockStatus
+            const locked = vi.fn()
+            store.onLocked(locked)
+            const sent = how === "request" ? apiFetch("/api/files/roots").catch(() => undefined) : store.reportActivity()
+
+            const heard = store.heardUnlock()
+            answer(0, UNLOCKED)
+            await heard
+            refuse(json(423, {detail: "locked"}))
+            await sent
+            // The app's own `sessionLock` hears an `apiFetch` refusal and asks too.
+            expect(pending.length).toBeGreaterThan(1)
+            for (let n = 1; n < pending.length; n++) answer(n, UNLOCKED)
+            await vi.waitFor(() => expect(store.state.status?.state).toBe("unlocked"))
+
+            expect(locked).not.toHaveBeenCalled()
+        })
+    }
+
+    it("an overtaken 423 still locks when the server cannot be asked again (#289)", async () => {
+        let refuse!: (res: Response) => void
+        let down = false
+        vi.stubGlobal("fetch", vi.fn((url: string) => {
+            if (url === "/api/files/roots") return new Promise<Response>(resolve => { refuse = resolve })
+            return down ? Promise.reject(new TypeError("offline")) : Promise.resolve(json(200, UNLOCKED))
+        }))
+        store.state.status = UNLOCKED as LockStatus
+        const sent = apiFetch("/api/files/roots").catch(() => undefined)
+        await store.heardUnlock()
+        down = true
+
+        refuse(json(423, {detail: "locked"}))
+        await sent
+
+        await vi.waitFor(() => expect(store.state.status?.state).toBe("locked"))
+    })
+
+    for (const [name, respond] of [
+        ["no answer", () => Promise.reject(new TypeError("offline"))],
+        ["a server error", () => json(500, {})],
+    ] as const) {
+        it(`takes the server's word for an unlock when its status request gets ${name} (#289)`, async () => {
+            vi.stubGlobal("fetch", vi.fn(async () => respond()))
+            store.state.status = LOCKED as LockStatus
+            const unlocked = vi.fn()
+            store.onUnlocked(unlocked)
+
+            await store.heardUnlock()
+
+            expect(store.state.status?.state).toBe("unlocked")
+            expect(unlocked).toHaveBeenCalledOnce()
+        })
+    }
+
+    it("its own late unlock answer does not undo a lock heard of meanwhile (#289)", async () => {
+        let answerUnlock!: (res: Response) => void
+        const {pending, answer} = heldStatusRequests({"/api/session/lock/unlock": () => new Promise(resolve => { answerUnlock = resolve })})
+        store.state.status = LOCKED as LockStatus
+        const unlocked = vi.fn()
+        store.onUnlocked(unlocked)
+        const unlocking = store.unlock("2468")
+
+        store.markLocked()
+        answer(0, LOCKED)
+        answerUnlock(json(200, UNLOCKED))
+        await vi.waitFor(() => expect(pending).toHaveLength(2))
+        answer(1, LOCKED)
+
+        expect(await unlocking).toEqual({ok: true})
+        expect(unlocked).not.toHaveBeenCalled()
+        expect(store.state.status?.state).toBe("locked")
+    })
+
     it("sends the PIN only in the request body and keeps it out of storage", async () => {
         const mock = serve({
             "/api/session/lock": () => json(200, UNLOCKED),

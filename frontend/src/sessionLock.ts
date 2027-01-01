@@ -4,7 +4,7 @@
 // dashboard. The PIN only ever travels in a request body; it is never kept.
 import {reactive} from "vue"
 import type {Router} from "vue-router"
-import {apiHeaders, getToken, NO_LOGIN_TOKEN, onLockedResponse, Unauthorized} from "./api"
+import {apiHeaders, getToken, nextLockOrder, NO_LOGIN_TOKEN, onLockedResponse, Unauthorized} from "./api"
 import type {Dashboard} from "./dashboard"
 
 export type LockState = "none" | "unlocked" | "locked"
@@ -68,9 +68,10 @@ export class SessionLockStore implements LockGate {
     /** Where the tab was when the lock came; unlocking returns there. */
     returnTo: string | null = null
     private loaded: Promise<void> | null = null
-    /** Numbers what is asked and heard of the lock, in order, so that an answer overtaken by newer word is known as old (#289). */
-    private order = 0
-    /** The place in `order` of the newest word the status rests on. */
+    /**
+     * The place in the lock order (`nextLockOrder`) of the newest word the
+     * status rests on. An answer to something asked before it is old (#289).
+     */
     private heard = 0
     private readonly lockedListeners = new Set<() => void>()
     private readonly unlockedListeners = new Set<() => void>()
@@ -87,7 +88,7 @@ export class SessionLockStore implements LockGate {
 
     /** Treat every 423 answer of `apiFetch` as the lock arriving. */
     watchResponses(): () => void {
-        return onLockedResponse(() => this.markLocked())
+        return onLockedResponse((asked) => this.refusedLocked(asked))
     }
 
     private set(status: LockStatus | null): void {
@@ -98,16 +99,41 @@ export class SessionLockStore implements LockGate {
         if (was === "locked" && now !== "locked") for (const listener of [...this.unlockedListeners]) listener()
     }
 
-    /** The server said 423: the session is locked, whatever was known before. */
-    markLocked(): void {
+    /**
+     * Take the status an answer to a request from `asked` carries. One
+     * overtaken by newer word is not applied: the server is asked again, and
+     * only if it does not say does an overtaken `locked` count after all.
+     */
+    private async take(asked: number, status: LockStatus): Promise<void> {
+        if (asked >= this.heard) {
+            this.heard = asked
+            this.set(status)
+            return
+        }
+        const {heard} = this
+        await this.refresh().catch(() => undefined)
+        if (this.heard === heard && status.state === "locked") this.set(status)
+    }
+
+    private as(state: LockState): LockStatus {
         const known = this.state.status
-        this.heard = ++this.order
-        this.set({
-            state: "locked",
+        return {
+            state,
             idle_seconds: known?.idle_seconds ?? null,
-            forced: known?.forced ?? false,
+            forced: state === "locked" && (known?.forced ?? false),
             device_name: known?.device_name ?? "",
-        })
+        }
+    }
+
+    /** A request from `asked` was answered 423. */
+    private refusedLocked(asked: number): void {
+        if (asked < this.heard) void this.take(asked, this.as("locked"))
+        else this.markLocked()
+    }
+
+    /** The server said the session is locked, whatever was known before. */
+    markLocked(): void {
+        void this.take(nextLockOrder(), this.as("locked"))
         // The device name and reason come with a fresh status.
         void this.refresh().catch(() => undefined)
     }
@@ -120,7 +146,7 @@ export class SessionLockStore implements LockGate {
             this.set(null)
             return
         }
-        const asked = ++this.order
+        const asked = nextLockOrder()
         const res = await lockRequest("/api/session/lock")
         if (res.status === 401) throw new Unauthorized()
         if (res.status === 409) {
@@ -142,11 +168,17 @@ export class SessionLockStore implements LockGate {
 
     /**
      * The server said the session was unlocked. It may have locked again since,
-     * so its status decides; answers to anything asked before this are old.
+     * so its status decides, if it can be had; answers to anything asked before
+     * this are old. Throws `Unauthorized` when the session is gone.
      */
-    heardUnlock(): Promise<void> {
-        this.heard = ++this.order
-        return this.refresh()
+    async heardUnlock(): Promise<void> {
+        const heard = this.heard = nextLockOrder()
+        try {
+            await this.refresh()
+        } catch (e) {
+            if (e instanceof Unauthorized) throw e
+        }
+        if (this.heard === heard && this.state.status?.state === "locked") this.set(this.as("unlocked"))
     }
 
     async isLocked(): Promise<boolean> {
@@ -178,14 +210,14 @@ export class SessionLockStore implements LockGate {
         // The press on Lock now reported activity; let that land first, or the
         // server, already locked, answers it 423.
         await this.activityInFlight
-        const asked = ++this.order
+        const asked = nextLockOrder()
         const res = await lockRequest("/api/session/lock/now", {method: "POST"}).catch(() => null)
         if (res === null) return "The server cannot be reached."
         if (res.ok || res.status === 423) {
-            if (!res.ok) this.markLocked()
-            // An unlock in another tab overtook this answer: only a new look tells.
-            else if (asked < this.heard) await this.refresh().catch(() => this.markLocked())
-            else this.set((await res.json()) as LockStatus)
+            if (res.ok) {
+                const status = (await res.json()) as LockStatus
+                await this.take(asked, status)
+            } else this.refusedLocked(asked)
             return null
         }
         return "The session could not be locked."
@@ -198,10 +230,11 @@ export class SessionLockStore implements LockGate {
      * report tries again.
      */
     async reportActivity(): Promise<void> {
+        const asked = nextLockOrder()
         const sent = lockRequest("/api/session/lock/activity", {method: "POST"}).catch(() => null)
         this.activityInFlight = sent.then(() => undefined)
         const res = await sent
-        if (res?.status === 423) this.markLocked()
+        if (res?.status === 423) this.refusedLocked(asked)
     }
 
     /** The activity report on its way, which Lock now lets land first. */
@@ -213,6 +246,7 @@ export class SessionLockStore implements LockGate {
      * a try during the server's wait. Any other refusal gets `fallback`.
      */
     private async pinCall(path: string, body: object, fallback: string): Promise<UnlockResult> {
+        const asked = nextLockOrder()
         const res = await lockRequest(path, {method: "POST", body: JSON.stringify(body)}).catch(() => null)
         if (res === null) return {ok: false, error: "The server cannot be reached.", attemptsRemaining: null, retryAfter: 0}
         if (res.status === 401) {
@@ -221,12 +255,11 @@ export class SessionLockStore implements LockGate {
         }
         if (res.ok) {
             const status = (await res.json()) as LockStatus
-            this.heard = ++this.order
-            this.set(status)
+            await this.take(asked, status)
             return {ok: true}
         }
         if (res.status !== 403 && res.status !== 429) {
-            if (res.status === 423) this.markLocked()
+            if (res.status === 423) this.refusedLocked(asked)
             return {ok: false, error: fallback, attemptsRemaining: null, retryAfter: 0}
         }
         const answer = (await res.json().catch(() => ({}))) as {attempts_remaining?: number | null; retry_after?: number}
