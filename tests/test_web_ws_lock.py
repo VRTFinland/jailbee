@@ -325,6 +325,111 @@ def test_a_push_after_a_lock_sends_locked_not_data_without_waiting_for_the_watch
         assert page["view"]["seq"] == 3
 
 
+def ask(ws: Any) -> None:
+    """Make the server look at the session's state once, without new data."""
+    ws.send_text(json.dumps({"type": "get_card_settings", "v": PROTOCOL_VERSION}))
+
+
+def settled_socket(rig: Rig, ws: Any, token: str | None = None) -> Reader:
+    """A connected socket past its first looks: on an `unpolled` rig nothing
+    looks at the session again until the test makes it."""
+    ws.send_text(json.dumps({"type": "auth", "v": PROTOCOL_VERSION, "token": token or rig.token}))
+    reader = Reader(ws)
+    assert reader.next_type() == "hello"
+    assert reader.next_type() == "front_page"
+    ask(ws)
+    assert reader.next_type() == "card_settings"
+    return reader
+
+
+@pytest.mark.parametrize("how", ["lock now", "idle"])
+def test_a_lock_and_unlock_between_two_looks_still_sends_unlocked_and_all_data(
+    unpolled: Rig, how: str
+) -> None:
+    """#289: a tab that locked itself waits for this `unlocked`, on every socket."""
+    rig = unpolled
+    with rig.connect() as one, rig.connect() as two:
+        readers = [(ws, settled_socket(rig, ws)) for ws in (one, two)]
+
+        if how == "idle":
+            rig.clock.advance(timedelta(seconds=61))
+        else:
+            rig.lock()
+        rig.unlock()
+
+        for ws, reader in readers:
+            ask(ws)
+            assert reader.next_type() == "unlocked"
+            answers = [reader.next(), reader.next()]
+            assert sorted(a["type"] for a in answers) == ["card_settings", "front_page"]
+            (page,) = (a for a in answers if a["type"] == "front_page")
+            assert page["view"]["seq"] == 1, "the tab dropped its data: the same page again"
+            ask(ws)
+            assert reader.next_type() == "card_settings", "one unlock is told once"
+            reader.assert_quiet()
+
+
+def test_an_unlock_during_the_first_look_of_a_new_socket_is_not_missed(
+    unpolled: Rig, monkeypatch
+) -> None:
+    """#289: the socket connected while locked and was told nothing of it."""
+    rig = unpolled
+    web = rig.client.app.state.web  # type: ignore[attr-defined]  # test controls the lookup boundary
+    looked_up = web.sessions.is_active
+    unlock_on_next_look = threading.Event()
+
+    def check(token: str) -> bool:
+        if unlock_on_next_look.is_set():
+            unlock_on_next_look.clear()
+            assert web.session_lock.unlock(token, LOCK_PIN).ok
+        return bool(looked_up(token))
+
+    monkeypatch.setattr(web.sessions, "is_active", check)
+    rig.lock()
+    unlock_on_next_look.set()
+    with rig.connect() as ws:
+        reader = open_socket(rig, ws)
+        assert reader.next_type() == "hello"
+        assert reader.next_type() == "unlocked"
+        assert reader.next_type() == "front_page"
+
+
+def test_a_quick_unlock_says_nothing_to_another_session(unpolled: Rig) -> None:
+    rig = unpolled
+    other = rig.client.post(
+        "/api/auth", json={"method": "pin", "pin": rig.pin.current, "device_name": "phone"}
+    ).json()["token"]
+    with rig.connect() as ws:
+        reader = settled_socket(rig, ws, other)
+
+        rig.lock()
+        rig.unlock()
+
+        ask(ws)
+        assert reader.next_type() == "card_settings"
+        reader.assert_quiet()
+
+
+def test_a_relock_after_a_missed_unlock_sends_locked_and_no_data(unpolled: Rig) -> None:
+    """#289: the missed unlock never lets data past the lock that followed it."""
+    rig = unpolled
+    with rig.connect() as ws:
+        reader = settled_socket(rig, ws)
+
+        rig.lock()
+        rig.unlock()
+        rig.lock()
+        rig.factory.push(snapshot("a", "b", seq=2))
+
+        assert reader.next_type() == "locked"
+        ask(ws)
+        reader.assert_quiet()
+
+        rig.unlock()
+        ask(ws)
+        assert reader.next_type() == "unlocked"
+
+
 def test_a_side_effecting_request_from_a_locked_socket_has_no_effect(unpolled: Rig) -> None:
     """Set card settings is saved and broadcast to every socket; from a locked
     one it is neither, and the other session hears nothing."""
@@ -413,8 +518,8 @@ def test_overlapping_session_observations_do_not_undo_a_newer_lock(mocker) -> No
             if calls == 1:
                 read_started.set()
                 await release.wait()
-                return "active"
-            return "locked"
+                return "active", 0
+            return "locked", 0
 
         async def send_text(text: str) -> None:
             frames.append(json.loads(text)["type"])
@@ -423,7 +528,7 @@ def test_overlapping_session_observations_do_not_undo_a_newer_lock(mocker) -> No
         ws = SimpleNamespace(send_text=send_text)
         ctx = SimpleNamespace(deps=SimpleNamespace(auth_enabled=True))
         outbox = ws_routes._Outbox(ws)
-        gate = ws_routes._SessionGate(ws, ctx, "test", outbox, mocker.Mock())
+        gate = ws_routes._SessionGate(ws, ctx, "test", outbox, mocker.Mock(), unlocks=0)
 
         async def second():
             next_started.set()

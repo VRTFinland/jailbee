@@ -668,3 +668,46 @@ def test_a_parallel_burst_of_guesses_gets_at_most_five_comparisons(
     assert len(compared) == 5, results
     assert sessions.validate(token) is None, results
     assert any(isinstance(r, PinResult) and r.revoked for r in results)
+
+
+def test_each_unlock_is_counted_for_its_own_session_only(
+    sessions: SessionStore, lock: SessionLock, clock: FakeClock
+) -> None:
+    """#289: how a reader learns of a lock that came and went between two looks."""
+    token, other = sessions.create("tablet"), sessions.create("phone")
+    for each in (token, other):
+        lock.configure(each, "2468", 60)
+    before = lock.unlocks(token)
+
+    lock.lock_now(token)
+    lock.touch(token)
+    lock.unlock(token, "1357")
+    assert lock.unlocks(token) == before, "still locked"
+    clock.advance(timedelta(seconds=30))
+    assert lock.unlock(token, "2468").ok
+
+    assert lock.unlocks(token) == before + 1
+    status = lock.status(token)
+    assert status is not None
+    assert (status.state, status.unlocks) == ("unlocked", before + 1)
+    assert lock.unlocks(other) == 0
+
+
+@pytest.mark.parametrize("how", ["change", "clear"])
+@pytest.mark.parametrize("idle", [False, True])
+def test_a_change_or_removal_counts_as_an_unlock_only_when_it_ends_an_idle_lock(
+    sessions: SessionStore, lock: SessionLock, clock: FakeClock, how: str, idle: bool
+) -> None:
+    """The idle time may run out while the PIN is being checked (#289)."""
+    token = sessions.create("tablet")
+    lock.configure(token, "2468", 60)
+    if idle:
+        clock.advance(timedelta(seconds=61))
+
+    if how == "change":
+        assert lock.change(token, "2468", idle_seconds=300).ok
+    else:
+        assert lock.clear(token, "2468").ok
+
+    assert lock.state(token) != "locked"
+    assert lock.unlocks(token) == (1 if idle else 0)

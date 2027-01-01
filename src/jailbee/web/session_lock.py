@@ -114,6 +114,10 @@ class LockStatus:
     idle_seconds: int | None
     forced: bool
     """Locked by Lock now rather than by idle time."""
+    unlocks: int = 0
+    """How often this server process has seen the session's lock end, read
+    together with ``state``. A reader that finds it changed has missed a lock,
+    even if it only ever saw the session unlocked (#289)."""
 
 
 @dataclass(frozen=True)
@@ -189,6 +193,10 @@ class SessionLock:
         self._clock = clock
         self._limiter = limiter if limiter is not None else lock_limiter()
         self._reserve_lock = threading.Lock()
+        # Unlocks per token hash. In memory: only this process unlocks, and its
+        # restart ends every connection that compares them.
+        self._unlocks: dict[str, int] = {}
+        self._unlocks_lock = threading.Lock()
 
     def _row_by_hash(self, s: Session, login: str) -> WebSession | None:
         if not login:
@@ -228,17 +236,38 @@ class SessionLock:
 
     def status(self, token: str) -> LockStatus | None:
         """The lock of the session ``token`` names; None if there is no such session."""
-        with Session(self._engine) as s:
+        with self._unlocks_lock, Session(self._engine) as s:
             row = self._row(s, token)
             if row is None:
                 return None
+            unlocks = self.unlocks(token)
             if not has_lock(row):
-                return LockStatus("none", None, forced=False)
+                return LockStatus("none", None, forced=False, unlocks=unlocks)
             return LockStatus(
                 self._state_of(row),
                 row.lock_idle_seconds,
                 forced=row.lock_forced_at is not None,
+                unlocks=unlocks,
             )
+
+    def unlocks(self, token: str) -> int:
+        """`LockStatus.unlocks` alone: where a new reader starts comparing from."""
+        return self._unlocks.get(token_hash(token), 0)
+
+    def _commit_unlock(self, s: Session, token: str) -> None:
+        """Commit the end of a lock and count it, as one step for `status`."""
+        login = token_hash(token)
+        with self._unlocks_lock:
+            s.commit()
+            self._unlocks[login] = self._unlocks.get(login, 0) + 1
+
+    def _commit_change(self, s: Session, token: str, was_locked: bool) -> None:
+        """Commit a change that restarts the idle time: it ends a lock only if
+        that time ran out while the PIN was being checked."""
+        if was_locked:
+            self._commit_unlock(s, token)
+        else:
+            s.commit()
 
     def state(self, token: str) -> LockState:
         """``none`` also for a token that names no session: the caller authenticates."""
@@ -386,7 +415,7 @@ class SessionLock:
             row.lock_forced_at = None
             row.lock_last_activity_at = self._clock()
             s.add(row)
-            s.commit()
+            self._commit_unlock(s, token)
         return result
 
     def change(
@@ -416,13 +445,14 @@ class SessionLock:
         hashed = hash_pin(new_pin) if new_pin is not None else None
         with Session(self._engine) as s:
             row = self._session_row(s, token)
+            was_locked = self._locked(row)
             if hashed is not None:
                 row.lock_pin_hash = hashed
             if idle_seconds is not None:
                 row.lock_idle_seconds = idle_seconds
             row.lock_last_activity_at = self._clock()
             s.add(row)
-            s.commit()
+            self._commit_change(s, token, was_locked)
         return result
 
     def clear(self, token: str, current_pin: str, *, source: str = "") -> PinResult:
@@ -432,11 +462,12 @@ class SessionLock:
             return result
         with Session(self._engine) as s:
             row = self._session_row(s, token)
+            was_locked = self._locked(row)
             row.lock_pin_hash = None
             row.lock_idle_seconds = None
             row.lock_last_activity_at = None
             row.lock_forced_at = None
             row.lock_failures = 0
             s.add(row)
-            s.commit()
+            self._commit_change(s, token, was_locked)
         return result

@@ -520,7 +520,7 @@ export interface Locked {
     v: number
 }
 
-/** The session was unlocked: data resumes on this connection. */
+/** The session was unlocked: data resumes on this connection. May come with no `locked` before it (#289). */
 export interface Unlocked {
     type: "unlocked"
     v: number

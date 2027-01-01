@@ -1445,7 +1445,9 @@ class Locked(_Message):
 
 class Unlocked(_Message):
     """The session was unlocked (from any tab sharing the token): data resumes
-    on this connection, and the browser asks again for what it needs."""
+    on this connection, and the browser asks again for what it needs. Comes
+    without a `Locked` before it when the lock was over before this connection
+    looked (#289)."""
 
     type: Literal["unlocked"] = "unlocked"
 
