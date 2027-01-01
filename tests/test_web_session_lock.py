@@ -704,7 +704,7 @@ def test_each_unlock_is_counted_for_its_own_session_only(
 
 @pytest.mark.parametrize("how", ["change", "clear"])
 @pytest.mark.parametrize("idle", [False, True])
-def test_a_change_or_removal_counts_as_an_unlock_only_when_it_ends_an_idle_lock(
+def test_a_change_or_removal_counts_as_an_unlock(
     sessions: SessionStore, lock: SessionLock, clock: FakeClock, how: str, idle: bool
 ) -> None:
     """The idle time may run out while the PIN is being checked (#289)."""
@@ -719,7 +719,7 @@ def test_a_change_or_removal_counts_as_an_unlock_only_when_it_ends_an_idle_lock(
         assert lock.clear(token, "2468").ok
 
     assert lock.state(token) != "locked"
-    assert lock.unlocks(token) == (1 if idle else 0)
+    assert lock.unlocks(token) == 1
 
 
 # --- the unlock count beside the database (#289) ---------------------------
@@ -835,3 +835,26 @@ def test_a_status_waiting_for_a_connection_holds_up_no_unlock(
     found = status.result("the status never got its connection")
     assert found is not None and (found.state, found.unlocks) == ("unlocked", 1)
     small.dispose()
+
+
+def test_a_removal_counts_the_lock_that_came_while_it_was_being_written(
+    engine: Engine, sessions: SessionStore, lock: SessionLock
+) -> None:
+    """Lock now lands after the removal read the session as unlocked (#289)."""
+    token = sessions.create("tablet")
+    lock.configure(token, "2468", 60)
+    seen: list[str] = []
+
+    def removing(conn: Any, cursor: Any, statement: str, *_: Any) -> None:
+        if statement.startswith("UPDATE") and "lock_pin_hash=" in statement:
+            lock.lock_now(token)
+            seen.append(lock.state(token))
+
+    event.listen(engine, "before_cursor_execute", removing)
+    try:
+        assert lock.clear(token, "2468").ok
+    finally:
+        event.remove(engine, "before_cursor_execute", removing)
+
+    assert seen == ["locked"]
+    assert (lock.state(token), lock.unlocks(token)) == ("none", 1)

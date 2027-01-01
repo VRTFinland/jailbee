@@ -117,8 +117,9 @@ class LockStatus:
     unlocks: int = 0
     """How often the session has been unlocked in this server process, read
     together with ``state``. A reader that finds it changed may have missed a
-    lock, even if it only ever saw the session unlocked (#289). An unlock of an
-    unlocked session counts too: whoever gave the PIN was at a lock screen."""
+    lock, even if it only ever saw the session unlocked (#289). Every `unlock`,
+    `change` and `clear` counts, also of a session that looked unlocked: a lock
+    may have come just before, and one count too many is harmless."""
 
 
 @dataclass(frozen=True)
@@ -260,7 +261,7 @@ class SessionLock:
         return self._unlocks.get(token_hash(token), 0)
 
     def _commit_unlock(self, s: Session, token: str) -> None:
-        """Commit the end of a lock and count it, as one step for `status`.
+        """Commit what ends a lock, if there is one, and count it, as one step for `status`.
 
         Flushed first: that waits for SQLite's write lock, and `status` must not
         wait with it. Whoever then waits here holds the write lock, but never for
@@ -271,14 +272,6 @@ class SessionLock:
         with self._unlocks_lock:
             s.commit()
             self._unlocks[login] = self._unlocks.get(login, 0) + 1
-
-    def _commit_change(self, s: Session, token: str, was_locked: bool) -> None:
-        """Commit a change that restarts the idle time: it ends a lock only if
-        that time ran out while the PIN was being checked."""
-        if was_locked:
-            self._commit_unlock(s, token)
-        else:
-            s.commit()
 
     def state(self, token: str) -> LockState:
         """``none`` also for a token that names no session: the caller authenticates."""
@@ -456,14 +449,13 @@ class SessionLock:
         hashed = hash_pin(new_pin) if new_pin is not None else None
         with Session(self._engine) as s:
             row = self._session_row(s, token)
-            was_locked = self._locked(row)
             if hashed is not None:
                 row.lock_pin_hash = hashed
             if idle_seconds is not None:
                 row.lock_idle_seconds = idle_seconds
             row.lock_last_activity_at = self._clock()
             s.add(row)
-            self._commit_change(s, token, was_locked)
+            self._commit_unlock(s, token)
         return result
 
     def clear(self, token: str, current_pin: str, *, source: str = "") -> PinResult:
@@ -473,12 +465,11 @@ class SessionLock:
             return result
         with Session(self._engine) as s:
             row = self._session_row(s, token)
-            was_locked = self._locked(row)
             row.lock_pin_hash = None
             row.lock_idle_seconds = None
             row.lock_last_activity_at = None
             row.lock_forced_at = None
             row.lock_failures = 0
             s.add(row)
-            self._commit_change(s, token, was_locked)
+            self._commit_unlock(s, token)
         return result
