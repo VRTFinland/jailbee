@@ -237,11 +237,15 @@ class SessionLock:
 
     def status(self, token: str) -> LockStatus | None:
         """The lock of the session ``token`` names; None if there is no such session."""
-        with self._unlocks_lock, Session(self._engine) as s:
-            row = self._row(s, token)
+        with Session(self._engine) as s:
+            # The connection first: an unlock waiting for the lock holds one of
+            # the pool's, so waiting for the pool inside could be a deadlock.
+            s.connection()
+            with self._unlocks_lock:
+                row = self._row(s, token)
+                unlocks = self.unlocks(token)
             if row is None:
                 return None
-            unlocks = self.unlocks(token)
             if not has_lock(row):
                 return LockStatus("none", None, forced=False, unlocks=unlocks)
             return LockStatus(
@@ -256,8 +260,14 @@ class SessionLock:
         return self._unlocks.get(token_hash(token), 0)
 
     def _commit_unlock(self, s: Session, token: str) -> None:
-        """Commit the end of a lock and count it, as one step for `status`."""
+        """Commit the end of a lock and count it, as one step for `status`.
+
+        Flushed first: that waits for SQLite's write lock, and `status` must not
+        wait with it. Whoever then waits here holds the write lock, but never for
+        a holder of ``_unlocks_lock`` that needs it: `status` only reads, and
+        another unlock got here with its own write done."""
         login = token_hash(token)
+        s.flush()
         with self._unlocks_lock:
             s.commit()
             self._unlocks[login] = self._unlocks.get(login, 0) + 1
