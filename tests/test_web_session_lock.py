@@ -17,6 +17,7 @@ pytest.importorskip("fastapi")
 from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
 from sqlalchemy.pool import QueuePool
+from sqlmodel import Session
 
 from jailbee.db import get_engine
 from jailbee.web.auth import SessionStore
@@ -858,3 +859,73 @@ def test_a_removal_counts_the_lock_that_came_while_it_was_being_written(
 
     assert seen == ["locked"]
     assert (lock.state(token), lock.unlocks(token)) == ("none", 1)
+
+
+class _WatchedLock:
+    """A lock that tells when somebody has to wait for it, and when it is
+    about to be taken and has been given back."""
+
+    def __init__(self, entering: Callable[[], None], left: Callable[[], None]) -> None:
+        self._lock = threading.Lock()
+        self._entering, self._left = entering, left
+        self.waited_for = threading.Event()
+
+    def __enter__(self) -> None:
+        self._entering()
+        if not self._lock.acquire(blocking=False):
+            self.waited_for.set()
+            self._lock.acquire()
+
+    def __exit__(self, *_: object) -> None:
+        self._lock.release()
+        self._left()
+
+
+@pytest.mark.parametrize("at", ["before the lock", "commit", "committed", "after the lock"])
+def test_a_status_read_during_an_unlock_pairs_its_state_with_its_count(
+    engine: Engine, sessions: SessionStore, lock: SessionLock, at: str
+) -> None:
+    """Locked with the new count, or unlocked with the old one, and the reader
+    never learns of this unlock (#289)."""
+    token = locked(sessions, lock)
+    unlocker = threading.current_thread()
+    written = False
+    reads: list[Call[LockStatus | None]] = []
+
+    def wrote(conn: Any, cursor: Any, statement: str, *_: Any) -> None:
+        nonlocal written
+        written = written or (statement.startswith("UPDATE") and "lock_forced_at=" in statement)
+
+    def reached(point: str) -> None:
+        """Read the status on another thread, and go on once it has answered or waits."""
+        if point != at or not written or reads or threading.current_thread() is not unlocker:
+            return
+        read = Call(lambda: lock.status(token))
+        reads.append(read)
+        for _ in range(1000):
+            if read.ended.wait(scaled(0.01)) or watched.waited_for.is_set():
+                return
+        raise AssertionError("the status neither answered nor waited")
+
+    def committing(_: Any) -> None:
+        reached("commit")
+
+    def committed(_: Any) -> None:
+        reached("committed")
+
+    watched = _WatchedLock(lambda: reached("before the lock"), lambda: reached("after the lock"))
+    lock._unlocks_lock = watched  # type: ignore[assignment]  # only used as a context manager
+    event.listen(engine, "after_cursor_execute", wrote)
+    event.listen(engine, "commit", committing)
+    event.listen(Session, "after_commit", committed)
+    try:
+        assert lock.unlock(token, "2468").ok
+    finally:
+        event.remove(Session, "after_commit", committed)
+        event.remove(engine, "commit", committing)
+        event.remove(engine, "after_cursor_execute", wrote)
+
+    (read,) = reads
+    status = read.result("the status never answered")
+    assert status is not None
+    assert (status.state, status.unlocks) in {("locked", 0), ("unlocked", 1)}
