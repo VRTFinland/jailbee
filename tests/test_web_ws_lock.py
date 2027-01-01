@@ -430,6 +430,21 @@ def test_a_relock_after_a_missed_unlock_sends_locked_and_no_data(unpolled: Rig) 
         assert reader.next_type() == "unlocked"
 
 
+def test_an_unlock_and_relock_behind_a_locked_socket_says_nothing(unpolled: Rig) -> None:
+    rig = unpolled
+    with rig.connect() as ws:
+        reader = settled_socket(rig, ws)
+        rig.lock()
+        ask(ws)
+        assert reader.next_type() == "locked"
+
+        rig.unlock()
+        rig.lock()
+        ask(ws)
+
+        reader.assert_quiet()
+
+
 def test_a_side_effecting_request_from_a_locked_socket_has_no_effect(unpolled: Rig) -> None:
     """Set card settings is saved and broadcast to every socket; from a locked
     one it is neither, and the other session hears nothing."""

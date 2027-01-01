@@ -283,7 +283,7 @@ class _SessionGate:
                     await self._ws.close(code=CLOSE_UNAUTHORIZED, reason="Session revoked")
                 return state
             locked = state == "locked"
-            missed_lock = not locked and not self._outbox.locked and unlocks != self._unlocks
+            missed_lock = not locked and unlocks != self._unlocks
             self._unlocks = unlocks
             if locked != self._outbox.locked or missed_lock:
                 await self._outbox.set_locked(locked, missed_lock=missed_lock)
