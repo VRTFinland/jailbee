@@ -142,6 +142,10 @@ class _Outbox:
         self._ws = ws
         self._lock = asyncio.Lock()
         self.locked = False
+        self.told: bool | None = False
+        """The `locked` the browser was last told. None from the start of a
+        notice until it is out: if its sender is cancelled, the next look at the
+        session sends one again."""
         self.unlocked_since_push = False
         """Set by an unlock; the push loop clears it after sending afresh."""
 
@@ -165,15 +169,24 @@ class _Outbox:
         lock, so no data frame is in flight once `Locked` has gone out.
 
         ``missed_lock``: a lock came and went unseen, so `Unlocked` is due
-        even though this outbox was never quiet (#289)."""
+        even though this outbox was never quiet (#289).
+
+        The caller may be cancelled at any await. Quiet starts before the first
+        one, and ends only once `Unlocked` is out."""
+        if locked:
+            self.locked = True
+            if not self.told:
+                self.told = None
         async with self._lock:
-            if self.locked == locked and not missed_lock:
+            if self.told == locked and not missed_lock:
                 return
-            self.locked = locked
-            if not locked:
-                self.unlocked_since_push = True
+            self.told = None
             notice: _Message = Locked() if locked else Unlocked()
             await self._ws.send_text(notice.model_dump_json())
+            self.told = locked
+            if not locked:
+                self.locked = False
+                self.unlocked_since_push = True
 
 
 class _Lanes:
@@ -284,11 +297,12 @@ class _SessionGate:
                 return state
             locked = state == "locked"
             missed_lock = not locked and unlocks != self._unlocks
-            self._unlocks = unlocks
-            if locked != self._outbox.locked or missed_lock:
+            if locked != self._outbox.told or missed_lock:
                 await self._outbox.set_locked(locked, missed_lock=missed_lock)
                 if not locked:
                     self._subscriber.notify()  # the push loop sends everything afresh
+            # Only now: a look cancelled above told nobody, and the next one must.
+            self._unlocks = unlocks
             return state
 
     async def alive(self) -> bool:

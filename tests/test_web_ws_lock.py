@@ -4,12 +4,14 @@ revoking still closes it."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 import queue
 import threading
 import time
 from collections.abc import Iterator
 from datetime import timedelta
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -24,7 +26,7 @@ from jailbee.db import get_engine
 from jailbee.orchestration.view import GrantView
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
-from jailbee.web.protocol import PROTOCOL_VERSION
+from jailbee.web.protocol import PROTOCOL_VERSION, ClearFinishedResult
 from tests.load_env import scaled
 from tests.web_fakes import (
     FakeClock,
@@ -571,6 +573,177 @@ def test_overlapping_session_observations_do_not_undo_a_newer_lock(mocker) -> No
         assert outbox.locked
 
     asyncio.run(scenario())
+
+
+class _GatedSocket:
+    """Records the frames that went out; `stall` holds the next one back."""
+
+    def __init__(self) -> None:
+        self.frames: list[str] = []
+        self.stalled = asyncio.Event()
+        self._stall = False
+
+    def stall(self) -> None:
+        """Hold the next frame until its sender is cancelled."""
+        self._stall = True
+
+    async def send_text(self, text: str) -> None:
+        if self._stall:
+            self._stall = False
+            self.stalled.set()
+            await asyncio.Event().wait()
+        self.frames.append(json.loads(text)["type"])
+
+
+class _GateRig:
+    """A `_SessionGate` whose next look sees what `sees` says."""
+
+    def __init__(self, mocker: Any) -> None:
+        from jailbee.web.routes import ws_routes
+
+        self.sees: tuple[str, int] = ("active", 0)
+
+        async def lookup(_query: Any) -> tuple[str, int]:
+            return self.sees
+
+        mocker.patch.object(ws_routes, "run_in_threadpool", side_effect=lookup)
+        self.ws = _GatedSocket()
+        self.subscriber = mocker.Mock()
+        self.outbox = ws_routes._Outbox(self.ws)  # type: ignore[arg-type]  # only send_text is used
+        ctx = SimpleNamespace(deps=SimpleNamespace(auth_enabled=True))
+        self.gate = ws_routes._SessionGate(
+            self.ws,  # type: ignore[arg-type]  # only send_text is used
+            ctx,  # type: ignore[arg-type]  # only deps.auth_enabled is used
+            "test",
+            self.outbox,
+            self.subscriber,
+            unlocks=0,
+        )
+
+    async def data(self) -> None:
+        await self.outbox.send(ClearFinishedResult(request_id="data"))
+
+    async def look_and_be_cancelled(self, at: str) -> None:
+        """One look at the session, by a task that is cancelled ``at`` its notice."""
+        if at == "waiting to send":
+            async with self.outbox._lock:  # as another send on its way holds it
+                look = asyncio.create_task(self.gate.state())
+                # Nothing but that lock can stop it: a few turns take it there.
+                for _ in range(20):
+                    await asyncio.sleep(0)
+                await self._cancel(look)
+        else:
+            self.ws.stall()
+            look = asyncio.create_task(self.gate.state())
+            await self.ws.stalled.wait()
+            await self._cancel(look)
+        self.ws.frames.clear()
+
+    async def _cancel(self, look: asyncio.Task[Any]) -> None:
+        assert not look.done()
+        look.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await look
+
+
+CANCELLED_AT = ["waiting to send", "sending"]
+
+
+@pytest.mark.parametrize("at", CANCELLED_AT)
+@pytest.mark.parametrize("lock_seen", [True, False])
+def test_an_unlock_first_seen_by_a_cancelled_task_is_told_by_the_next_look(
+    mocker: Any, at: str, lock_seen: bool
+) -> None:
+    """A transcript follower is cancelled when its page is left (#289)."""
+
+    async def scenario() -> None:
+        rig = _GateRig(mocker)
+        if lock_seen:
+            rig.sees = ("locked", 0)
+            await rig.gate.state()
+        rig.sees = ("active", 1)
+        await rig.look_and_be_cancelled(at)
+        if lock_seen:
+            await rig.data()
+            assert rig.ws.frames == [], "the browser still takes itself for locked"
+
+        assert await rig.gate.state() == "active"
+
+        assert rig.ws.frames == ["unlocked"]
+        assert rig.outbox.unlocked_since_push, "the push loop sends everything afresh"
+        rig.subscriber.notify.assert_called()
+        await rig.data()
+        await rig.gate.state()
+        assert rig.ws.frames == ["unlocked", "clear_finished_result"], "told once, then data"
+
+    asyncio.run(asyncio.wait_for(scenario(), scaled(10)))
+
+
+@pytest.mark.parametrize("at", CANCELLED_AT)
+@pytest.mark.parametrize("unlocks", [0, 1])
+def test_a_lock_first_seen_by_a_cancelled_task_lets_no_data_past(
+    mocker: Any, at: str, unlocks: int
+) -> None:
+    async def scenario() -> None:
+        rig = _GateRig(mocker)
+        rig.sees = ("locked", unlocks)
+        await rig.look_and_be_cancelled(at)
+
+        await rig.data()
+        assert rig.ws.frames == []
+        assert await rig.gate.state() == "locked"
+        await rig.data()
+        await rig.gate.state()
+        assert rig.ws.frames == ["locked"], "told once"
+
+        rig.sees = ("active", unlocks + 1)
+        await rig.gate.state()
+        await rig.data()
+        assert rig.ws.frames == ["locked", "unlocked", "clear_finished_result"]
+
+    asyncio.run(asyncio.wait_for(scenario(), scaled(10)))
+
+
+@pytest.mark.parametrize("at", CANCELLED_AT)
+def test_a_lock_gone_again_after_a_cancelled_look_does_not_leave_the_socket_quiet(
+    mocker: Any, at: str
+) -> None:
+    """Without an unlock to count: the wall clock went back over the idle time."""
+
+    async def scenario() -> None:
+        rig = _GateRig(mocker)
+        rig.sees = ("locked", 0)
+        await rig.look_and_be_cancelled(at)
+
+        rig.sees = ("active", 0)
+        await rig.gate.state()
+        await rig.data()
+
+        assert rig.ws.frames == ["unlocked", "clear_finished_result"]
+
+    asyncio.run(asyncio.wait_for(scenario(), scaled(10)))
+
+
+@pytest.mark.parametrize("at", CANCELLED_AT)
+def test_a_relock_after_a_cancelled_unlock_lets_no_data_past(mocker: Any, at: str) -> None:
+    async def scenario() -> None:
+        rig = _GateRig(mocker)
+        rig.sees = ("locked", 0)
+        await rig.gate.state()
+        rig.sees = ("active", 1)
+        await rig.look_and_be_cancelled(at)
+
+        rig.sees = ("locked", 1)
+        await rig.gate.state()
+        await rig.data()
+
+        assert "clear_finished_result" not in rig.ws.frames
+
+        rig.sees = ("active", 2)
+        await rig.gate.state()
+        assert rig.ws.frames[-1] == "unlocked"
+
+    asyncio.run(asyncio.wait_for(scenario(), scaled(10)))
 
 
 ACTING_REQUESTS = {
