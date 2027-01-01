@@ -53,6 +53,10 @@ onBeforeUnmount(stopWait)
 
 onMounted(async () => {
     if (props.sample) return
+    // An unlock heard of meanwhile, here or through the socket, has led back to
+    // where the tab was (`bindSessionLock`): do not lead away from there (#289).
+    let left = false
+    const off = sessionLock.onUnlocked(() => { left = true })
     try {
         await sessionLock.refresh()
     } catch (e) {
@@ -61,7 +65,10 @@ onMounted(async () => {
             await toLogin()
             return
         }
+    } finally {
+        off()
     }
+    if (left) return
     const state = sessionLock.state.status?.state
     if (!sessionLock.state.available || state === "none" || state === "unlocked") {
         await router.replace(sessionLock.returnTo ?? "/")

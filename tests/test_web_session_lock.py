@@ -3,13 +3,21 @@ the real state database with a fake clock."""
 
 from __future__ import annotations
 
-from datetime import timedelta
+import queue
+import sqlite3
+import threading
+from collections.abc import Callable
+from datetime import datetime, timedelta
+from typing import Any
 
 import pytest
 
 pytest.importorskip("fastapi")
 
+from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
+from sqlalchemy.pool import QueuePool
+from sqlmodel import Session
 
 from jailbee.db import get_engine
 from jailbee.web.auth import SessionStore
@@ -18,12 +26,14 @@ from jailbee.web.session_lock import (
     InvalidIdleError,
     InvalidPinError,
     LockConflictError,
+    LockStatus,
     NoSessionError,
     NothingToChangeError,
     PinResult,
     SessionLock,
     lock_limiter,
 )
+from tests.load_env import scaled
 from tests.web_fakes import FakeClock
 
 
@@ -668,3 +678,254 @@ def test_a_parallel_burst_of_guesses_gets_at_most_five_comparisons(
     assert len(compared) == 5, results
     assert sessions.validate(token) is None, results
     assert any(isinstance(r, PinResult) and r.revoked for r in results)
+
+
+def test_each_unlock_is_counted_for_its_own_session_only(
+    sessions: SessionStore, lock: SessionLock, clock: FakeClock
+) -> None:
+    """#289: how a reader learns of a lock that came and went between two looks."""
+    token, other = sessions.create("tablet"), sessions.create("phone")
+    for each in (token, other):
+        lock.configure(each, "2468", 60)
+    before = lock.unlocks(token)
+
+    lock.lock_now(token)
+    lock.touch(token)
+    lock.unlock(token, "1357")
+    assert lock.unlocks(token) == before, "still locked"
+    clock.advance(timedelta(seconds=30))
+    assert lock.unlock(token, "2468").ok
+
+    assert lock.unlocks(token) == before + 1
+    status = lock.status(token)
+    assert status is not None
+    assert (status.state, status.unlocks) == ("unlocked", before + 1)
+    assert lock.unlocks(other) == 0
+
+
+@pytest.mark.parametrize("how", ["change", "clear"])
+@pytest.mark.parametrize("idle", [False, True])
+def test_a_change_or_removal_counts_as_an_unlock(
+    sessions: SessionStore, lock: SessionLock, clock: FakeClock, how: str, idle: bool
+) -> None:
+    """The idle time may run out while the PIN is being checked (#289)."""
+    token = sessions.create("tablet")
+    lock.configure(token, "2468", 60)
+    if idle:
+        clock.advance(timedelta(seconds=61))
+
+    if how == "change":
+        assert lock.change(token, "2468", idle_seconds=300).ok
+    else:
+        assert lock.clear(token, "2468").ok
+
+    assert lock.state(token) != "locked"
+    assert lock.unlocks(token) == 1
+
+
+# --- the unlock count beside the database (#289) ---------------------------
+
+
+class Call[T]:
+    """A call on its own thread, so one that never returns is an assertion, not a hang."""
+
+    def __init__(self, call: Callable[[], T]) -> None:
+        self._results: queue.Queue[T | BaseException] = queue.Queue()
+        self.ended = threading.Event()
+        threading.Thread(target=self._run, args=(call,), daemon=True).start()
+
+    def _run(self, call: Callable[[], T]) -> None:
+        try:
+            self._results.put(call())
+        except BaseException as error:
+            self._results.put(error)
+        self.ended.set()
+
+    def result(self, why: str) -> T:
+        try:
+            result = self._results.get(timeout=scaled(10))
+        except queue.Empty:
+            raise AssertionError(why) from None
+        if isinstance(result, BaseException):
+            raise result
+        return result
+
+
+def test_an_unlock_waiting_for_the_database_holds_up_no_status(
+    engine: Engine, sessions: SessionStore, clock: FakeClock
+) -> None:
+    """Every socket's every send asks `status`, whichever session it is of."""
+    writer = sqlite3.connect(
+        str(engine.url.database), isolation_level=None, check_same_thread=False
+    )
+    block = threading.Event()
+    waiting = threading.Event()
+
+    def now() -> datetime:
+        # Asked between the PIN check and the write that ends the lock.
+        if block.is_set():
+            block.clear()
+            writer.execute("BEGIN IMMEDIATE")
+        return clock()
+
+    def writing(conn: Any, cursor: Any, statement: str, *_: Any) -> None:
+        if writer.in_transaction and statement.startswith("UPDATE"):
+            waiting.set()
+
+    lock = SessionLock(engine, now, lock_limiter(clock.monotonic))
+    token, other = locked(sessions, lock), sessions.create("phone")
+    event.listen(engine, "before_cursor_execute", writing)
+    try:
+        block.set()
+        unlocking = Call(lambda: lock.unlock(token, "2468"))
+        assert waiting.wait(scaled(10)), "the unlock never wrote"
+
+        status = Call(lambda: lock.status(other)).result("status waited for the other writer")
+
+        assert status is not None and status.state == "none"
+        assert not unlocking.ended.is_set(), "the writer still holds the database"
+    finally:
+        event.remove(engine, "before_cursor_execute", writing)
+        if writer.in_transaction:
+            writer.execute("ROLLBACK")
+        writer.close()
+    assert unlocking.result("the unlock never finished").ok
+    assert (lock.state(token), lock.unlocks(token)) == ("unlocked", 1)
+
+
+def test_a_status_waiting_for_a_connection_holds_up_no_unlock(
+    engine: Engine, sessions: SessionStore, clock: FakeClock
+) -> None:
+    """The unlock has the pool's last connection: neither may wait for the other."""
+    asked, written = threading.Event(), threading.Event()
+    asking = threading.local()
+
+    class Pool(QueuePool):
+        def connect(self) -> Any:
+            if getattr(asking, "status", False):
+                asked.set()
+            return super().connect()
+
+    small = create_engine(
+        engine.url,
+        poolclass=Pool,
+        pool_size=1,
+        max_overflow=0,
+        pool_timeout=scaled(60),
+        connect_args={"check_same_thread": False},
+    )
+    lock = SessionLock(small, clock, lock_limiter(clock.monotonic))
+    token = locked(sessions, lock)
+
+    def wrote(conn: Any, cursor: Any, statement: str, *_: Any) -> None:
+        if statement.startswith("UPDATE") and "lock_forced_at" in statement:
+            written.set()
+            asked.wait(scaled(10))
+
+    def read_status() -> LockStatus | None:
+        asking.status = True
+        return lock.status(token)
+
+    event.listen(small, "after_cursor_execute", wrote)
+    unlocking = Call(lambda: lock.unlock(token, "2468"))
+    assert written.wait(scaled(10)), "the unlock never wrote"
+    status = Call(read_status)
+
+    assert unlocking.result("the unlock waited for the status, which waited for it").ok
+    assert asked.is_set()
+    found = status.result("the status never got its connection")
+    assert found is not None and (found.state, found.unlocks) == ("unlocked", 1)
+    small.dispose()
+
+
+def test_a_removal_counts_the_lock_that_came_while_it_was_being_written(
+    engine: Engine, sessions: SessionStore, lock: SessionLock
+) -> None:
+    """Lock now lands after the removal read the session as unlocked (#289)."""
+    token = sessions.create("tablet")
+    lock.configure(token, "2468", 60)
+    seen: list[str] = []
+
+    def removing(conn: Any, cursor: Any, statement: str, *_: Any) -> None:
+        if statement.startswith("UPDATE") and "lock_pin_hash=" in statement:
+            lock.lock_now(token)
+            seen.append(lock.state(token))
+
+    event.listen(engine, "before_cursor_execute", removing)
+    try:
+        assert lock.clear(token, "2468").ok
+    finally:
+        event.remove(engine, "before_cursor_execute", removing)
+
+    assert seen == ["locked"]
+    assert (lock.state(token), lock.unlocks(token)) == ("none", 1)
+
+
+class _WatchedLock:
+    """A lock that tells when somebody has to wait for it, and when it is
+    about to be taken and has been given back."""
+
+    def __init__(self, entering: Callable[[], None], left: Callable[[], None]) -> None:
+        self._lock = threading.Lock()
+        self._entering, self._left = entering, left
+        self.waited_for = threading.Event()
+
+    def __enter__(self) -> None:
+        self._entering()
+        if not self._lock.acquire(blocking=False):
+            self.waited_for.set()
+            self._lock.acquire()
+
+    def __exit__(self, *_: object) -> None:
+        self._lock.release()
+        self._left()
+
+
+@pytest.mark.parametrize("at", ["before the lock", "commit", "committed", "after the lock"])
+def test_a_status_read_during_an_unlock_pairs_its_state_with_its_count(
+    engine: Engine, sessions: SessionStore, lock: SessionLock, at: str
+) -> None:
+    """Locked with the new count, or unlocked with the old one, and the reader
+    never learns of this unlock (#289)."""
+    token = locked(sessions, lock)
+    unlocker = threading.current_thread()
+    written = False
+    reads: list[Call[LockStatus | None]] = []
+
+    def wrote(conn: Any, cursor: Any, statement: str, *_: Any) -> None:
+        nonlocal written
+        written = written or (statement.startswith("UPDATE") and "lock_forced_at=" in statement)
+
+    def reached(point: str) -> None:
+        """Read the status on another thread, and go on once it has answered or waits."""
+        if point != at or not written or reads or threading.current_thread() is not unlocker:
+            return
+        read = Call(lambda: lock.status(token))
+        reads.append(read)
+        for _ in range(1000):
+            if read.ended.wait(scaled(0.01)) or watched.waited_for.is_set():
+                return
+        raise AssertionError("the status neither answered nor waited")
+
+    def committing(_: Any) -> None:
+        reached("commit")
+
+    def committed(_: Any) -> None:
+        reached("committed")
+
+    watched = _WatchedLock(lambda: reached("before the lock"), lambda: reached("after the lock"))
+    lock._unlocks_lock = watched  # type: ignore[assignment]  # only used as a context manager
+    event.listen(engine, "after_cursor_execute", wrote)
+    event.listen(engine, "commit", committing)
+    event.listen(Session, "after_commit", committed)
+    try:
+        assert lock.unlock(token, "2468").ok
+    finally:
+        event.remove(Session, "after_commit", committed)
+        event.remove(engine, "commit", committing)
+        event.remove(engine, "after_cursor_execute", wrote)
+
+    (read,) = reads
+    status = read.result("the status never answered")
+    assert status is not None
+    assert (status.state, status.unlocks) in {("locked", 0), ("unlocked", 1)}

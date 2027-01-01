@@ -4,12 +4,14 @@ revoking still closes it."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 import queue
 import threading
 import time
 from collections.abc import Iterator
 from datetime import timedelta
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -24,7 +26,7 @@ from jailbee.db import get_engine
 from jailbee.orchestration.view import GrantView
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
-from jailbee.web.protocol import PROTOCOL_VERSION
+from jailbee.web.protocol import PROTOCOL_VERSION, ClearFinishedResult
 from tests.load_env import scaled
 from tests.web_fakes import (
     FakeClock,
@@ -325,6 +327,137 @@ def test_a_push_after_a_lock_sends_locked_not_data_without_waiting_for_the_watch
         assert page["view"]["seq"] == 3
 
 
+def ask(ws: Any) -> None:
+    """Make the server look at the session's state once, without new data."""
+    ws.send_text(json.dumps({"type": "get_card_settings", "v": PROTOCOL_VERSION}))
+
+
+def settled_socket(rig: Rig, ws: Any, token: str | None = None) -> Reader:
+    """A connected socket past its first looks: on an `unpolled` rig nothing
+    looks at the session again until the test makes it."""
+    ws.send_text(json.dumps({"type": "auth", "v": PROTOCOL_VERSION, "token": token or rig.token}))
+    reader = Reader(ws)
+    assert reader.next_type() == "hello"
+    assert reader.next_type() == "front_page"
+    ask(ws)
+    assert reader.next_type() == "card_settings"
+    return reader
+
+
+@pytest.mark.parametrize("how", ["lock now", "idle"])
+def test_a_lock_and_unlock_between_two_looks_still_sends_unlocked_and_all_data(
+    unpolled: Rig, how: str
+) -> None:
+    """#289: a tab that locked itself waits for this `unlocked`, on every socket."""
+    rig = unpolled
+    with rig.connect() as one, rig.connect() as two:
+        readers = [(ws, settled_socket(rig, ws)) for ws in (one, two)]
+
+        if how == "idle":
+            rig.clock.advance(timedelta(seconds=61))
+        else:
+            rig.lock()
+        rig.unlock()
+
+        for ws, reader in readers:
+            ask(ws)
+            assert reader.next_type() == "unlocked"
+            answers = [reader.next(), reader.next()]
+            assert sorted(a["type"] for a in answers) == ["card_settings", "front_page"]
+            (page,) = (a for a in answers if a["type"] == "front_page")
+            assert page["view"]["seq"] == 1, "the tab dropped its data: the same page again"
+            ask(ws)
+            assert reader.next_type() == "card_settings", "one unlock is told once"
+            reader.assert_quiet()
+
+
+@pytest.mark.parametrize("at", ["hello", "first look"])
+def test_an_unlock_while_a_socket_connects_is_not_missed(
+    unpolled: Rig, monkeypatch, at: str
+) -> None:
+    """#289: the socket connected while locked and was told nothing of it."""
+    from jailbee.web.routes import ws_routes
+
+    rig = unpolled
+    web = rig.client.app.state.web  # type: ignore[attr-defined]  # test controls the lookup boundary
+    looked_up = web.sessions.is_active
+    unlock_on_next_look = threading.Event()
+
+    def check(token: str) -> bool:
+        if unlock_on_next_look.is_set():
+            unlock_on_next_look.clear()
+            assert web.session_lock.unlock(token, LOCK_PIN).ok
+        return bool(looked_up(token))
+
+    def encode_after_unlock(message: Any) -> str:
+        assert web.session_lock.unlock(rig.token, LOCK_PIN).ok
+        return encode(message)
+
+    encode = ws_routes.encode
+    rig.lock()
+    if at == "hello":
+        monkeypatch.setattr(ws_routes, "encode", encode_after_unlock)
+    else:
+        monkeypatch.setattr(web.sessions, "is_active", check)
+        unlock_on_next_look.set()
+    with rig.connect() as ws:
+        reader = open_socket(rig, ws)
+        assert reader.next_type() == "hello"
+        assert reader.next_type() == "unlocked"
+        assert reader.next_type() == "front_page"
+
+
+def test_a_quick_unlock_says_nothing_to_another_session(unpolled: Rig) -> None:
+    rig = unpolled
+    other = rig.client.post(
+        "/api/auth", json={"method": "pin", "pin": rig.pin.current, "device_name": "phone"}
+    ).json()["token"]
+    with rig.connect() as ws:
+        reader = settled_socket(rig, ws, other)
+
+        rig.lock()
+        rig.unlock()
+
+        ask(ws)
+        assert reader.next_type() == "card_settings"
+        reader.assert_quiet()
+
+
+def test_a_relock_after_a_missed_unlock_sends_locked_and_no_data(unpolled: Rig) -> None:
+    """#289: the missed unlock never lets data past the lock that followed it."""
+    rig = unpolled
+    with rig.connect() as ws:
+        reader = settled_socket(rig, ws)
+
+        rig.lock()
+        rig.unlock()
+        rig.lock()
+        rig.factory.push(snapshot("a", "b", seq=2))
+
+        assert reader.next_type() == "locked"
+        ask(ws)
+        reader.assert_quiet()
+
+        rig.unlock()
+        ask(ws)
+        assert reader.next_type() == "unlocked"
+
+
+def test_an_unlock_and_relock_behind_a_locked_socket_says_nothing(unpolled: Rig) -> None:
+    rig = unpolled
+    with rig.connect() as ws:
+        reader = settled_socket(rig, ws)
+        rig.lock()
+        ask(ws)
+        assert reader.next_type() == "locked"
+
+        rig.unlock()
+        rig.lock()
+        ask(ws)
+
+        reader.assert_quiet()
+
+
 def test_a_side_effecting_request_from_a_locked_socket_has_no_effect(unpolled: Rig) -> None:
     """Set card settings is saved and broadcast to every socket; from a locked
     one it is neither, and the other session hears nothing."""
@@ -413,8 +546,8 @@ def test_overlapping_session_observations_do_not_undo_a_newer_lock(mocker) -> No
             if calls == 1:
                 read_started.set()
                 await release.wait()
-                return "active"
-            return "locked"
+                return "active", 0
+            return "locked", 0
 
         async def send_text(text: str) -> None:
             frames.append(json.loads(text)["type"])
@@ -423,7 +556,7 @@ def test_overlapping_session_observations_do_not_undo_a_newer_lock(mocker) -> No
         ws = SimpleNamespace(send_text=send_text)
         ctx = SimpleNamespace(deps=SimpleNamespace(auth_enabled=True))
         outbox = ws_routes._Outbox(ws)
-        gate = ws_routes._SessionGate(ws, ctx, "test", outbox, mocker.Mock())
+        gate = ws_routes._SessionGate(ws, ctx, "test", outbox, mocker.Mock(), unlocks=0)
 
         async def second():
             next_started.set()
@@ -440,6 +573,177 @@ def test_overlapping_session_observations_do_not_undo_a_newer_lock(mocker) -> No
         assert outbox.locked
 
     asyncio.run(scenario())
+
+
+class _GatedSocket:
+    """Records the frames that went out; `stall` holds the next one back."""
+
+    def __init__(self) -> None:
+        self.frames: list[str] = []
+        self.stalled = asyncio.Event()
+        self._stall = False
+
+    def stall(self) -> None:
+        """Hold the next frame until its sender is cancelled."""
+        self._stall = True
+
+    async def send_text(self, text: str) -> None:
+        if self._stall:
+            self._stall = False
+            self.stalled.set()
+            await asyncio.Event().wait()
+        self.frames.append(json.loads(text)["type"])
+
+
+class _GateRig:
+    """A `_SessionGate` whose next look sees what `sees` says."""
+
+    def __init__(self, mocker: Any) -> None:
+        from jailbee.web.routes import ws_routes
+
+        self.sees: tuple[str, int] = ("active", 0)
+
+        async def lookup(_query: Any) -> tuple[str, int]:
+            return self.sees
+
+        mocker.patch.object(ws_routes, "run_in_threadpool", side_effect=lookup)
+        self.ws = _GatedSocket()
+        self.subscriber = mocker.Mock()
+        self.outbox = ws_routes._Outbox(self.ws)  # type: ignore[arg-type]  # only send_text is used
+        ctx = SimpleNamespace(deps=SimpleNamespace(auth_enabled=True))
+        self.gate = ws_routes._SessionGate(
+            self.ws,  # type: ignore[arg-type]  # only send_text is used
+            ctx,  # type: ignore[arg-type]  # only deps.auth_enabled is used
+            "test",
+            self.outbox,
+            self.subscriber,
+            unlocks=0,
+        )
+
+    async def data(self) -> None:
+        await self.outbox.send(ClearFinishedResult(request_id="data"))
+
+    async def look_and_be_cancelled(self, at: str) -> None:
+        """One look at the session, by a task that is cancelled ``at`` its notice."""
+        if at == "waiting to send":
+            async with self.outbox._lock:  # as another send on its way holds it
+                look = asyncio.create_task(self.gate.state())
+                # Nothing but that lock can stop it: a few turns take it there.
+                for _ in range(20):
+                    await asyncio.sleep(0)
+                await self._cancel(look)
+        else:
+            self.ws.stall()
+            look = asyncio.create_task(self.gate.state())
+            await self.ws.stalled.wait()
+            await self._cancel(look)
+        self.ws.frames.clear()
+
+    async def _cancel(self, look: asyncio.Task[Any]) -> None:
+        assert not look.done()
+        look.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await look
+
+
+CANCELLED_AT = ["waiting to send", "sending"]
+
+
+@pytest.mark.parametrize("at", CANCELLED_AT)
+@pytest.mark.parametrize("lock_seen", [True, False])
+def test_an_unlock_first_seen_by_a_cancelled_task_is_told_by_the_next_look(
+    mocker: Any, at: str, lock_seen: bool
+) -> None:
+    """A transcript follower is cancelled when its page is left (#289)."""
+
+    async def scenario() -> None:
+        rig = _GateRig(mocker)
+        if lock_seen:
+            rig.sees = ("locked", 0)
+            await rig.gate.state()
+        rig.sees = ("active", 1)
+        await rig.look_and_be_cancelled(at)
+        if lock_seen:
+            await rig.data()
+            assert rig.ws.frames == [], "the browser still takes itself for locked"
+
+        assert await rig.gate.state() == "active"
+
+        assert rig.ws.frames == ["unlocked"]
+        assert rig.outbox.unlocked_since_push, "the push loop sends everything afresh"
+        rig.subscriber.notify.assert_called()
+        await rig.data()
+        await rig.gate.state()
+        assert rig.ws.frames == ["unlocked", "clear_finished_result"], "told once, then data"
+
+    asyncio.run(asyncio.wait_for(scenario(), scaled(10)))
+
+
+@pytest.mark.parametrize("at", CANCELLED_AT)
+@pytest.mark.parametrize("unlocks", [0, 1])
+def test_a_lock_first_seen_by_a_cancelled_task_lets_no_data_past(
+    mocker: Any, at: str, unlocks: int
+) -> None:
+    async def scenario() -> None:
+        rig = _GateRig(mocker)
+        rig.sees = ("locked", unlocks)
+        await rig.look_and_be_cancelled(at)
+
+        await rig.data()
+        assert rig.ws.frames == []
+        assert await rig.gate.state() == "locked"
+        await rig.data()
+        await rig.gate.state()
+        assert rig.ws.frames == ["locked"], "told once"
+
+        rig.sees = ("active", unlocks + 1)
+        await rig.gate.state()
+        await rig.data()
+        assert rig.ws.frames == ["locked", "unlocked", "clear_finished_result"]
+
+    asyncio.run(asyncio.wait_for(scenario(), scaled(10)))
+
+
+@pytest.mark.parametrize("at", CANCELLED_AT)
+def test_a_lock_gone_again_after_a_cancelled_look_does_not_leave_the_socket_quiet(
+    mocker: Any, at: str
+) -> None:
+    """Without an unlock to count: the wall clock went back over the idle time."""
+
+    async def scenario() -> None:
+        rig = _GateRig(mocker)
+        rig.sees = ("locked", 0)
+        await rig.look_and_be_cancelled(at)
+
+        rig.sees = ("active", 0)
+        await rig.gate.state()
+        await rig.data()
+
+        assert rig.ws.frames == ["unlocked", "clear_finished_result"]
+
+    asyncio.run(asyncio.wait_for(scenario(), scaled(10)))
+
+
+@pytest.mark.parametrize("at", CANCELLED_AT)
+def test_a_relock_after_a_cancelled_unlock_lets_no_data_past(mocker: Any, at: str) -> None:
+    async def scenario() -> None:
+        rig = _GateRig(mocker)
+        rig.sees = ("locked", 0)
+        await rig.gate.state()
+        rig.sees = ("active", 1)
+        await rig.look_and_be_cancelled(at)
+
+        rig.sees = ("locked", 1)
+        await rig.gate.state()
+        await rig.data()
+
+        assert "clear_finished_result" not in rig.ws.frames
+
+        rig.sees = ("active", 2)
+        await rig.gate.state()
+        assert rig.ws.frames[-1] == "unlocked"
+
+    asyncio.run(asyncio.wait_for(scenario(), scaled(10)))
 
 
 ACTING_REQUESTS = {

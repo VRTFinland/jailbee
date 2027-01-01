@@ -114,6 +114,12 @@ class LockStatus:
     idle_seconds: int | None
     forced: bool
     """Locked by Lock now rather than by idle time."""
+    unlocks: int = 0
+    """How often the session has been unlocked in this server process, read
+    together with ``state``. A reader that finds it changed may have missed a
+    lock, even if it only ever saw the session unlocked (#289). Every `unlock`,
+    `change` and `clear` counts, also of a session that looked unlocked: a lock
+    may have come just before, and one count too many is harmless."""
 
 
 @dataclass(frozen=True)
@@ -189,6 +195,10 @@ class SessionLock:
         self._clock = clock
         self._limiter = limiter if limiter is not None else lock_limiter()
         self._reserve_lock = threading.Lock()
+        # Unlocks per token hash. In memory: only this process unlocks, and its
+        # restart ends every connection that compares them.
+        self._unlocks: dict[str, int] = {}
+        self._unlocks_lock = threading.Lock()
 
     def _row_by_hash(self, s: Session, login: str) -> WebSession | None:
         if not login:
@@ -229,16 +239,39 @@ class SessionLock:
     def status(self, token: str) -> LockStatus | None:
         """The lock of the session ``token`` names; None if there is no such session."""
         with Session(self._engine) as s:
-            row = self._row(s, token)
+            # The connection first: an unlock waiting for the lock holds one of
+            # the pool's, so waiting for the pool inside could be a deadlock.
+            s.connection()
+            with self._unlocks_lock:
+                row = self._row(s, token)
+                unlocks = self.unlocks(token)
             if row is None:
                 return None
             if not has_lock(row):
-                return LockStatus("none", None, forced=False)
+                return LockStatus("none", None, forced=False, unlocks=unlocks)
             return LockStatus(
                 self._state_of(row),
                 row.lock_idle_seconds,
                 forced=row.lock_forced_at is not None,
+                unlocks=unlocks,
             )
+
+    def unlocks(self, token: str) -> int:
+        """`LockStatus.unlocks` alone: where a new reader starts comparing from."""
+        return self._unlocks.get(token_hash(token), 0)
+
+    def _commit_unlock(self, s: Session, token: str) -> None:
+        """Commit what ends a lock, if there is one, and count it, as one step for `status`.
+
+        Flushed first: that waits for SQLite's write lock, and `status` must not
+        wait with it. Whoever then waits here holds the write lock, but never for
+        a holder of ``_unlocks_lock`` that needs it: `status` only reads, and
+        another unlock got here with its own write done."""
+        login = token_hash(token)
+        s.flush()
+        with self._unlocks_lock:
+            s.commit()
+            self._unlocks[login] = self._unlocks.get(login, 0) + 1
 
     def state(self, token: str) -> LockState:
         """``none`` also for a token that names no session: the caller authenticates."""
@@ -386,7 +419,7 @@ class SessionLock:
             row.lock_forced_at = None
             row.lock_last_activity_at = self._clock()
             s.add(row)
-            s.commit()
+            self._commit_unlock(s, token)
         return result
 
     def change(
@@ -422,7 +455,7 @@ class SessionLock:
                 row.lock_idle_seconds = idle_seconds
             row.lock_last_activity_at = self._clock()
             s.add(row)
-            s.commit()
+            self._commit_unlock(s, token)
         return result
 
     def clear(self, token: str, current_pin: str, *, source: str = "") -> PinResult:
@@ -438,5 +471,5 @@ class SessionLock:
             row.lock_forced_at = None
             row.lock_failures = 0
             s.add(row)
-            s.commit()
+            self._commit_unlock(s, token)
         return result
