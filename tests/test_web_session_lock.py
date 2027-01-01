@@ -6,6 +6,7 @@ from __future__ import annotations
 import queue
 import sqlite3
 import threading
+import time
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any
@@ -902,10 +903,9 @@ def test_a_status_read_during_an_unlock_pairs_its_state_with_its_count(
             return
         read = Call(lambda: lock.status(token))
         reads.append(read)
-        for _ in range(1000):
-            if read.ended.wait(scaled(0.01)) or watched.waited_for.is_set():
-                return
-        raise AssertionError("the status neither answered nor waited")
+        deadline = time.monotonic() + scaled(10)
+        while not (read.ended.wait(scaled(0.01)) or watched.waited_for.is_set()):
+            assert time.monotonic() < deadline, "the status neither answered nor waited"
 
     def committing(_: Any) -> None:
         reached("commit")
