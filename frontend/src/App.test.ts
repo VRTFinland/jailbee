@@ -11,6 +11,7 @@ import {DASHBOARD, Dashboard, type SocketLike} from "./dashboard"
 import samples from './test-data/protocol-samples.json'
 import {PROTOCOL_VERSION} from "./protocol"
 import {createAppRouter, takeResumePath} from "./router"
+import {sessionLock} from "./sessionLock"
 import type {SocketHandlers} from "./socket"
 import {contextMenus, globalMenuItems, menuLabel} from "./test-data/contextMenus"
 import {reloadSettings, settings} from "./settings"
@@ -247,6 +248,65 @@ describe("App", () => {
         sockets[0].handlers.onMessage({type: 'notifications', v: PROTOCOL_VERSION, entries: [notice]})
         await flushPromises()
         expect(shown).toHaveBeenCalledOnce()
+    })
+
+    describe('an unlock whose lock this tab was never told of (#289)', () => {
+        const status = (state: string) => ({state, idle_seconds: 600, forced: false, device_name: 'boox'})
+        /** The app past its start, with the server's lock status answering `state()`. */
+        async function mountWithLock(path: string, state: () => string) {
+            setToken('tok')
+            sessionLock.reset()
+            const app = await mountAt(path)
+            vi.stubGlobal('fetch', vi.fn(async input => String(input) === '/api/session/lock'
+                ? Response.json(status(state())) : new Response('{}', {status: 404})))
+            await sessionLock.refresh()
+            await flushPromises()
+            return app
+        }
+        afterEach(() => sessionLock.reset())
+
+        it('leaves a page that was not locked where it is, typed text included', async () => {
+            const {router, sockets, wrapper} = await mountWithLock('/settings', () => 'unlocked')
+            const input = wrapper.get<HTMLInputElement>('input[type="password"], input[type="text"], input:not([type])')
+            await input.setValue('24')
+            const navigated = vi.fn()
+            router.afterEach(navigated)
+
+            sockets[0].handlers.onMessage({type: 'unlocked', v: PROTOCOL_VERSION})
+            await flushPromises()
+
+            expect(navigated).not.toHaveBeenCalled()
+            expect(input.element.isConnected).toBe(true)
+            expect(input.element.value).toBe('24')
+        })
+
+        it('leaves the lock screen on unlocked', async () => {
+            let state = 'locked'
+            const {router, sockets} = await mountWithLock('/repos/alpha', () => state)
+            expect(router.currentRoute.value.name).toBe('locked')
+
+            state = 'unlocked'
+            sockets[0].handlers.onMessage({type: 'unlocked', v: PROTOCOL_VERSION})
+            await flushPromises()
+
+            expect(router.currentRoute.value.fullPath).toBe('/repos/alpha')
+        })
+
+        it('leaves the lock screen when its socket connects after the unlock', async () => {
+            let state = 'locked'
+            const {router, sockets} = await mountWithLock('/repos/alpha', () => state)
+            expect(router.currentRoute.value.name).toBe('locked')
+            sockets[0].handlers.onConnectionChange?.(false)
+            state = 'unlocked'
+            sockets[0].sent.length = 0
+
+            sockets[0].handlers.onConnectionChange?.(true)
+            sockets[0].handlers.onMessage({type: 'hello', v: PROTOCOL_VERSION, device_name: 'boox', build_id: null} as never)
+            await flushPromises()
+
+            expect(router.currentRoute.value.fullPath).toBe('/repos/alpha')
+            expect(sockets[0].sent.map(m => m.type)).toContain('get_card_settings')
+        })
     })
 
     it('treats notices in the first replay after page load as seen and shows only later ones', async () => {

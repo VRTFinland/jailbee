@@ -109,6 +109,60 @@ describe("LockedView", () => {
         expect(mounted.router.currentRoute.value.fullPath).toBe("/repos/alpha")
     })
 
+    it("returns where the tab was when its own look finds the session unlocked already (#289)", async () => {
+        let current: object = LOCKED
+        serve({"/api/mode": () => json(200, {mode: "dashboard"}), "/api/session/lock": () => json(200, current)})
+        const router = createAppRouter(createMemoryHistory(), {lock: sessionLock})
+        unbind = bindSessionLock(sessionLock, null, router)
+        await router.push("/repos/alpha")
+        expect(router.currentRoute.value.name).toBe("locked")
+        current = UNLOCKED
+
+        mount(LockedView, {global: {plugins: [router]}})
+        await flushPromises()
+
+        expect(router.currentRoute.value.fullPath).toBe("/repos/alpha")
+    })
+
+    it("an unlock heard of during its own look leaves for where the tab was, and stays there (#289)", async () => {
+        const answers: ((res: Response) => void)[] = []
+        let held = false
+        vi.stubGlobal("fetch", vi.fn((url: string) => {
+            if (url === "/api/mode") return Promise.resolve(json(200, {mode: "dashboard"}))
+            if (!held) return Promise.resolve(json(200, LOCKED))
+            return new Promise<Response>(resolve => { answers.push(resolve) })
+        }))
+        const router = createAppRouter(createMemoryHistory(), {lock: sessionLock})
+        unbind = bindSessionLock(sessionLock, null, router)
+        await router.push("/repos/alpha")
+        await flushPromises()
+        expect(router.currentRoute.value.name).toBe("locked")
+        held = true
+        mount(LockedView, {global: {plugins: [router]}})
+        const heard = sessionLock.heardUnlock()
+
+        answers[1]!(json(200, UNLOCKED))
+        await heard
+        await flushPromises()
+        expect(router.currentRoute.value.fullPath).toBe("/repos/alpha")
+        answers[0]!(json(200, LOCKED))
+        await flushPromises()
+
+        expect(sessionLock.state.status?.state).toBe("unlocked")
+        expect(router.currentRoute.value.fullPath).toBe("/repos/alpha")
+    })
+
+    it("opens the front page for a session that was not locked", async () => {
+        serve({"/api/mode": () => json(200, {mode: "dashboard"}), "/api/session/lock": () => json(200, UNLOCKED)})
+        const router = createAppRouter(createMemoryHistory(), {lock: sessionLock})
+        unbind = bindSessionLock(sessionLock, null, router)
+        await router.push("/locked")
+        mount(LockedView, {global: {plugins: [router]}})
+        await flushPromises()
+
+        expect(router.currentRoute.value.fullPath).toBe("/")
+    })
+
     it("Log out ends the session and opens the login page", async () => {
         const mock = serve({
             "/api/mode": () => json(200, {mode: "dashboard"}),

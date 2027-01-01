@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -9,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from playwright.sync_api import BrowserContext, Page, expect
 
-from tests.web_fakes import FakeClock, snapshot_of
+from tests.web_fakes import FakeClock, repo_group, snapshot_of
 from tests_e2e.browser_errors import BrowserErrors
 from tests_e2e.flows import log_in_with_pin, open_settings
 from tests_e2e.server import E2EServer
@@ -256,6 +257,45 @@ def test_tabs_of_one_browser_follow_each_others_lock(
     # Data resumed on the unlocked tab's own connection: a new snapshot reaches it.
     server.push(snapshot_of())
     expect(other.get_by_text("No repositories.")).to_be_visible()
+
+
+def test_an_unlock_the_server_never_saw_the_lock_of_opens_the_tab(
+    make_server: Callable[..., E2EServer], context: BrowserContext, page: Page
+) -> None:
+    """#289: with no periodic look at the lock, only the test makes the server look."""
+    server = make_server(lock_poll_seconds=3600, front_page_refresh_seconds=None)
+    server.push(snapshot_of())
+    received: list[str] = []
+    page.on(
+        "websocket",
+        lambda ws: ws.on("framereceived", lambda frame: received.append(json.loads(frame)["type"])),
+    )
+    log_in_with_pin(page, server.url, server.pin.current)
+    open_settings(page)
+    _turn_on_lock(page)
+    token = page.evaluate("localStorage.getItem('jailbee.token')")
+    lock_now = page.get_by_role("group", name="Screen lock").get_by_role("button", name="Lock now")
+    with page.expect_response(
+        lambda r: r.url.endswith("/api/session/lock") and r.json()["state"] == "locked"
+    ):
+        lock_now.click()
+    _expect_lock_screen(page)
+    received.clear()
+
+    unlocked = context.request.post(
+        server.url + "/api/session/lock/unlock",
+        data={"pin": "2468"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert unlocked.ok, unlocked.text()
+    server.push(snapshot_of(repo_group("alpha")))
+
+    expect(page.get_by_role("heading", name="Settings", exact=True)).to_be_visible()
+    expect(page).to_have_url(server.url + "/#/settings")
+    assert "locked" not in received, "the server saw the lock: this was not the quick unlock"
+    # What the tab dropped at the lock screen has come afresh.
+    page.goto(server.url + "/#/")
+    expect(page.get_by_text("alpha", exact=True).first).to_be_visible()
 
 
 def test_lock_now_stays_in_settings_and_ends_on_the_lock_screen(

@@ -246,7 +246,7 @@ useActivityReporter(sessionLock)
 // reaches the same store.
 dashboard?.onLockChange((locked) => {
     if (locked) sessionLock.markLocked()
-    else void sessionLock.refresh().catch(() => undefined)
+    else void (locked === null ? sessionLock.refresh() : sessionLock.heardUnlock()).catch(() => undefined)
 })
 dashboard?.onUnauthorized(() => {
     takeResumePath()

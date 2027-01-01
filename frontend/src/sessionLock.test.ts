@@ -3,7 +3,7 @@ import {createMemoryHistory} from "vue-router"
 import {apiFetch, clearToken, Locked, setToken, Unauthorized} from "./api"
 import {Dashboard, type SocketLike} from "./dashboard"
 import {createAppRouter} from "./router"
-import {bindSessionLock, SessionLockStore} from "./sessionLock"
+import {bindSessionLock, SessionLockStore, type LockStatus} from "./sessionLock"
 
 function json(status: number, body: unknown): Response {
     return new Response(JSON.stringify(body), {status, headers: {"Content-Type": "application/json"}})
@@ -144,6 +144,91 @@ describe("sessionLock store", () => {
         expect(await locking).toBeNull()
         expect(mock.mock.calls.map(([url]) => url)).toEqual(["/api/session/lock/activity", "/api/session/lock/now"])
     })
+
+    /** Every status request waits for `answer(n, …)`; other routes answer at once. */
+    function heldStatusRequests(routes: Record<string, () => Promise<Response> | Response> = {}) {
+        const pending: ((res: Response) => void)[] = []
+        vi.stubGlobal("fetch", vi.fn((url: string) => {
+            if (url === "/api/session/lock") return new Promise<Response>(resolve => { pending.push(resolve) })
+            const route = routes[url]
+            if (!route) throw new Error(`unexpected fetch ${url}`)
+            return Promise.resolve(route())
+        }))
+        return {pending, answer: (n: number, body: unknown) => pending[n]!(json(200, body))}
+    }
+
+    it("a late locked answer does not undo a newer unlocked one (#289)", async () => {
+        const {answer} = heldStatusRequests()
+        store.state.status = LOCKED as LockStatus
+        const first = store.refresh()
+        const second = store.refresh()
+
+        answer(1, UNLOCKED)
+        await second
+        answer(0, LOCKED)
+        await first
+
+        expect(store.state.status?.state).toBe("unlocked")
+    })
+
+    it("a newer unlocked answer counts although an older locked one came first (#289)", async () => {
+        const {answer} = heldStatusRequests()
+        store.state.status = LOCKED as LockStatus
+        const first = store.refresh()
+        const second = store.refresh()
+
+        answer(0, LOCKED)
+        await first
+        answer(1, UNLOCKED)
+        await second
+
+        expect(store.state.status?.state).toBe("unlocked")
+    })
+
+    it("a late locked answer does not undo this tab's own unlock (#289)", async () => {
+        const {answer} = heldStatusRequests({"/api/session/lock/unlock": () => json(200, UNLOCKED)})
+        store.state.status = LOCKED as LockStatus
+        const asked = store.refresh()
+
+        expect(await store.unlock("2468")).toEqual({ok: true})
+        answer(0, LOCKED)
+        await asked
+
+        expect(store.state.status?.state).toBe("unlocked")
+    })
+
+    it("a late unlocked answer does not undo a lock heard of meanwhile (#289)", async () => {
+        const {answer} = heldStatusRequests()
+        store.state.status = UNLOCKED as LockStatus
+        const asked = store.refresh()
+
+        store.markLocked()
+        answer(0, UNLOCKED)
+        await asked
+
+        expect(store.state.status?.state).toBe("locked")
+    })
+
+    for (const [now, state] of [[UNLOCKED, "unlocked"], [LOCKED, "locked"]] as const) {
+        it(`asks again when the unlock overtakes Lock now's own answer: ${state} (#289)`, async () => {
+            let answerLock!: (res: Response) => void
+            const {pending, answer} = heldStatusRequests({"/api/session/lock/now": () => new Promise(resolve => { answerLock = resolve })})
+            store.state.status = UNLOCKED as LockStatus
+            const locked = vi.fn()
+            store.onLocked(locked)
+            const locking = store.lockNow()
+            await vi.waitFor(() => expect(answerLock).toBeDefined())
+
+            void store.heardUnlock()
+            answerLock(json(200, LOCKED))
+            await vi.waitFor(() => expect(pending).toHaveLength(2))
+            expect(locked, "the overtaken answer itself locks nothing").not.toHaveBeenCalled()
+            answer(1, now)
+
+            expect(await locking).toBeNull()
+            expect(store.state.status?.state).toBe(state)
+        })
+    }
 
     it("sends the PIN only in the request body and keeps it out of storage", async () => {
         const mock = serve({

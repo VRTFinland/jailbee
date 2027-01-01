@@ -1661,7 +1661,7 @@ describe("Dashboard screen lock messages", () => {
     it("clears what the server sent on locked, keeps the socket and tells the app", () => {
         const {dashboard, socket} = connected()
         socket.deliver({type: "front_page", v: PROTOCOL_VERSION, view: {repos: [], updated_at: null} as never})
-        const locks: boolean[] = []
+        const locks: (boolean | null)[] = []
         dashboard.onLockChange((locked) => locks.push(locked))
         const stopped = vi.spyOn(socket, "stop")
 
@@ -1679,7 +1679,7 @@ describe("Dashboard screen lock messages", () => {
         const unfollow = dashboard.follow(key, 7, "hidden", {onAppend: () => {}} as never)
         socket.deliver({type: "locked", v: PROTOCOL_VERSION})
         socket.sent.length = 0
-        const locks: boolean[] = []
+        const locks: (boolean | null)[] = []
         dashboard.onLockChange((locked) => locks.push(locked))
 
         socket.deliver({type: "unlocked", v: PROTOCOL_VERSION})
@@ -1705,6 +1705,39 @@ describe("Dashboard screen lock messages", () => {
         expect(fetchMock).not.toHaveBeenCalled()
         sockets[0].deliver({type: "unlocked", v: PROTOCOL_VERSION})
         expect(sockets[0].sent.map((m) => m.type)).toContain("get_card_settings")
+    })
+
+    it("keeps what it shows on an unlocked that no locked came before (#289)", () => {
+        const {dashboard, socket} = connected()
+        socket.deliver({type: "front_page", v: PROTOCOL_VERSION, view: {repos: [], updated_at: null} as never})
+        socket.sent.length = 0
+
+        socket.deliver({type: "unlocked", v: PROTOCOL_VERSION})
+
+        expect(dashboard.state.view).not.toBeNull()
+        expect(socket.sent.map((m) => m.type)).toContain("get_card_settings")
+    })
+
+    it("asks for the lock on a connection made at the lock screen, and for its data once let go (#289)", () => {
+        vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})))
+        const {dashboard, sockets} = setup()
+        const locks: (boolean | null)[] = []
+        dashboard.onLockChange((locked) => locks.push(locked))
+        dashboard.hold(true)
+        dashboard.start()
+
+        sockets[0].hello()
+        expect(locks).toEqual([null])
+        // Unlocked before it connected: the server sends its data at once, and no `unlocked`.
+        const notice = {key: "wait"} as never
+        sockets[0].deliver({type: "notifications", v: PROTOCOL_VERSION, entries: [notice]})
+        expect(sockets[0].sent).toEqual([])
+        dashboard.hold(false)
+
+        expect(sockets[0].sent.filter((m) => m.type === "get_card_settings")).toHaveLength(1)
+        expect(dashboard.state.notifications).toEqual([notice])
+        dashboard.hold(false)
+        expect(sockets[0].sent.filter((m) => m.type === "get_card_settings")).toHaveLength(1)
     })
 })
 

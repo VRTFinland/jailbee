@@ -438,9 +438,11 @@ export class Dashboard {
     private noticesListed = false
     private unauthorized: () => void = () => {}
     private setupMode: () => void = () => {}
-    private lockChange: (locked: boolean) => void = () => {}
+    private lockChange: (locked: boolean | null) => void = () => {}
     /** The session is locked: a connection asks for nothing (the server refuses it) until `unlocked`. */
     private held = false
+    /** This connection was made while held: its requests are still to be sent. */
+    private requestsDue = false
 
     constructor(private readonly factory: SocketFactory) {
         // Detached: the menus follow the block for as long as the dashboard lives.
@@ -610,10 +612,15 @@ export class Dashboard {
     /** Ask for nothing while the lock screen shows; `unlocked` or `hold(false)` lifts it. */
     hold(on: boolean): void {
         this.held = on
+        if (!on && this.requestsDue && this.state.connected) this.requestAll()
     }
 
-    /** Called when the server says the session locked (true) or unlocked (false). */
-    onLockChange(handler: (locked: boolean) => void): void {
+    /**
+     * Called when the server says the session locked (true) or unlocked (false),
+     * and with null for a connection made at the lock screen: the session may
+     * have been unlocked while there was none to hear it on (#289).
+     */
+    onLockChange(handler: (locked: boolean | null) => void): void {
         this.lockChange = handler
     }
 
@@ -1765,9 +1772,14 @@ export class Dashboard {
 
     /** What a fresh connection asks for: after `hello`, and after an unlock on the same one. */
     private resync(): void {
-        if (this.held) return
         this.state.notifications = []
         this.noticesListed = false
+        this.requestsDue = this.held
+        if (!this.held) this.requestAll()
+    }
+
+    private requestAll(): void {
+        this.requestsDue = false
         // A dropped socket may have lost the request or its reply. Replay it with the
         // same correlation id; the server treats an already-removed row as settled.
         for (const [request_id, row] of this.dismissRows) {
@@ -2072,6 +2084,7 @@ export class Dashboard {
                 this.state.device = message.device_name
                 this.state.uploads = message.uploads ?? null
                 this.resync()
+                if (this.held) this.lockChange(null)
                 break
             case "locked":
                 this.held = true
